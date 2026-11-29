@@ -68,6 +68,23 @@ class IPCHandlers {
             vpnManager
         } = this.managers;
 
+        const getCtx = (event) => {
+            try {
+                const { BrowserWindow } = require("electron");
+                const senderWin = event && event.sender ? BrowserWindow.fromWebContents(event.sender) : null;
+                if (senderWin && global.noraWindowContexts && global.noraWindowContexts.has(senderWin.id)) {
+                    return global.noraWindowContexts.get(senderWin.id);
+                }
+            } catch (_) {}
+            return {
+                win: windowManager?.getMainWindow ? windowManager.getMainWindow() : null,
+                tabs,
+                viewManager,
+                navigation,
+                isNothingMode: false
+            };
+        };
+
         const broadcast = (channel, ...args) => {
             const win = windowManager?.getMainWindow ? windowManager.getMainWindow() : null;
             if (win && !win.isDestroyed()) {
@@ -75,23 +92,43 @@ class IPCHandlers {
             }
         };
 
+        const broadcastCtx = (ctx, channel, ...args) => {
+            const w = (ctx && ctx.win) || (windowManager?.getMainWindow ? windowManager.getMainWindow() : null);
+            if (w && !w.isDestroyed()) {
+                w.webContents.send(channel, ...args);
+            }
+        };
+
         // Window Controls
         if (windowManager) {
-            this.handle("window:minimize", () => {
-                windowManager.minimizeWindow();
+            this.handle("window:minimize", (event) => {
+                const { win } = getCtx(event);
+                if (win && !win.isDestroyed()) win.minimize();
+                else windowManager.minimizeWindow();
                 return true;
             });
 
-            this.handle("window:maximize", () => {
+            this.handle("window:maximize", (event) => {
+                const { win } = getCtx(event);
+                if (win && !win.isDestroyed()) {
+                    if (win.isMaximized()) { win.unmaximize(); return false; }
+                    win.maximize();
+                    return true;
+                }
                 return windowManager.maximizeWindow();
             });
 
-            this.handle("window:close", () => {
-                windowManager.closeWindow();
+            this.handle("window:close", (event) => {
+                const { win } = getCtx(event);
+                if (win && !win.isDestroyed()) win.close();
+                else windowManager.closeWindow();
                 return true;
             });
 
             this.handle("window:open-new", () => {
+                if (typeof global.noraCreateBrowserWindow === 'function') {
+                    return Boolean(global.noraCreateBrowserWindow({ isNothingMode: false }));
+                }
                 if (windowManager.createMainWindow) {
                     const newWin = windowManager.createMainWindow();
                     if (newWin && viewManager && typeof viewManager.attachWindowEvents === 'function') {
@@ -102,74 +139,98 @@ class IPCHandlers {
                 return false;
             });
 
-            this.handle("window:is-maximized", () => {
+            this.handle("window:open-nothing", (_, url = 'nora://newtab') => {
+                if (typeof global.noraCreateBrowserWindow === 'function') {
+                    return Boolean(global.noraCreateBrowserWindow({ isNothingMode: true, initialUrl: url }));
+                }
+                return false;
+            });
+
+            this.handle("window:is-maximized", (event) => {
+                const { win } = getCtx(event);
+                if (win && !win.isDestroyed()) return win.isMaximized();
                 return windowManager.isMaximized ? windowManager.isMaximized() : false;
             });
         }
 
         // Overlay control
         if (viewManager) {
-            this.handle('overlay:set', (_, isOpen) => {
-                if (typeof viewManager.setOverlay === 'function') {
-                    return viewManager.setOverlay(isOpen);
+            this.handle('overlay:set', (event, isOpen) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                if (typeof vm.setOverlay === 'function') {
+                    return vm.setOverlay(isOpen);
                 }
                 return false;
             });
         }
         if (viewManager) {
-            this.handle("view:set-bounds", (_, bounds) => {
-                viewManager.setBounds(bounds);
+            this.handle("view:set-bounds", (event, bounds) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                vm.setBounds(bounds);
                 return true;
             });
         }
 
         // Tabs
         if (tabs) {
-            this.handle("tabs:get-all", () => {
-                return tabs.getAllTabs();
+            this.handle("tabs:get-all", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).getAllTabs();
             });
 
-            this.handle("tabs:get-active", () => {
-                return tabs.getActiveTab();
+            this.handle("tabs:get-active", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).getActiveTab();
             });
 
-            this.handle("tabs:create", (_, url) => {
-                const tab = tabs.createTab(url);
+            this.handle("tabs:create", (event, url) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const tab = tMgr.createTab(url, ctx.isNothingMode ? { isPrivate: true } : {});
 
-                if (viewManager) {
-                    viewManager.createView(tab);
-                    viewManager.switchView(tab.id);
+                if (vm) {
+                    vm.createView(tab, ctx.session ? { session: ctx.session } : {});
+                    vm.switchView(tab.id);
                 }
 
-                broadcast("tab:created", tab);
+                broadcastCtx(ctx, "tab:created", tab);
                 return tab;
             });
 
-            this.handle("tabs:close", (_, tabId) => {
-                if (!tabs) return false;
+            this.handle("tabs:close", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                if (!tMgr) return false;
 
-                const closed = tabs.closeTab(tabId);
+                const closed = tMgr.closeTab(tabId);
                 if (!closed) return false; // Tab was locked or invalid
 
-                if (viewManager) {
-                    viewManager.closeView(tabId);
+                if (vm) {
+                    vm.closeView(tabId);
                 }
 
-                broadcast("tab:closed", tabId);
+                broadcastCtx(ctx, "tab:closed", tabId);
 
-                const nextActive = tabs.getActiveTab();
-                if (nextActive && viewManager) {
-                    viewManager.switchView(nextActive.id);
+                const nextActive = tMgr.getActiveTab();
+                if (nextActive && vm) {
+                    vm.switchView(nextActive.id);
                 }
 
                 return closed;
             });
 
-            this.handle("tabs:switch", (_, tabId) => {
-                const switched = tabs.switchTab(tabId);
+            this.handle("tabs:switch", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const switched = tMgr.switchTab(tabId);
 
-                if (viewManager && switched) {
-                    viewManager.switchView(tabId);
+                if (vm && switched) {
+                    vm.switchView(tabId);
                 }
 
                 return switched;
@@ -290,28 +351,68 @@ class IPCHandlers {
 
         // Navigation
         if (navigation) {
-            this.handle("navigation:back", () => {
-                return navigation.back();
+            this.handle("navigation:back", (event) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                const nav = ctx.navigation || navigation;
+                const ok = (vm && typeof vm.goBackActiveTab === 'function')
+                    ? vm.goBackActiveTab()
+                    : nav.back();
+                return ok;
             });
 
-            this.handle("navigation:forward", () => {
-                return navigation.forward();
+            this.handle("navigation:forward", (event) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                const nav = ctx.navigation || navigation;
+                const ok = (vm && typeof vm.goForwardActiveTab === 'function')
+                    ? vm.goForwardActiveTab()
+                    : nav.forward();
+                return ok;
             });
 
-            this.handle("navigation:reload", () => {
-                return navigation.reload();
+            this.handle("navigation:reload", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.navigation || navigation).reload();
             });
 
-            this.handle("navigation:stop", () => {
-                return navigation.stop();
+            this.handle("navigation:stop", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.navigation || navigation).stop();
             });
 
-            this.handle("navigation:navigate", (_, url) => {
-                return navigation.navigate(url);
+            this.handle("navigation:navigate", (event, url) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                const nav = ctx.navigation || navigation;
+                const senderId = event && event.sender ? event.sender.id : null;
+                const senderTabId = (vm && typeof vm.getTabIdByWebContentsId === 'function' && senderId)
+                    ? vm.getTabIdByWebContentsId(senderId)
+                    : null;
+                if (senderTabId) {
+                    const targetView = vm.getView(senderTabId);
+                    if (typeof vm.setSplitFocusByTabId === 'function') vm.setSplitFocusByTabId(senderTabId);
+                    if (targetView && targetView.webContents && !targetView.webContents.isDestroyed()) {
+                        return nav.navigate(url, targetView.webContents);
+                    }
+                }
+                const focusedWc = (vm && typeof vm.getFocusedSplitWebContents === 'function')
+                    ? vm.getFocusedSplitWebContents()
+                    : null;
+                return nav.navigate(url, focusedWc);
             });
 
-            this.handle("navigation:status", () => {
-                return navigation.getNavigationStatus();
+            this.handle("navigation:status", (event) => {
+                const ctx = getCtx(event);
+                const nav = ctx.navigation || navigation;
+                const vm = ctx.viewManager || viewManager;
+                const status = nav.getNavigationStatus();
+                if (vm && typeof vm.getTabNavFlags === 'function') {
+                    const wc = vm.getActiveWebContents();
+                    const flags = vm.getTabNavFlags(vm.activeTabId, wc);
+                    return { ...status, ...flags };
+                }
+                return status;
             });
         }
 
@@ -396,6 +497,9 @@ class IPCHandlers {
 
             this.handle("settings:set", (_, key, value) => {
                 const res = settings.set(key, value);
+                if (key === 'searchEngine' && search && typeof search.setSearchEngine === 'function') {
+                    try { search.setSearchEngine(value); } catch (_) {}
+                }
                 broadcast("settings:changed", key, value, settings.getAll());
                 return res;
             });
@@ -673,22 +777,35 @@ class IPCHandlers {
             return settings.set('newTabShortcuts', shortcuts);
         });
 
-        this.handle("newtab:open-url", (_, url, newTab) => {
+        this.handle("newtab:open-url", (event, url, newTab) => {
             if (!url) return false;
+            const ctx = getCtx(event);
+            const tMgr = ctx.tabs || tabs;
+            const vm = ctx.viewManager || viewManager;
+            const nav = ctx.navigation || navigation;
             if (newTab) {
-                if (tabs) {
-                    const tab = tabs.createTab(url);
-                    if (viewManager) {
-                        viewManager.createView(tab);
-                        viewManager.switchView(tab.id);
-                        broadcast('tab:created', tab);
+                if (tMgr) {
+                    const tab = tMgr.createTab(url);
+                    if (vm) {
+                        vm.createView(tab);
+                        vm.switchView(tab.id);
+                        broadcastCtx(ctx, 'tab:created', tab);
                     }
                     return tab;
                 }
-            } else {
-                if (navigation) {
-                    return navigation.navigate(url);
+            } else if (nav) {
+                const senderId = event && event.sender ? event.sender.id : null;
+                const senderTabId = (vm && typeof vm.getTabIdByWebContentsId === 'function' && senderId)
+                    ? vm.getTabIdByWebContentsId(senderId)
+                    : null;
+                if (senderTabId) {
+                    const targetView = vm.getView(senderTabId);
+                    if (typeof vm.setSplitFocusByTabId === 'function') vm.setSplitFocusByTabId(senderTabId);
+                    if (targetView && targetView.webContents && !targetView.webContents.isDestroyed()) {
+                        return nav.navigate(url, targetView.webContents);
+                    }
                 }
+                return nav.navigate(url);
             }
             return false;
         });
@@ -712,35 +829,56 @@ class IPCHandlers {
             return tabs ? tabs.clearClosedTabs() : true;
         });
 
-        this.handle("newtab:search", (_, query) => {
-            if (!query || !navigation) return false;
-            return navigation.navigate(query);
+        this.handle("newtab:search", (event, query) => {
+            if (!query) return false;
+            const ctx = getCtx(event);
+            const vm = ctx.viewManager || viewManager;
+            const nav = ctx.navigation || navigation;
+            if (!nav) return false;
+            const senderId = event && event.sender ? event.sender.id : null;
+            const senderTabId = (vm && typeof vm.getTabIdByWebContentsId === 'function' && senderId)
+                ? vm.getTabIdByWebContentsId(senderId)
+                : null;
+            if (senderTabId) {
+                const targetView = vm.getView(senderTabId);
+                if (typeof vm.setSplitFocusByTabId === 'function') vm.setSplitFocusByTabId(senderTabId);
+                if (targetView && targetView.webContents && !targetView.webContents.isDestroyed()) {
+                    return nav.navigate(query, targetView.webContents);
+                }
+            }
+            return nav.navigate(query);
         });
 
         // PLAN C: Split Screen Management
         if (viewManager) {
-            this.handle("split:enable", (_, primaryTabId, secondaryTabId, orientation, ratio) => {
-                return viewManager.enableSplitScreen(primaryTabId, secondaryTabId, orientation, ratio);
+            this.handle("split:enable", (event, primaryTabId, secondaryTabId, orientation, ratio) => {
+                const ctx = getCtx(event);
+                return (ctx.viewManager || viewManager).enableSplitScreen(primaryTabId, secondaryTabId, orientation, ratio);
             });
 
-            this.handle("split:disable", () => {
-                return viewManager.disableSplitScreen();
+            this.handle("split:disable", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.viewManager || viewManager).disableSplitScreen();
             });
 
-            this.handle("split:set-ratio", (_, ratio) => {
-                return viewManager.setSplitRatio(ratio);
+            this.handle("split:set-ratio", (event, ratio) => {
+                const ctx = getCtx(event);
+                return (ctx.viewManager || viewManager).setSplitRatio(ratio);
             });
 
-            this.handle("split:set-orientation", (_, orientation) => {
-                return viewManager.setSplitOrientation(orientation);
+            this.handle("split:set-orientation", (event, orientation) => {
+                const ctx = getCtx(event);
+                return (ctx.viewManager || viewManager).setSplitOrientation(orientation);
             });
 
-            this.handle("split:swap", () => {
-                return viewManager.swapSplitPanels();
+            this.handle("split:swap", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.viewManager || viewManager).swapSplitPanels();
             });
 
-            this.handle("split:get-state", () => {
-                return viewManager.getSplitState();
+            this.handle("split:get-state", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.viewManager || viewManager).getSplitState();
             });
 
             // PLAN C: Page Experience (Find, Zoom, DevTools, Print, Save, Reader, PiP)
@@ -965,6 +1103,454 @@ class IPCHandlers {
 
             this.handle("search:set-engine", (_, id) => {
                 return search.setActiveEngine(id);
+            });
+
+            this.handle("history:remove-url", (_, targetUrl) => {
+                try {
+                    if (!history || !targetUrl) return false;
+                    if (typeof history.deleteEntryByUrl === 'function') {
+                        return history.deleteEntryByUrl(targetUrl);
+                    }
+                    if (Array.isArray(history.history)) {
+                        history.history = history.history.filter(h => h && h.url !== targetUrl);
+                        if (typeof history.save === 'function') history.save();
+                        return true;
+                    }
+                } catch (_) {}
+                return false;
+            });
+
+            this.handle("search:trending-and-suggest", async (_, rawQuery = '') => {
+                const fs = require("fs");
+                const path = require("path");
+                const { app } = require("electron");
+                const q = String(rawQuery || '').trim();
+                const qLower = q.toLowerCase();
+                const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+                const items = [];
+                const seenText = new Set();
+
+                // 1. Matching Open Tabs (when typing)
+                if (q && tabs && typeof tabs.getAllTabs === 'function') {
+                    try {
+                        for (const t of tabs.getAllTabs()) {
+                            if (!t || !t.url || t.url.startsWith('about:')) continue;
+                            const titleMatch = String(t.title || '').toLowerCase().includes(qLower);
+                            const urlMatch = String(t.url || '').toLowerCase().includes(qLower);
+                            if (titleMatch || urlMatch) {
+                                items.push({
+                                    type: 'tab',
+                                    tabId: t.id,
+                                    title: t.title || t.url,
+                                    url: t.url,
+                                    badge: 'Switch to this tab'
+                                });
+                            }
+                            if (items.length >= 2) break;
+                        }
+                    } catch (_) {}
+                }
+
+                // 2. Matching History & Bookmarks
+                try {
+                    const histList = (history && typeof history.getHistory === 'function') ? history.getHistory() : [];
+                    const bmList = (bookmarks && typeof bookmarks.getAllBookmarks === 'function') ? bookmarks.getAllBookmarks() : [];
+                    const combined = [...bmList, ...histList];
+                    let histCount = 0;
+                    for (const h of combined) {
+                        if (!h || !h.url || !/^https?:\/\//i.test(h.url)) continue;
+                        if (q) {
+                            const mTitle = String(h.title || '').toLowerCase().includes(qLower);
+                            const mUrl = String(h.url || '').toLowerCase().includes(qLower);
+                            if (!mTitle && !mUrl) continue;
+                        }
+                        if (seenText.has(h.url)) continue;
+                        seenText.add(h.url);
+                        items.push({
+                            type: 'history',
+                            title: h.title || h.url,
+                            url: h.url
+                        });
+                        histCount++;
+                        if (histCount >= (q ? 3 : 2)) break;
+                    }
+                } catch (_) {}
+
+                // 3. Trending Searches (when empty) or Live Autocomplete (when typing)
+                if (!q) {
+                    let trends = [];
+                    const userDataDir = (app && typeof app.getPath === 'function') ? app.getPath('userData') : '';
+                    const cacheFile = userDataDir ? path.join(userDataDir, 'nora-trending-cache.json') : '';
+                    let usedCache = false;
+                    if (cacheFile && fs.existsSync(cacheFile)) {
+                        try {
+                            const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+                            if (cached && Array.isArray(cached.trends) && cached.trends.length > 0 && (Date.now() - (cached.savedAt || 0) < 30 * 60 * 1000)) {
+                                trends = cached.trends;
+                                usedCache = true;
+                            }
+                        } catch (_) {}
+                    }
+                    if (!usedCache) {
+                        try {
+                            const res = await fetch('https://trends.google.com/trending/rss?geo=IN', {
+                                headers: { 'User-Agent': ua },
+                                signal: AbortSignal.timeout(2500)
+                            });
+                            if (res.ok) {
+                                const xml = await res.text();
+                                const matches = [...xml.matchAll(/<item>[\s\S]*?<title>([^<]+)<\/title>/gi)];
+                                trends = matches.map(m => m[1].replace(/&amp;/g, '&').trim()).filter(Boolean).slice(0, 8);
+                            }
+                        } catch (_) {}
+                        if (trends.length === 0) {
+                            try {
+                                const sg = await fetch('https://suggestqueries.google.com/complete/search?client=firefox&q=trending%20', {
+                                    headers: { 'User-Agent': ua },
+                                    signal: AbortSignal.timeout(2000)
+                                });
+                                if (sg.ok) {
+                                    const arr = await sg.json();
+                                    if (Array.isArray(arr && arr[1])) trends = arr[1].slice(0, 8);
+                                }
+                            } catch (_) {}
+                        }
+                        if (trends.length === 0) {
+                            trends = ['AI news today', 'India weather forecast', 'Tech jobs hiring', 'Cricket live score', 'Digital marketing skills', 'Stock market today'];
+                        }
+                        if (cacheFile) {
+                            try {
+                                if (!fs.existsSync(userDataDir)) fs.mkdirSync(userDataDir, { recursive: true });
+                                fs.writeFileSync(cacheFile, JSON.stringify({ savedAt: Date.now(), trends }), 'utf8');
+                            } catch (_) {}
+                        }
+                    }
+                    for (const t of trends) {
+                        if (seenText.has(t.toLowerCase())) continue;
+                        seenText.add(t.toLowerCase());
+                        items.push({ type: 'trending', text: t });
+                    }
+                } else {
+                    let suggestions = [];
+                    try {
+                        const sg = await fetch(`https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(q)}`, {
+                            headers: { 'User-Agent': ua },
+                            signal: AbortSignal.timeout(2200)
+                        });
+                        if (sg.ok) {
+                            const arr = await sg.json();
+                            if (Array.isArray(arr && arr[1])) suggestions = arr[1].slice(0, 7);
+                        }
+                    } catch (_) {}
+                    if (suggestions.length === 0) {
+                        try {
+                            const ddg = await fetch(`https://duckduckgo.com/ac/?q=${encodeURIComponent(q)}`, {
+                                headers: { 'User-Agent': ua },
+                                signal: AbortSignal.timeout(2200)
+                            });
+                            if (ddg.ok) {
+                                const arr = await ddg.json();
+                                if (Array.isArray(arr)) suggestions = arr.map(x => x && x.phrase).filter(Boolean).slice(0, 7);
+                            }
+                        } catch (_) {}
+                    }
+                    for (const s of suggestions) {
+                        if (seenText.has(s.toLowerCase())) continue;
+                        seenText.add(s.toLowerCase());
+                        items.push({ type: 'suggest', text: s });
+                    }
+                }
+
+                return { ok: true, mode: q ? 'suggest' : 'trending', items: items.slice(0, 10) };
+            });
+
+            this.handle("search:web-query", async (_, query, category = 'all', page = 1) => {
+                const q = String(query || '').trim();
+                const cat = String(category || 'all').toLowerCase();
+                const pageNum = Math.max(1, Number(page) || 1);
+                if (!q) return { ok: true, query: '', category: cat, page: pageNum, results: [] };
+                const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+                const stripTags = (s) => String(s || '')
+                    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+                    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+                    .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+                    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/gi, "'").replace(/&nbsp;/g, ' ')
+                    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+                try {
+                    if (cat === 'images') {
+                        const imgRes = await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(q)}&form=HDRSC2`, {
+                            headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
+                            signal: AbortSignal.timeout(6500)
+                        });
+                        if (imgRes.ok) {
+                            const html = await imgRes.text();
+                            const results = [];
+                            const matches = [...html.matchAll(/m="([^"]*murl[^"]*)"/gi)];
+                            for (const m of matches) {
+                                if (results.length >= 18) break;
+                                try {
+                                    const decoded = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+                                    const obj = JSON.parse(decoded);
+                                    if (obj && obj.murl) {
+                                        results.push({
+                                            title: obj.t || q,
+                                            url: obj.purl || obj.murl,
+                                            imageUrl: obj.murl,
+                                            thumbUrl: obj.turl || obj.murl,
+                                            snippet: ''
+                                        });
+                                    }
+                                } catch (_) {}
+                            }
+                            return { ok: true, query: q, category: cat, results };
+                        }
+                    }
+
+                    if (cat === 'news') {
+                        const newsRes = await fetch(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss`, {
+                            headers: { 'User-Agent': ua },
+                            signal: AbortSignal.timeout(6500)
+                        });
+                        if (newsRes.ok) {
+                            const xml = await newsRes.text();
+                            const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
+                            const results = [];
+                            for (const it of items.slice(0, 12)) {
+                                const block = it[1];
+                                const title = stripTags((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+                                const rawLink = stripTags((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+                                const urlMatch = rawLink.match(/url=([^&]+)/);
+                                const url = urlMatch && urlMatch[1] ? decodeURIComponent(urlMatch[1]) : rawLink;
+                                const snippet = stripTags((block.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
+                                const pubDate = stripTags((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+                                const source = stripTags((block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i) || [])[1] || '');
+                                if (url && /^https?:\/\//i.test(url)) {
+                                    results.push({ title: title || url, url, snippet, pubDate, source });
+                                }
+                            }
+                            return { ok: true, query: q, category: cat, results };
+                        }
+                    }
+
+                    if (cat === 'maps') {
+                        const mapRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=8&addressdetails=1`, {
+                            headers: { 'User-Agent': 'NORA-Browser/1.0 (https://nora-browser.local)' },
+                            signal: AbortSignal.timeout(6500)
+                        });
+                        if (mapRes.ok) {
+                            const places = await mapRes.json();
+                            const results = Array.isArray(places) ? places.map(p => ({
+                                title: p.display_name || q,
+                                url: `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=14/${p.lat}/${p.lon}`,
+                                lat: p.lat,
+                                lon: p.lon,
+                                boundingbox: Array.isArray(p.boundingbox) ? p.boundingbox : null,
+                                type: p.type || p.class || 'place',
+                                snippet: `Coordinates: ${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`
+                            })) : [];
+                            return { ok: true, query: q, category: cat, results };
+                        }
+                    }
+
+                    if (cat === 'shopping') {
+                        const shopQuery = `${q} price buy online`;
+                        const shopRes = noraAI && typeof noraAI.fetchWebSearchSnippets === 'function'
+                            ? await noraAI.fetchWebSearchSnippets(shopQuery, 6500)
+                            : null;
+                        if (shopRes && shopRes.ok && Array.isArray(shopRes.results) && shopRes.results.length > 0) {
+                            const results = shopRes.results.map(r => {
+                                const priceMatch = String(`${r.title} ${r.snippet}`).match(/(?:₹|Rs\.?|INR|\$|€|£)\s?[\d,]+(?:\.\d{1,2})?/i);
+                                return {
+                                    ...r,
+                                    price: priceMatch ? priceMatch[0].trim() : ''
+                                };
+                            });
+                            return { ok: true, query: q, category: cat, results };
+                        }
+                    }
+
+                    const fetchQuickImages = async (imgQuery, limit = 6) => {
+                        try {
+                            const r = await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(imgQuery)}&form=HDRSC2`, {
+                                headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
+                                signal: AbortSignal.timeout(3200)
+                            });
+                            if (!r.ok) return [];
+                            const html = await r.text();
+                            const out = [];
+                            for (const m of html.matchAll(/m="([^"]*murl[^"]*)"/gi)) {
+                                if (out.length >= limit) break;
+                                try {
+                                    const obj = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+                                    if (obj && obj.murl) {
+                                        out.push({ title: obj.t || imgQuery, url: obj.purl || obj.murl, imageUrl: obj.murl, thumbUrl: obj.turl || obj.murl });
+                                    }
+                                } catch (_) {}
+                            }
+                            return out;
+                        } catch (_) { return []; }
+                    };
+
+                    const fetchPageThumb = async (pageUrl) => {
+                        try {
+                            const yt = String(pageUrl || '').match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+                            if (yt && yt[1]) return `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg`;
+                            const wiki = String(pageUrl || '').match(/^https?:\/\/([a-z]{2,3})\.wikipedia\.org\/wiki\/([^#?]+)/i);
+                            if (wiki) {
+                                const wr = await fetch(`https://${wiki[1]}.wikipedia.org/api/rest_v1/page/summary/${wiki[2]}`, {
+                                    headers: { 'User-Agent': ua },
+                                    signal: AbortSignal.timeout(1800)
+                                });
+                                if (wr.ok) {
+                                    const wd = await wr.json();
+                                    if (wd && wd.thumbnail && wd.thumbnail.source) return wd.thumbnail.source;
+                                }
+                            }
+                            const pr = await fetch(pageUrl, {
+                                headers: { 'User-Agent': ua, 'Range': 'bytes=0-24576' },
+                                signal: AbortSignal.timeout(1800)
+                            });
+                            if (!pr.ok) return '';
+                            const headChunk = (await pr.text()).slice(0, 24576);
+                            const og = headChunk.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i)
+                                || headChunk.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i);
+                            if (og && og[1]) {
+                                try { return new URL(og[1], pageUrl).toString(); } catch (_) { return og[1]; }
+                            }
+                        } catch (_) {}
+                        return '';
+                    };
+
+                    const pageVariants = [
+                        q,
+                        `${q} blog OR article`,
+                        `${q} forum OR community`,
+                        `${q} site:.in OR site:.org`,
+                        `${q} guide OR directory`,
+                        `${q} review OR details`
+                    ];
+                    const baseQ = cat === 'videos'
+                        ? `${q} video site:youtube.com OR site:vimeo.com`
+                        : (pageNum === 1 ? q : pageVariants[(pageNum - 1) % pageVariants.length]);
+                    const offset = (pageNum - 1) * 12;
+
+                    const [webRes, previewImages] = await Promise.all([
+                        (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
+                            ? noraAI.fetchWebSearchSnippets(baseQ, 6500, 15, offset)
+                            : Promise.resolve(null),
+                        (cat === 'all' && pageNum === 1) ? fetchQuickImages(q, 6) : Promise.resolve([])
+                    ]);
+                    if (webRes && webRes.ok && Array.isArray(webRes.results) && webRes.results.length > 0) {
+                        const thumbTasks = webRes.results.slice(0, 6).map(r => fetchPageThumb(r.url));
+                        const thumbs = await Promise.all(thumbTasks);
+                        const enriched = webRes.results.map((r, idx) => ({
+                            ...r,
+                            thumbUrl: thumbs[idx] || ''
+                        }));
+                        return { ok: true, query: q, category: cat, page: pageNum, results: enriched, previewImages };
+                    }
+
+                    const liteRes = await fetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(baseQ)}&s=${offset}`, {
+                        headers: { 'User-Agent': ua },
+                        signal: AbortSignal.timeout(6000)
+                    });
+                    if (liteRes.ok) {
+                        const html = await liteRes.text();
+                        const links = [...html.matchAll(/<a[^>]*class="result-link"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
+                        const snips = [...html.matchAll(/<td[^>]*class="result-snippet"[^>]*>([\s\S]*?)<\/td>/gi)];
+                        const results = [];
+                        for (let i = 0; i < Math.min(links.length, 15); i++) {
+                            let href = links[i][1] || '';
+                            const uddg = href.match(/uddg=([^&]+)/);
+                            if (uddg && uddg[1]) {
+                                try { href = decodeURIComponent(uddg[1]); } catch (_) {}
+                            }
+                            if (/^https?:\/\//i.test(href)) {
+                                let thumbUrl = '';
+                                if (cat === 'videos') {
+                                    const yt = href.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+                                    if (yt && yt[1]) thumbUrl = `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg`;
+                                }
+                                results.push({
+                                    title: stripTags(links[i][2]) || href,
+                                    url: href,
+                                    snippet: snips[i] ? stripTags(snips[i][1]).slice(0, 240) : '',
+                                    thumbUrl
+                                });
+                            }
+                        }
+                        return { ok: true, query: q, category: cat, page: pageNum, results, previewImages };
+                    }
+                } catch (_) {}
+                return { ok: false, query: q, category: cat, results: [] };
+            });
+
+            let cachedSearchRegion = null;
+            const getSearchRegionHint = async () => {
+                if (cachedSearchRegion !== null) return cachedSearchRegion;
+                let regionLabel = '';
+                let preferredLang = '';
+                try {
+                    const res = await fetch('http://ip-api.com/json/?fields=status,country,countryCode,regionName', {
+                        signal: AbortSignal.timeout(2200)
+                    });
+                    if (res.ok) {
+                        const d = await res.json();
+                        if (d && d.status === 'success') {
+                            const reg = String(d.regionName || '').trim();
+                            const country = String(d.country || '').trim();
+                            regionLabel = [reg, country].filter(Boolean).join(', ');
+                            const hindiStates = /haryana|delhi|uttar pradesh|rajasthan|madhya pradesh|bihar|uttarakhand|himachal|jharkhand|chhattisgarh|chandigarh/i;
+                            if (hindiStates.test(reg)) preferredLang = 'Hindi';
+                            else if (/tamil nadu/i.test(reg)) preferredLang = 'Tamil';
+                            else if (/west bengal/i.test(reg)) preferredLang = 'Bengali';
+                            else if (/maharashtra/i.test(reg)) preferredLang = 'Marathi';
+                            else if (/punjab/i.test(reg)) preferredLang = 'Punjabi';
+                            else if (/gujarat/i.test(reg)) preferredLang = 'Gujarati';
+                            else if (/kerala/i.test(reg)) preferredLang = 'Malayalam';
+                            else if (/karnataka/i.test(reg)) preferredLang = 'Kannada';
+                            else if (/telangana|andhra pradesh/i.test(reg)) preferredLang = 'Telugu';
+                        }
+                    }
+                } catch (_) {}
+                if (!regionLabel) {
+                    try {
+                        const loc = (app && typeof app.getLocale === 'function') ? app.getLocale() : 'en-IN';
+                        if (/^hi/i.test(loc)) preferredLang = 'Hindi';
+                        else if (/^ta/i.test(loc)) preferredLang = 'Tamil';
+                        regionLabel = loc;
+                    } catch (_) {}
+                }
+                cachedSearchRegion = preferredLang
+                    ? `\n[SEARCH REGION CONTEXT]: Detected region/locale is ${regionLabel}. Prefer replying in ${preferredLang} (or natural ${preferredLang}/English if appropriate) unless the user explicitly wrote in or requested another language.`
+                    : '';
+                return cachedSearchRegion;
+            };
+
+            this.handle("search:ai-summary", async (_, query, snippets = [], history = [], mainQuery = '') => {
+                const q = String(query || '').trim();
+                if (!q || !noraAI) return { ok: false, text: '' };
+                try {
+                    const regionHint = await getSearchRegionHint();
+                    const snippetLines = Array.isArray(snippets) && snippets.length > 0
+                        ? snippets.slice(0, 8).map((r, i) => `[${i + 1}] ${r.title}: ${r.snippet || ''} (${r.url || ''})`).join('\n')
+                        : 'No live web snippets available.';
+                    const isFollowUp = Array.isArray(history) && history.length > 0;
+                    const activeTopic = String(mainQuery || (isFollowUp && history[0] && history[0].content) || q).trim();
+                    const groundedPrompt = isFollowUp
+                        ? `[ACTIVE SEARCH TOPIC]: "${activeTopic}"\n[CONVERSATIONAL FOLLOW-UP]: "${q}"${regionHint}\n\nCRITICAL RULE: The user is asking a follow-up about the active search topic "${activeTopic}" and your previous answer in this conversation. Any short or Hindi/Hinglish follow-up (such as "kyu", "matlab", "mtlb", "kaise", "kya hai", "example", "use") refers directly to "${activeTopic}" and your prior answer—NEVER define the follow-up word "${q}" itself in isolation unless the user explicitly asks to define that new word. Answer clearly using the conversation thread and these sources when relevant:\n\n${snippetLines}`
+                        : `Answer the user's query "${q}" clearly in structured markdown grounded in these numbered live web sources. Cite sources inline using [1], [2], etc. where relevant:${regionHint}\n\n${snippetLines}`;
+                    const res = await noraAI.askStream(
+                        groundedPrompt,
+                        { title: 'NORA AI Search', url: `nora://search?q=${encodeURIComponent(activeTopic)}&mode=ai` },
+                        {},
+                        { history: isFollowUp ? history : [], skipAutoWebSearch: true, ephemeral: true }
+                    );
+                    return { ok: Boolean(res && res.ok), text: (res && res.text) || '' };
+                } catch (_) {
+                    return { ok: false, text: '' };
+                }
             });
 
             this.handle("search:add-custom", (_, data) => {
@@ -1210,6 +1796,23 @@ class IPCHandlers {
             this.handle("passwords:get-autofill", (_, pageUrl) => {
                 const targetUrl = pageUrl || (tabs && viewManager ? viewManager.getView(tabs.getActiveTab()?.id)?.webContents?.getURL() : '');
                 return passwordManager.getAutofillCredentials(targetUrl);
+            });
+
+            this.handle("passwords:upsert-account", (_, data) => {
+                return passwordManager.upsertAccount(data || {});
+            });
+
+            this.handle("vault:autofill-query", (_, pageUrl) => {
+                if (!passwordManager.isUnlocked) return { ok: false, credentials: [] };
+                return { ok: true, credentials: passwordManager.getCredentialsForOrigin(pageUrl) };
+            });
+
+            const { ipcMain } = require("electron");
+            ipcMain.removeAllListeners("vault:login-submitted");
+            ipcMain.on("vault:login-submitted", (event, data) => {
+                if (!data || !data.url || !data.username || !data.password) return;
+                const ctx = getCtx(event);
+                broadcastCtx(ctx, "vault:prompt-save", data);
             });
 
             this.handle("passwords:export", (_, masterPassword, format) => {
@@ -1826,6 +2429,182 @@ class IPCHandlers {
         }
 
         if (viewManager) {
+            this.handle("translate:get-state", async () => {
+                if (typeof viewManager.getActiveTabTranslateState === 'function') {
+                    return await viewManager.getActiveTabTranslateState();
+                }
+                return { ok: false, lang: 'original', detectedLang: '' };
+            });
+
+            this.handle("translate:restore", async () => {
+                if (typeof viewManager.restoreActiveTabOriginal === 'function') {
+                    return await viewManager.restoreActiveTabOriginal();
+                }
+                return { ok: false };
+            });
+
+            const translationCache = new Map();
+            const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+            this.handle("translate:page", async (_, targetLang = 'hi') => {
+                try {
+                    const lang = String(targetLang || 'hi').trim();
+                    if (lang === 'original') {
+                        return await viewManager.restoreActiveTabOriginal();
+                    }
+                    const collected = await viewManager.collectActiveTabTextNodes();
+                    if (!collected || !collected.ok) {
+                        return { ok: false, error: (collected && collected.error) || 'Cannot translate this page.' };
+                    }
+                    const uniqueTexts = collected.uniqueTexts || [];
+                    if (uniqueTexts.length === 0) {
+                        return { ok: true, targetLang: lang, detectedLang: collected.detectedLang || '', count: 0 };
+                    }
+
+                    const translationMap = {};
+                    const uncachedTexts = [];
+                    for (const str of uniqueTexts) {
+                        const cacheKey = `${lang}::${str}`;
+                        if (translationCache.has(cacheKey)) {
+                            translationMap[str] = translationCache.get(cacheKey);
+                        } else {
+                            uncachedTexts.push(str);
+                        }
+                    }
+
+                    let detectedLang = collected.detectedLang || '';
+
+                    // Pack uncached strings into 1 to 3 large combined batches (never fire dozens of rapid requests)
+                    const maxBatches = 3;
+                    const chunkLimit = Math.max(120, Math.ceil(uncachedTexts.length / maxBatches));
+                    const batches = [];
+                    let currentBatch = [];
+                    let currentLen = 0;
+                    for (const str of uncachedTexts) {
+                        const addLen = str.length + 2;
+                        if ((currentBatch.length >= chunkLimit || currentLen + addLen > 4200) && currentBatch.length > 0 && batches.length < maxBatches - 1) {
+                            batches.push(currentBatch);
+                            currentBatch = [];
+                            currentLen = 0;
+                        }
+                        currentBatch.push(str);
+                        currentLen += addLen;
+                    }
+                    if (currentBatch.length > 0) batches.push(currentBatch);
+
+                    const translateWithGoogleGtx = async (joinedText) => {
+                        const res = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(lang)}&dt=t`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                                'User-Agent': BROWSER_UA
+                            },
+                            body: `q=${encodeURIComponent(joinedText)}`,
+                            signal: AbortSignal.timeout(8000)
+                        });
+                        if (!res.ok) throw new Error(`GTX ${res.status}`);
+                        const data = await res.json();
+                        if (!detectedLang && data && data[2]) detectedLang = data[2];
+                        return Array.isArray(data && data[0]) ? data[0].map(s => (s && s[0]) || '').join('') : '';
+                    };
+
+                    const translateWithClients5 = async (joinedText) => {
+                        const res = await fetch(`https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${encodeURIComponent(lang)}`, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                                'User-Agent': BROWSER_UA
+                            },
+                            body: `q=${encodeURIComponent(joinedText)}`,
+                            signal: AbortSignal.timeout(8000)
+                        });
+                        if (!res.ok) throw new Error(`C5 ${res.status}`);
+                        const data = await res.json();
+                        if (Array.isArray(data) && typeof data[0] === 'string') return data[0];
+                        if (Array.isArray(data) && Array.isArray(data[0]) && typeof data[0][0] === 'string') {
+                            if (!detectedLang && data[0][1]) detectedLang = data[0][1];
+                            return data[0][0];
+                        }
+                        if (data && Array.isArray(data.sentences)) {
+                            if (!detectedLang && data.src) detectedLang = data.src;
+                            return data.sentences.map(s => (s && s.trans) || '').join('');
+                        }
+                        throw new Error('C5 invalid response');
+                    };
+
+                    const translateWithMyMemory = async (batch) => {
+                        const srcLang = detectedLang && detectedLang !== lang ? detectedLang : (lang === 'en' ? 'hi' : 'en');
+                        const outLines = [];
+                        let subChunk = [];
+                        let subLen = 0;
+                        const flushSub = async () => {
+                            if (subChunk.length === 0) return;
+                            const q = subChunk.join('\n');
+                            const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${encodeURIComponent(srcLang)}|${encodeURIComponent(lang)}`, {
+                                headers: { 'User-Agent': BROWSER_UA }
+                            });
+                            if (!res.ok) throw new Error(`MM ${res.status}`);
+                            const data = await res.json();
+                            const text = data && data.responseData && data.responseData.translatedText ? data.responseData.translatedText : '';
+                            const split = text.split('\n');
+                            for (let i = 0; i < subChunk.length; i++) {
+                                outLines.push((split[i] || subChunk[i]).trim());
+                            }
+                            subChunk = [];
+                            subLen = 0;
+                        };
+                        for (const item of batch) {
+                            if ((subLen + item.length > 420 || subChunk.length >= 6) && subChunk.length > 0) {
+                                await flushSub();
+                            }
+                            subChunk.push(item);
+                            subLen += item.length + 2;
+                        }
+                        await flushSub();
+                        return outLines.join('\n');
+                    };
+
+                    const processBatch = async (batch) => {
+                        const joined = batch.join('\n');
+                        let translatedJoined = '';
+                        try {
+                            translatedJoined = await translateWithGoogleGtx(joined);
+                        } catch (_) {
+                            try {
+                                translatedJoined = await translateWithClients5(joined);
+                            } catch (__) {
+                                translatedJoined = await translateWithMyMemory(batch);
+                            }
+                        }
+                        const lines = translatedJoined.split('\n');
+                        for (let i = 0; i < batch.length; i++) {
+                            const orig = batch[i];
+                            const translated = (lines[i] !== undefined && lines[i].trim()) ? lines[i].trim() : orig;
+                            translationMap[orig] = translated;
+                            if (translationCache.size > 5000) translationCache.clear();
+                            translationCache.set(`${lang}::${orig}`, translated);
+                        }
+                    };
+
+                    for (let i = 0; i < batches.length; i++) {
+                        await processBatch(batches[i]);
+                        if (i < batches.length - 1) {
+                            await new Promise(r => setTimeout(r, 120));
+                        }
+                    }
+
+                    const applied = await viewManager.applyActiveTabTranslations(translationMap, lang, detectedLang);
+                    return {
+                        ok: Boolean(applied && applied.ok),
+                        targetLang: lang,
+                        detectedLang: (applied && applied.detectedLang) || detectedLang,
+                        count: (applied && applied.count) || 0
+                    };
+                } catch (_) {
+                    return { ok: false, error: 'Translation busy. Please try again in a moment.' };
+                }
+            });
+
             this.handle("view:set-right-panel", (_, width) => {
                 if (typeof viewManager.setRightPanelWidth === 'function') {
                     return viewManager.setRightPanelWidth(width);
@@ -1848,33 +2627,12 @@ class IPCHandlers {
 
             this.handle("view:get-active-context", async () => {
                 try {
-                    if (!viewManager.activeTabId) return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '' };
-                    const activeView = viewManager.getView ? viewManager.getView(viewManager.activeTabId) : null;
-                    if (!activeView || !activeView.webContents || activeView.webContents.isDestroyed()) {
-                        return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '' };
+                    if (typeof viewManager.captureActiveScreenContext === 'function') {
+                        return await viewManager.captureActiveScreenContext(true);
                     }
-                    const url = activeView.webContents.getURL() || 'nora://newtab';
-                    const title = activeView.webContents.getTitle() || 'NORA Tab';
-                    if (url.startsWith('nora://') || url.startsWith('about:')) {
-                        return { ok: true, url, title, text: '', selection: '' };
-                    }
-                    const extracted = await activeView.webContents.executeJavaScript(`(() => {
-                        const selection = window.getSelection ? String(window.getSelection().toString() || '').trim().slice(0, 2000) : '';
-                        if (!document.body) return { text: '', selection };
-                        const clone = document.body.cloneNode(true);
-                        clone.querySelectorAll('script,style,noscript,template,svg,input[type="password"],input[type="hidden"],[hidden],[aria-hidden="true"]').forEach(el => el.remove());
-                        const text = String(clone.innerText || '').replace(/[ \t]{2,}/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 6000);
-                        return { text, selection };
-                    })()`, true).catch(() => ({ text: '', selection: '' }));
-                    return {
-                        ok: true,
-                        url,
-                        title,
-                        text: extracted && extracted.text ? extracted.text : '',
-                        selection: extracted && extracted.selection ? extracted.selection : ''
-                    };
+                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', screenshotDataUrl: '' };
                 } catch (err) {
-                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', error: err.message };
+                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', screenshotDataUrl: '', error: err.message };
                 }
             });
         }

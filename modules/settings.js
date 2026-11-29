@@ -20,7 +20,7 @@ class SettingsManager {
         this.defaults = {
             theme: "dark",
             language: "en",
-            searchEngine: "google",
+            searchEngine: "nora",
             homepage: "nora://newtab",
             startupPage: "newtab",
             restoreSession: true,
@@ -98,7 +98,7 @@ class SettingsManager {
             newtab: {
                 backgroundType: 'navy',
                 customBgValue: '',
-                searchEngine: 'google',
+                searchEngine: 'nora',
                 shortcuts: [
                     { id: "1", title: "Google", url: "https://www.google.com" },
                     { id: "2", title: "YouTube", url: "https://www.youtube.com" },

@@ -9,6 +9,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
+    const isNothingWindow = new URLSearchParams(window.location.search).get('nothing') === '1';
+    if (isNothingWindow) {
+        document.body.classList.add('nothing-window');
+    }
+
     // DOM Elements
     const tabsListEl = document.getElementById('tabs-list');
     const newTabBtn = document.getElementById('new-tab-btn');
@@ -229,11 +234,24 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!webViewContainer) return;
         syncAiFullscreenBounds();
         const rect = webViewContainer.getBoundingClientRect();
+        let topOffset = 0;
+        const trBar = document.getElementById('translate-popup-bar');
+        if (trBar && trBar.classList.contains('visible')) {
+            const trRect = trBar.getBoundingClientRect();
+            topOffset = Math.max(54, Math.round(trRect.bottom - rect.top + 6));
+        }
+        const omniDd = document.getElementById('omnibox-dropdown');
+        if (omniDd && omniDd.classList.contains('visible')) {
+            const ddRect = omniDd.getBoundingClientRect();
+            if (ddRect.height > 0) {
+                topOffset = Math.max(topOffset, Math.round(ddRect.bottom - rect.top + 6));
+            }
+        }
         window.noraAPI.setViewBounds({
             x: Math.round(rect.left),
-            y: Math.round(rect.top),
-            width: Math.round(rect.width),
-            height: Math.round(rect.height)
+            y: Math.round(rect.top) + topOffset,
+            width: Math.max(100, Math.round(rect.width)),
+            height: Math.max(100, Math.round(rect.height) - topOffset)
         });
     }
 
@@ -538,14 +556,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     newTabBtn.addEventListener('click', async () => {
-        if (window.noraAPI && window.noraAPI.openNewWindow) {
-            await window.noraAPI.openNewWindow();
-            return;
+        if (aiAssistantPanel && aiAssistantPanel.classList.contains('fullscreen-mode') && typeof setAiPanelOpen === 'function') {
+            await setAiPanelOpen(false);
         }
         const newTab = await window.noraAPI.createTab('nora://newtab');
         if (newTab) {
             currentActiveTabId = newTab.id;
-            tabsListEl.appendChild(createTabElement(newTab));
+            if (!document.querySelector(`.tab[data-tab-id="${newTab.id}"]`)) {
+                tabsListEl.appendChild(createTabElement(newTab));
+            }
             updateActiveTabUI();
             reportViewBounds();
             if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
@@ -564,7 +583,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
     });
 
+    // Failsafe: never stay stuck on "Loading NORA Web Engine..." at startup or on any new tab
+    setTimeout(() => {
+        if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
+        reportViewBounds();
+    }, 700);
+    window.noraAPI.getAllTabs().then((tabs) => {
+        if (Array.isArray(tabs) && tabs.length > 0 && webViewPlaceholder) {
+            webViewPlaceholder.style.display = 'none';
+            reportViewBounds();
+        }
+    }).catch(() => {});
+
     window.noraAPI.onTabUpdated((tab) => {
+        if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
         const tabEl = document.querySelector(`.tab[data-tab-id="${tab.id}"]`);
         if (tabEl) {
             const titleEl = tabEl.querySelector('.tab-title');
@@ -677,8 +709,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 5. NAVIGATION TOOLBAR
     // ==========================================
 
-    btnBack.addEventListener('click', () => window.noraAPI.goBack());
-    btnForward.addEventListener('click', () => window.noraAPI.goForward());
+    let isNavigatingBack = false;
+    let isNavigatingForward = false;
+
+    btnBack.addEventListener('click', async () => {
+        if (isNavigatingBack) return;
+        isNavigatingBack = true;
+        try {
+            if (aiAssistantPanel && aiAssistantPanel.classList.contains('fullscreen-mode') && typeof setAiPanelOpen === 'function') {
+                await setAiPanelOpen(false);
+            }
+            await window.noraAPI.goBack();
+            if (window.noraAPI.getNavigationStatus) {
+                const st = await window.noraAPI.getNavigationStatus().catch(() => null);
+                if (st) {
+                    btnBack.disabled = !st.canGoBack;
+                    btnForward.disabled = !st.canGoForward;
+                }
+            }
+        } finally {
+            setTimeout(() => { isNavigatingBack = false; }, 180);
+        }
+    });
+    btnForward.addEventListener('click', async () => {
+        if (isNavigatingForward) return;
+        isNavigatingForward = true;
+        try {
+            if (aiAssistantPanel && aiAssistantPanel.classList.contains('fullscreen-mode') && typeof setAiPanelOpen === 'function') {
+                await setAiPanelOpen(false);
+            }
+            await window.noraAPI.goForward();
+            if (window.noraAPI.getNavigationStatus) {
+                const st = await window.noraAPI.getNavigationStatus().catch(() => null);
+                if (st) {
+                    btnBack.disabled = !st.canGoBack;
+                    btnForward.disabled = !st.canGoForward;
+                }
+            }
+        } finally {
+            setTimeout(() => { isNavigatingForward = false; }, 180);
+        }
+    });
 
     btnReload.addEventListener('click', () => {
         if (isCurrentPageLoading) {
@@ -692,33 +763,242 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.noraAPI.navigate('nora://newtab');
     });
 
-    async function openGoogleTranslate() {
-        let translateUrl = 'https://translate.google.com/';
-        try {
-            if (window.noraAPI && window.noraAPI.getActiveTabContext) {
-                const ctx = await window.noraAPI.getActiveTabContext().catch(() => null);
-                if (ctx && ctx.selectedText && ctx.selectedText.trim()) {
-                    translateUrl = `https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(ctx.selectedText.trim().slice(0, 2000))}&op=translate`;
-                } else if (ctx && ctx.url && /^https?:\/\//i.test(ctx.url)) {
-                    translateUrl = `https://translate.google.com/translate?sl=auto&tl=en&u=${encodeURIComponent(ctx.url)}`;
-                }
-            }
-        } catch (_) {}
-        if (window.noraAPI && window.noraAPI.createTab) {
-            await openUrlInNoraTab(translateUrl);
-        } else if (window.noraAPI && window.noraAPI.navigate) {
-            window.noraAPI.navigate(translateUrl);
+    const btnGoogleTranslate = document.getElementById('btn-google-translate');
+    const translatePopupBar = document.getElementById('translate-popup-bar');
+    const btnTranslateOriginal = document.getElementById('btn-translate-original');
+    const btnTranslateTarget = document.getElementById('btn-translate-target');
+    const btnTranslateMore = document.getElementById('btn-translate-more');
+    const btnTranslateClose = document.getElementById('btn-translate-close');
+    const translateLangMenu = document.getElementById('translate-lang-menu');
+    const translateStatusText = document.getElementById('translate-status-text');
+
+    let currentTranslateLang = 'hi';
+    let currentTranslateLabel = 'Hindi';
+
+    function positionTranslatePopup() {
+        if (!translatePopupBar || !btnGoogleTranslate) return;
+        const rect = btnGoogleTranslate.getBoundingClientRect();
+        const rightPx = Math.max(12, Math.round(window.innerWidth - rect.right));
+        translatePopupBar.style.top = `${Math.round(rect.bottom + 8)}px`;
+        translatePopupBar.style.right = `${rightPx}px`;
+    }
+
+    function updateTranslatePopupTabs(activeLang, detectedLang = '') {
+        if (btnTranslateOriginal) {
+            btnTranslateOriginal.textContent = detectedLang
+                ? `Detected (${detectedLang.toUpperCase()})`
+                : 'Detected language';
+            btnTranslateOriginal.classList.toggle('active', activeLang === 'original');
+        }
+        if (btnTranslateTarget) {
+            btnTranslateTarget.textContent = currentTranslateLabel;
+            btnTranslateTarget.dataset.lang = currentTranslateLang;
+            btnTranslateTarget.classList.toggle('active', activeLang !== 'original');
         }
     }
 
-    const btnGoogleTranslate = document.getElementById('btn-google-translate');
-    if (btnGoogleTranslate) {
-        btnGoogleTranslate.addEventListener('click', openGoogleTranslate);
+    async function runInPlaceTranslate(lang, label) {
+        if (!window.noraAPI || !window.noraAPI.translatePage) return;
+        if (lang && lang !== 'original') {
+            currentTranslateLang = lang;
+            if (label) currentTranslateLabel = label;
+        }
+        if (translateStatusText) {
+            translateStatusText.textContent = lang === 'original' ? 'Restoring...' : `Translating to ${currentTranslateLabel}...`;
+        }
+        const res = lang === 'original'
+            ? await window.noraAPI.restorePageTranslation()
+            : await window.noraAPI.translatePage(lang);
+        if (res && res.ok) {
+            updateTranslatePopupTabs(lang, res.detectedLang || '');
+            if (translateStatusText) {
+                translateStatusText.textContent = lang === 'original'
+                    ? 'Original'
+                    : 'Translated';
+            }
+        } else if (translateStatusText) {
+            translateStatusText.textContent = 'Ready';
+        }
     }
 
-    // Omnibox Navigation
+    async function openGoogleTranslate() {
+        if (!translatePopupBar) return;
+        const willOpen = !translatePopupBar.classList.contains('visible');
+        if (willOpen) {
+            positionTranslatePopup();
+            if (translateLangMenu) translateLangMenu.style.display = 'none';
+            translatePopupBar.classList.add('visible');
+            reportViewBounds();
+            if (window.noraAPI && window.noraAPI.getPageTranslateState) {
+                const st = await window.noraAPI.getPageTranslateState().catch(() => null);
+                const activeLang = (st && st.lang) || 'original';
+                updateTranslatePopupTabs(activeLang, (st && st.detectedLang) || '');
+                if (translateStatusText) {
+                    translateStatusText.textContent = activeLang === 'original' ? 'Ready' : `Active: ${activeLang.toUpperCase()}`;
+                }
+            }
+        } else {
+            translatePopupBar.classList.remove('visible');
+            if (translateLangMenu) translateLangMenu.style.display = 'none';
+            reportViewBounds();
+        }
+    }
+
+    if (btnGoogleTranslate) {
+        btnGoogleTranslate.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openGoogleTranslate();
+        });
+    }
+    if (btnTranslateOriginal) {
+        btnTranslateOriginal.addEventListener('click', () => runInPlaceTranslate('original'));
+    }
+    if (btnTranslateTarget) {
+        btnTranslateTarget.addEventListener('click', () => runInPlaceTranslate(currentTranslateLang, currentTranslateLabel));
+    }
+    if (btnTranslateMore && translateLangMenu) {
+        btnTranslateMore.addEventListener('click', (e) => {
+            e.stopPropagation();
+            translateLangMenu.style.display = translateLangMenu.style.display === 'none' ? 'flex' : 'none';
+            reportViewBounds();
+        });
+        translateLangMenu.querySelectorAll('.translate-lang-opt').forEach(opt => {
+            opt.addEventListener('click', async () => {
+                const lang = opt.dataset.lang || 'hi';
+                const label = opt.dataset.label || opt.textContent.trim();
+                translateLangMenu.style.display = 'none';
+                reportViewBounds();
+                await runInPlaceTranslate(lang, label);
+            });
+        });
+    }
+    if (btnTranslateClose && translatePopupBar) {
+        btnTranslateClose.addEventListener('click', () => {
+            translatePopupBar.classList.remove('visible');
+            if (translateLangMenu) translateLangMenu.style.display = 'none';
+            reportViewBounds();
+        });
+    }
+    document.addEventListener('click', (e) => {
+        if (!translatePopupBar || !translatePopupBar.classList.contains('visible')) return;
+        if (translatePopupBar.contains(e.target) || (btnGoogleTranslate && btnGoogleTranslate.contains(e.target))) return;
+        translatePopupBar.classList.remove('visible');
+        if (translateLangMenu) translateLangMenu.style.display = 'none';
+        reportViewBounds();
+    });
+
+    // Omnibox Navigation + Trending & Live Autocomplete Dropdown
+    const omniboxDropdown = document.getElementById('omnibox-dropdown');
+    let omniItems = [];
+    let omniActiveIdx = -1;
+    let omniDebounceTimer = null;
+
+    function closeOmniboxDropdown() {
+        if (!omniboxDropdown) return;
+        omniboxDropdown.classList.remove('visible');
+        omniboxDropdown.innerHTML = '';
+        omniItems = [];
+        omniActiveIdx = -1;
+        reportViewBounds();
+    }
+
+    function executeOmniboxItem(item) {
+        if (!item) return;
+        closeOmniboxDropdown();
+        if (item.type === 'tab' && item.tabId && window.noraAPI.switchTab) {
+            window.noraAPI.switchTab(item.tabId);
+            omniboxInput.blur();
+            return;
+        }
+        const target = item.url || item.text;
+        if (target) {
+            window.noraAPI.navigate(target);
+            omniboxInput.blur();
+        }
+    }
+
+    function renderOmniboxDropdown(mode, items) {
+        if (!omniboxDropdown) return;
+        omniItems = Array.isArray(items) ? items : [];
+        omniActiveIdx = -1;
+        if (omniItems.length === 0) {
+            closeOmniboxDropdown();
+            return;
+        }
+        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const headerHtml = mode === 'trending'
+            ? '<div class="omnibox-sug-header">Trending Searches</div>'
+            : '<div class="omnibox-sug-header">Suggestions</div>';
+        const rowsHtml = omniItems.map((it, idx) => {
+            const icon = it.type === 'tab' ? '⇥' : (it.type === 'history' ? '🕒' : (it.type === 'trending' ? '📈' : '🔍'));
+            const label = it.title || it.text || it.url || '';
+            const sub = (it.type === 'tab' || it.type === 'history') ? (it.url || '') : '';
+            return `
+                <div class="omnibox-sug-item" data-idx="${idx}" role="option">
+                    <span class="omnibox-sug-icon">${icon}</span>
+                    <div class="omnibox-sug-main">
+                        <span class="omnibox-sug-text">${esc(label)}</span>
+                        ${sub ? `<span class="omnibox-sug-sub">${esc(sub)}</span>` : ''}
+                    </div>
+                    ${it.badge ? `<span class="omnibox-switch-badge">${esc(it.badge)}</span>` : ''}
+                    ${it.type === 'history' ? `<button type="button" class="omnibox-sug-remove" data-remove-url="${esc(it.url)}" title="Remove">✕</button>` : ''}
+                </div>
+            `;
+        }).join('');
+        omniboxDropdown.innerHTML = headerHtml + rowsHtml;
+        omniboxDropdown.classList.add('visible');
+        reportViewBounds();
+
+        omniboxDropdown.querySelectorAll('.omnibox-sug-item').forEach(row => {
+            row.addEventListener('mousedown', async (e) => {
+                e.preventDefault();
+                const remBtn = e.target.closest('.omnibox-sug-remove');
+                if (remBtn) {
+                    const u = remBtn.dataset.removeUrl;
+                    if (u && window.noraAPI.removeHistoryUrl) await window.noraAPI.removeHistoryUrl(u);
+                    row.remove();
+                    return;
+                }
+                executeOmniboxItem(omniItems[Number(row.dataset.idx)]);
+            });
+        });
+    }
+
+    async function fetchAndShowOmniboxSuggestions(queryStr) {
+        if (!window.noraAPI || !window.noraAPI.getOmniboxSuggestions) return;
+        const res = await window.noraAPI.getOmniboxSuggestions(queryStr).catch(() => null);
+        if (document.activeElement !== omniboxInput) return;
+        if (res && res.ok) renderOmniboxDropdown(res.mode, res.items);
+    }
+
     omniboxInput.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' && omniItems.length > 0) {
+            e.preventDefault();
+            omniActiveIdx = (omniActiveIdx + 1) % omniItems.length;
+            omniboxDropdown.querySelectorAll('.omnibox-sug-item').forEach((el, i) => el.classList.toggle('active', i === omniActiveIdx));
+            const cur = omniItems[omniActiveIdx];
+            if (cur) omniboxInput.value = cur.text || cur.url || omniboxInput.value;
+            return;
+        }
+        if (e.key === 'ArrowUp' && omniItems.length > 0) {
+            e.preventDefault();
+            omniActiveIdx = (omniActiveIdx - 1 + omniItems.length) % omniItems.length;
+            omniboxDropdown.querySelectorAll('.omnibox-sug-item').forEach((el, i) => el.classList.toggle('active', i === omniActiveIdx));
+            const cur = omniItems[omniActiveIdx];
+            if (cur) omniboxInput.value = cur.text || cur.url || omniboxInput.value;
+            return;
+        }
+        if (e.key === 'Escape') {
+            closeOmniboxDropdown();
+            return;
+        }
         if (e.key === 'Enter') {
+            if (omniActiveIdx >= 0 && omniItems[omniActiveIdx]) {
+                e.preventDefault();
+                executeOmniboxItem(omniItems[omniActiveIdx]);
+                return;
+            }
+            closeOmniboxDropdown();
             const input = omniboxInput.value.trim();
             if (input) {
                 window.noraAPI.navigate(input);
@@ -729,13 +1009,36 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     omniboxInput.addEventListener('focus', () => {
         omniboxInput.select();
+        const val = omniboxInput.value.trim();
+        const isUrl = /^(https?:\/\/|nora:\/\/)/i.test(val);
+        fetchAndShowOmniboxSuggestions(isUrl ? '' : val);
+    });
+
+    omniboxInput.addEventListener('input', () => {
+        clearTimeout(omniDebounceTimer);
+        const val = omniboxInput.value.trim();
+        omniDebounceTimer = setTimeout(() => fetchAndShowOmniboxSuggestions(val), 120);
+    });
+
+    omniboxInput.addEventListener('blur', () => {
+        setTimeout(closeOmniboxDropdown, 140);
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!omniboxDropdown || !omniboxDropdown.classList.contains('visible')) return;
+        if (omniboxDropdown.contains(e.target) || e.target === omniboxInput) return;
+        closeOmniboxDropdown();
     });
 
     // Navigation Status Listener
     window.noraAPI.onNavigationStatus((status) => {
+        if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
         btnBack.disabled = !status.canGoBack;
         btnForward.disabled = !status.canGoForward;
         isCurrentPageLoading = Boolean(status.isLoading);
+        if (status.url) {
+            updateBookmarkStar(status.url);
+        }
 
         // Update reload icon
         if (isCurrentPageLoading) {
@@ -801,9 +1104,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!bookmarksBar || !window.noraAPI.getAllBookmarks) return;
         try {
             const bookmarks = await window.noraAPI.getAllBookmarks();
+            bookmarksBar.innerHTML = '';
             if (Array.isArray(bookmarks) && bookmarks.length > 0) {
-                bookmarksBar.innerHTML = '';
-                bookmarks.slice(0, 10).forEach(bm => {
+                bookmarks.slice(0, 12).forEach(bm => {
                     const pill = document.createElement('button');
                     pill.className = 'bookmark-pill';
                     pill.dataset.url = bm.url;
@@ -853,7 +1156,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     btnBookmark.addEventListener('click', async () => {
-        const url = omniboxInput.value.trim();
+        let url = omniboxInput.value.trim();
+        let pageTitle = statusText.textContent || '';
+        try {
+            const tabs = await window.noraAPI.getAllTabs();
+            const active = Array.isArray(tabs) ? (tabs.find(t => t.id === currentActiveTabId) || tabs.find(t => t.active)) : null;
+            if (active && active.url) url = active.url;
+            if (active && active.title) pageTitle = active.title;
+        } catch (_) {}
         if (!url) return;
 
         const bookmarks = await window.noraAPI.getAllBookmarks();
@@ -865,7 +1175,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             btnBookmark.title = 'Bookmark this tab (Ctrl+D)';
             statusText.textContent = 'Bookmark removed';
         } else {
-            await window.noraAPI.addBookmark(url, statusText.textContent || url);
+            await window.noraAPI.addBookmark(url, pageTitle || url);
             btnBookmark.classList.add('active');
             btnBookmark.title = 'Remove Bookmark';
             statusText.textContent = 'Bookmark saved';
@@ -895,26 +1205,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 mainAppMenu.classList.remove('visible');
 
                 if (action === 'new-tab') {
-                    if (window.noraAPI.openNewWindow) {
-                        await window.noraAPI.openNewWindow();
-                    } else {
-                        const newTab = await window.noraAPI.createTab('nora://newtab');
-                        if (newTab) {
-                            currentActiveTabId = newTab.id;
-                            tabsListEl.appendChild(createTabElement(newTab));
-                            updateActiveTabUI();
-                            reportViewBounds();
-                        }
-                    }
+                    newTabBtn.click();
                 } else if (action === 'new-window') {
                     if (window.noraAPI.openNewWindow) {
                         await window.noraAPI.openNewWindow();
                     }
-                } else if (action === 'new-nothing-tab') {
-                    await openNothingTab();
+                } else if (action === 'new-nothing-window') {
+                    if (window.noraAPI.openNothingWindow) {
+                        await window.noraAPI.openNothingWindow();
+                    }
                 } else if (action === 'split-screen') {
-                    const splitMenu = document.getElementById('split-menu');
-                    if (splitMenu) splitMenu.classList.toggle('visible');
+                    await toggleSplitScreen();
                 } else if (action === 'reading-list') {
                     const rlPanel = document.getElementById('reading-list-panel');
                     if (rlPanel) rlPanel.classList.toggle('visible');
@@ -972,10 +1273,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const panelName = typeof payload === 'string' ? payload : (payload && payload.panel);
             if (panelName === 'ai') {
                 const promptText = payload && typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
+                const requestedMode = payload && payload.mode === 'fullscreen' ? 'fullscreen' : 'side';
                 if (typeof setAiPanelOpen === 'function') {
                     const isOpen = aiAssistantPanel && aiAssistantPanel.classList.contains('active');
                     const shouldOpen = Boolean(payload && payload.activate) || !isOpen || Boolean(promptText);
-                    setAiPanelOpen(shouldOpen);
+                    setAiPanelOpen(shouldOpen, requestedMode);
                 }
                 if (promptText && typeof sendAIPrompt === 'function' && payload && payload.autoSend !== false) {
                     setTimeout(() => {
@@ -1109,13 +1411,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             openFindBar();
         } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
             e.preventDefault();
-            openNothingTab();
+            if (window.noraAPI.openNothingWindow) window.noraAPI.openNothingWindow();
         } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
             e.preventDefault();
             openTabSearch();
         } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
             e.preventDefault();
-            if (btnSplitScreen) btnSplitScreen.click();
+            await toggleSplitScreen();
         } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') {
             e.preventDefault();
             if (btnReadingList) btnReadingList.click();
@@ -1366,18 +1668,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnSplitHorizontal) {
         btnSplitHorizontal.addEventListener('click', async () => {
             splitMenu.classList.remove('visible');
+            const primaryId = currentActiveTabId;
             const allTabs = await window.noraAPI.getAllTabs();
-            const other = allTabs.find(t => t.id !== currentActiveTabId) || (await window.noraAPI.createTab('nora://newtab'));
-            await window.noraAPI.enableSplitScreen(currentActiveTabId, other.id, 'horizontal', 50);
+            const other = allTabs.find(t => t.id !== primaryId) || (await window.noraAPI.createTab('nora://newtab'));
+            if (primaryId && other && other.id !== primaryId) {
+                await window.noraAPI.enableSplitScreen(primaryId, other.id, 'horizontal', 50);
+            }
         });
     }
 
     if (btnSplitVertical) {
         btnSplitVertical.addEventListener('click', async () => {
             splitMenu.classList.remove('visible');
+            const primaryId = currentActiveTabId;
             const allTabs = await window.noraAPI.getAllTabs();
-            const other = allTabs.find(t => t.id !== currentActiveTabId) || (await window.noraAPI.createTab('nora://newtab'));
-            await window.noraAPI.enableSplitScreen(currentActiveTabId, other.id, 'vertical', 50);
+            const other = allTabs.find(t => t.id !== primaryId) || (await window.noraAPI.createTab('nora://newtab'));
+            if (primaryId && other && other.id !== primaryId) {
+                await window.noraAPI.enableSplitScreen(primaryId, other.id, 'vertical', 50);
+            }
         });
     }
 
@@ -1409,13 +1717,80 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    async function toggleSplitScreen() {
+        if (!window.noraAPI.enableSplitScreen || !window.noraAPI.disableSplitScreen) return;
+        if (currentSplitState && currentSplitState.enabled) {
+            await window.noraAPI.disableSplitScreen();
+            return;
+        }
+        const primaryId = currentActiveTabId;
+        const allTabs = await window.noraAPI.getAllTabs().catch(() => []);
+        let secondary = Array.isArray(allTabs) ? allTabs.find(t => t.id !== primaryId) : null;
+        if (!secondary) {
+            secondary = await window.noraAPI.createTab('nora://newtab');
+            if (primaryId && window.noraAPI.switchTab) {
+                await window.noraAPI.switchTab(primaryId);
+                currentActiveTabId = primaryId;
+                updateActiveTabUI();
+            }
+        }
+        if (primaryId && secondary && secondary.id !== primaryId) {
+            await window.noraAPI.enableSplitScreen(primaryId, secondary.id, 'horizontal', 50);
+        }
+    }
+
+    const splitActiveControls = document.getElementById('split-active-controls');
+    const splitFocusBar = document.getElementById('split-focus-bar');
+    const btnSplitBarSwap = document.getElementById('btn-split-bar-swap');
+    const btnSplitBarExit = document.getElementById('btn-split-bar-exit');
+    let activeSplitSide = 'left';
+
+    function updateSplitFocusIndicator(state, side = activeSplitSide) {
+        if (!splitFocusBar || !webViewContainer) return;
+        if (!state || !state.enabled) {
+            splitFocusBar.classList.remove('visible');
+            return;
+        }
+        const rect = webViewContainer.getBoundingClientRect();
+        const ratio = Number(state.ratio || 50);
+        const isRight = side === 'right';
+        const leftPx = isRight ? Math.round(rect.left + (rect.width * ratio / 100)) : Math.round(rect.left);
+        const widthPx = isRight ? Math.round(rect.width * (100 - ratio) / 100) : Math.round(rect.width * ratio / 100);
+        splitFocusBar.style.top = `${Math.max(0, Math.round(rect.top) - 3)}px`;
+        splitFocusBar.style.left = `${leftPx}px`;
+        splitFocusBar.style.width = `${Math.max(40, widthPx)}px`;
+        splitFocusBar.classList.add('visible');
+    }
+
+    if (btnSplitBarSwap) {
+        btnSplitBarSwap.addEventListener('click', () => window.noraAPI.swapSplitPanels());
+    }
+    if (btnSplitBarExit) {
+        btnSplitBarExit.addEventListener('click', () => window.noraAPI.disableSplitScreen());
+    }
+
     if (window.noraAPI.onSplitChanged) {
         window.noraAPI.onSplitChanged((state) => {
             currentSplitState = state;
             if (splitDivider) {
                 splitDivider.className = `split-divider ${state.orientation || 'horizontal'}` + (state.enabled ? ' visible' : '');
             }
+            if (splitActiveControls) {
+                splitActiveControls.style.display = state && state.enabled ? 'inline-flex' : 'none';
+            }
+            updateSplitFocusIndicator(state, activeSplitSide);
             reportViewBounds();
+        });
+    }
+    if (window.noraAPI.onSplitFocusChanged) {
+        window.noraAPI.onSplitFocusChanged((data) => {
+            if (!data) return;
+            activeSplitSide = data.side === 'right' ? 'right' : 'left';
+            if (data.tabId) {
+                currentActiveTabId = data.tabId;
+                updateActiveTabUI();
+            }
+            updateSplitFocusIndicator(currentSplitState || { enabled: true, ratio: data.ratio || 50 }, activeSplitSide);
         });
     }
 
@@ -2109,6 +2484,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnVaultImport = document.getElementById('btn-vault-import-pass');
     let allVaultAccounts = [];
 
+    const vaultForm = document.getElementById('vault-inline-form');
+    const vaultFormUrl = document.getElementById('vault-form-url');
+    const vaultFormUser = document.getElementById('vault-form-user');
+    const vaultFormPass = document.getElementById('vault-form-pass');
+    const btnVaultFormGen = document.getElementById('btn-vault-form-gen');
+    const btnVaultFormCancel = document.getElementById('btn-vault-form-cancel');
+    const btnVaultFormSave = document.getElementById('btn-vault-form-save');
+    const vaultToast = document.getElementById('vault-toast');
+    const vaultSaveBanner = document.getElementById('vault-save-banner');
+    const vaultSaveText = document.getElementById('vault-save-text');
+    const btnVaultBannerSave = document.getElementById('btn-vault-banner-save');
+    const btnVaultBannerDismiss = document.getElementById('btn-vault-banner-dismiss');
+    let editingVaultAccountId = null;
+    let pendingSaveCred = null;
+
+    function showVaultToast(msg) {
+        if (!vaultToast) return;
+        vaultToast.textContent = msg;
+        vaultToast.style.display = 'block';
+        clearTimeout(showVaultToast._t);
+        showVaultToast._t = setTimeout(() => { vaultToast.style.display = 'none'; }, 2400);
+    }
+
+    function openVaultInlineForm(acc = null) {
+        if (!vaultForm) return;
+        editingVaultAccountId = acc ? acc.id : null;
+        if (vaultFormUrl) {
+            vaultFormUrl.value = acc ? (acc.url || acc.origin || '') : '';
+            vaultFormUrl.disabled = Boolean(acc);
+        }
+        if (vaultFormUser) vaultFormUser.value = acc ? (acc.username || '') : '';
+        if (vaultFormPass) vaultFormPass.value = '';
+        if (btnVaultFormSave) btnVaultFormSave.textContent = acc ? 'Update Credential' : 'Save Credential';
+        vaultForm.style.display = 'flex';
+        if (acc && vaultFormUser) vaultFormUser.focus();
+        else if (vaultFormUrl) vaultFormUrl.focus();
+    }
+
     function renderVaultAccountsList(accs) {
         vaultAccountsList.innerHTML = '';
         if (!Array.isArray(accs) || accs.length === 0) {
@@ -2120,37 +2533,46 @@ document.addEventListener('DOMContentLoaded', async () => {
             item.className = 'vault-acc-card';
             item.innerHTML = `
                 <div class="vault-acc-info">
-                    <span class="vault-acc-title">${a.title || a.origin}</span>
-                    <span class="vault-acc-user">${a.username}</span>
+                    <span class="vault-acc-title">${escapeHtml(a.title || a.origin)}</span>
+                    <span class="vault-acc-user">${escapeHtml(a.username)}</span>
+                    <span class="vault-pass-preview">••••••••</span>
                 </div>
                 <div class="vault-acc-btns">
+                    <button class="reading-item-btn btn-toggle-pass" title="Show/Hide Password">👁</button>
                     <button class="reading-item-btn btn-copy-user">User</button>
                     <button class="reading-item-btn btn-copy-pass">Pass</button>
                     <button class="reading-item-btn btn-edit-acc">Edit</button>
                     <button class="reading-item-btn btn-del-acc">×</button>
                 </div>
             `;
+            const passPreview = item.querySelector('.vault-pass-preview');
+            let revealed = false;
+            item.querySelector('.btn-toggle-pass').addEventListener('click', async () => {
+                revealed = !revealed;
+                if (revealed) {
+                    const passObj = await window.noraAPI.getPasswordAccount(a.id);
+                    passPreview.textContent = (passObj && passObj.password) ? passObj.password : '••••••••';
+                } else {
+                    passPreview.textContent = '••••••••';
+                }
+            });
             item.querySelector('.btn-copy-user').addEventListener('click', () => {
                 navigator.clipboard.writeText(a.username);
+                showVaultToast('Username copied to clipboard');
             });
             item.querySelector('.btn-copy-pass').addEventListener('click', async () => {
                 const passObj = await window.noraAPI.getPasswordAccount(a.id);
                 if (passObj && passObj.password) {
                     navigator.clipboard.writeText(passObj.password);
+                    showVaultToast('Password copied to clipboard');
                 }
             });
-            item.querySelector('.btn-edit-acc').addEventListener('click', async () => {
-                const newUsername = prompt('Edit Username / Email:', a.username);
-                if (newUsername !== null) {
-                    const newPassword = prompt('Edit Password (leave blank to keep current):');
-                    const updates = { username: newUsername };
-                    if (newPassword) updates.password = newPassword;
-                    await window.noraAPI.updatePasswordAccount(a.id, updates);
-                    await loadVaultAccounts();
-                }
+            item.querySelector('.btn-edit-acc').addEventListener('click', () => {
+                openVaultInlineForm(a);
             });
             item.querySelector('.btn-del-acc').addEventListener('click', async () => {
                 await window.noraAPI.deletePasswordAccount(a.id);
+                showVaultToast('Account deleted');
                 await loadVaultAccounts();
             });
             vaultAccountsList.appendChild(item);
@@ -2214,7 +2636,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (btnVaultUnlock) {
-            btnVaultUnlock.addEventListener('click', async () => {
+            const handleUnlock = async () => {
                 const pass = vaultMasterInput.value;
                 if (!pass) return;
                 try {
@@ -2230,7 +2652,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 } catch (err) {
                     if (vaultErrorMsg) vaultErrorMsg.textContent = err.message || 'Invalid Master Password';
                 }
-            });
+            };
+            btnVaultUnlock.addEventListener('click', handleUnlock);
+            if (vaultMasterInput) {
+                vaultMasterInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') handleUnlock();
+                });
+            }
         }
 
         if (btnVaultLockNow) {
@@ -2246,22 +2674,94 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (window.noraAPI.generatePassword) {
                     const gen = await window.noraAPI.generatePassword({ length: 18 });
                     navigator.clipboard.writeText(gen.password);
-                    alert(`Generated Secure Password (${gen.entropyBits} bits entropy):\n\n${gen.password}\n\nCopied to clipboard!`);
+                    showVaultToast(`Generated & copied (${gen.entropyBits} bits): ${gen.password}`);
                 }
             });
         }
 
         if (btnVaultAddAccount) {
-            btnVaultAddAccount.addEventListener('click', async () => {
-                const url = prompt('Website URL (e.g. https://github.com):');
-                if (!url) return;
-                const username = prompt('Username or Email:');
-                if (!username) return;
-                const password = prompt('Password:');
-                if (!password) return;
+            btnVaultAddAccount.addEventListener('click', () => {
+                openVaultInlineForm(null);
+            });
+        }
 
-                await window.noraAPI.addPasswordAccount({ url, username, password });
-                await loadVaultAccounts();
+        if (btnVaultFormCancel && vaultForm) {
+            btnVaultFormCancel.addEventListener('click', () => {
+                vaultForm.style.display = 'none';
+                editingVaultAccountId = null;
+            });
+        }
+
+        if (btnVaultFormGen && vaultFormPass && window.noraAPI.generatePassword) {
+            btnVaultFormGen.addEventListener('click', async () => {
+                const gen = await window.noraAPI.generatePassword({ length: 18 });
+                if (gen && gen.password) vaultFormPass.value = gen.password;
+            });
+        }
+
+        if (btnVaultFormSave) {
+            btnVaultFormSave.addEventListener('click', async () => {
+                const urlVal = vaultFormUrl ? vaultFormUrl.value.trim() : '';
+                const userVal = vaultFormUser ? vaultFormUser.value.trim() : '';
+                const passVal = vaultFormPass ? vaultFormPass.value : '';
+                if (!userVal || (!editingVaultAccountId && (!urlVal || !passVal))) {
+                    showVaultToast('Please fill URL, username, and password');
+                    return;
+                }
+                try {
+                    if (editingVaultAccountId) {
+                        const updates = { username: userVal };
+                        if (passVal) updates.password = passVal;
+                        await window.noraAPI.updatePasswordAccount(editingVaultAccountId, updates);
+                        showVaultToast('Account updated');
+                    } else {
+                        const normalizedUrl = /^https?:\/\//i.test(urlVal) ? urlVal : `https://${urlVal}`;
+                        await window.noraAPI.addPasswordAccount({ url: normalizedUrl, username: userVal, password: passVal });
+                        showVaultToast('Account saved to pendrive vault');
+                    }
+                    if (vaultForm) vaultForm.style.display = 'none';
+                    editingVaultAccountId = null;
+                    await loadVaultAccounts();
+                } catch (err) {
+                    showVaultToast(err.message || 'Could not save account');
+                }
+            });
+        }
+
+        if (window.noraAPI.onVaultPromptSave && vaultSaveBanner) {
+            window.noraAPI.onVaultPromptSave((data) => {
+                pendingSaveCred = data;
+                let host = '';
+                try { host = new URL(data.url).hostname; } catch (_) { host = data.url; }
+                if (vaultSaveText) vaultSaveText.textContent = `Save password for ${host} (${data.username})?`;
+                vaultSaveBanner.style.display = 'flex';
+                reportViewBounds();
+            });
+        }
+
+        if (btnVaultBannerDismiss && vaultSaveBanner) {
+            btnVaultBannerDismiss.addEventListener('click', () => {
+                vaultSaveBanner.style.display = 'none';
+                pendingSaveCred = null;
+                reportViewBounds();
+            });
+        }
+
+        if (btnVaultBannerSave && vaultSaveBanner) {
+            btnVaultBannerSave.addEventListener('click', async () => {
+                const cred = pendingSaveCred;
+                vaultSaveBanner.style.display = 'none';
+                pendingSaveCred = null;
+                reportViewBounds();
+                if (!cred) return;
+                const status = await window.noraAPI.getPasswordStatus().catch(() => ({ unlocked: false }));
+                if (!status.unlocked) {
+                    if (btnPasswords) btnPasswords.click();
+                    return;
+                }
+                if (window.noraAPI.upsertPasswordAccount) {
+                    await window.noraAPI.upsertPasswordAccount(cred).catch(() => {});
+                }
             });
         }
 
@@ -3476,15 +3976,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    async function setAiPanelOpen(isOpen) {
+    let aiLayoutMode = 'side';
+    const btnAiToggleLayout = document.getElementById('btn-ai-toggle-layout');
+
+    function updateAiLayoutToggleBtn(isFullscreen) {
+        if (!btnAiToggleLayout) return;
+        btnAiToggleLayout.title = isFullscreen ? 'Dock to Side Panel' : 'Expand to Full Screen';
+        btnAiToggleLayout.classList.toggle('active', isFullscreen);
+        btnAiToggleLayout.innerHTML = isFullscreen
+            ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>'
+            : '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+    }
+
+    async function setAiPanelOpen(isOpen, mode = aiLayoutMode) {
         if (!aiAssistantPanel) return;
         const next = Boolean(isOpen);
+        if (next && (mode === 'side' || mode === 'fullscreen')) {
+            aiLayoutMode = mode;
+        }
+        const isFullscreen = next && aiLayoutMode === 'fullscreen';
         aiAssistantPanel.classList.toggle('active', next);
-        aiAssistantPanel.classList.toggle('fullscreen-mode', next);
+        aiAssistantPanel.classList.toggle('fullscreen-mode', isFullscreen);
+        updateAiLayoutToggleBtn(isFullscreen);
         if (btnAiAssistant) {
             btnAiAssistant.classList.toggle('active', next);
         }
-        if (next) {
+        if (isFullscreen) {
             openOverlays.add('ai-assistant-panel');
             syncAiFullscreenBounds();
         } else {
@@ -3496,10 +4013,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             aiAssistantPanel.style.width = '';
         }
         if (window.noraAPI.setRightPanelWidth) {
-            await window.noraAPI.setRightPanelWidth(0);
+            await window.noraAPI.setRightPanelWidth(next && !isFullscreen ? 380 : 0);
         }
         syncOverlayState();
-        if (!next) {
+        if (!isFullscreen) {
             reportViewBounds();
         }
         if (next) {
@@ -3591,6 +4108,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function openNothingTab(url = 'nora://newtab') {
+        if (window.noraAPI && window.noraAPI.openNothingWindow) {
+            return await window.noraAPI.openNothingWindow(url);
+        }
         if (!window.noraAPI || !window.noraAPI.createPrivateTab) return false;
         const privTab = await window.noraAPI.createPrivateTab(url);
         if (privTab) {
@@ -4041,19 +4561,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         try {
             let context = options.pageContext || null;
-            const needsScreen = Boolean(options.includeScreenContext)
-                || /\b(screen|page|quiz|question|isme|is tab|solve this)\b|ye sawal/i.test(text);
+            const wantsScreen = Boolean(options.includeScreenContext)
+                || /\b(screen|this\s+page|current\s+page|open\s+tab|this\s+tab|is\s+page|is\s+tab|ye\s+page|ye\s+screen|quiz|mcq|solve\s+this|summarize\s+this)\b|स्क्रीन|इस\s+पेज|इस\s+टैब/i.test(text);
 
-            if (!context && needsScreen && window.noraAPI.getActiveTabContext) {
+            if (!context && wantsScreen && window.noraAPI.getActiveTabContext) {
                 context = await window.noraAPI.getActiveTabContext().catch(() => null);
             }
             if (!context) {
-                const tabs = await window.noraAPI.getAllTabs();
-                const activeTab = tabs.find(t => t.active) || tabs[0] || {};
-                context = {
-                    title: activeTab.title || 'NORA Tab',
-                    url: activeTab.url || 'nora://newtab'
-                };
+                context = {};
             }
             context = {
                 ...context,
@@ -4124,9 +4639,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (btnAiAssistant && aiAssistantPanel) {
         btnAiAssistant.addEventListener('click', () => {
-            const willOpen = !aiAssistantPanel.classList.contains('active');
-            setAiPanelOpen(willOpen);
+            const isActive = aiAssistantPanel.classList.contains('active');
+            if (isActive && aiLayoutMode === 'fullscreen') {
+                setAiPanelOpen(true, 'side');
+            } else {
+                setAiPanelOpen(!isActive, 'side');
+            }
         });
+
+        if (btnAiToggleLayout) {
+            btnAiToggleLayout.addEventListener('click', () => {
+                const nextMode = aiLayoutMode === 'fullscreen' ? 'side' : 'fullscreen';
+                setAiPanelOpen(true, nextMode);
+            });
+        }
 
         if (btnCloseAi) {
             btnCloseAi.addEventListener('click', () => {

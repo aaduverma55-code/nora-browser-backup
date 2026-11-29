@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (bridge.openUiPanel) {
                 await bridge.openUiPanel({
                     panel: 'ai',
+                    mode: 'fullscreen',
                     activate: true,
                     prompt: typed,
                     autoSend: Boolean(typed)
@@ -259,11 +260,121 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     searchForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        closeNtSuggest();
         const query = searchInput.value.trim();
         if (query) {
             api.search(query);
         }
     });
+
+    const ntDropdown = document.getElementById('nt-suggest-dropdown');
+    let ntSugItems = [];
+    let ntActiveIdx = -1;
+    let ntDebounceTimer = null;
+
+    function closeNtSuggest() {
+        if (!ntDropdown) return;
+        ntDropdown.classList.remove('visible');
+        ntDropdown.innerHTML = '';
+        ntSugItems = [];
+        ntActiveIdx = -1;
+    }
+
+    function executeNtItem(item) {
+        if (!item) return;
+        closeNtSuggest();
+        if (item.url) {
+            window.location.href = item.url;
+        } else if (item.text) {
+            api.search(item.text);
+        }
+    }
+
+    function renderNtSuggest(mode, items) {
+        if (!ntDropdown) return;
+        ntSugItems = Array.isArray(items) ? items : [];
+        ntActiveIdx = -1;
+        if (ntSugItems.length === 0) {
+            closeNtSuggest();
+            return;
+        }
+        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const headerHtml = mode === 'trending'
+            ? '<div class="nt-sug-header">Trending Searches</div>'
+            : '<div class="nt-sug-header">Suggestions</div>';
+        const rowsHtml = ntSugItems.map((it, idx) => {
+            const icon = it.type === 'tab' ? '⇥' : (it.type === 'history' ? '🕒' : (it.type === 'trending' ? '📈' : '🔍'));
+            const label = it.title || it.text || it.url || '';
+            const sub = (it.type === 'tab' || it.type === 'history') ? (it.url || '') : '';
+            return `
+                <div class="nt-sug-item" data-idx="${idx}" role="option">
+                    <span class="nt-sug-icon">${icon}</span>
+                    <div class="nt-sug-main">
+                        <span class="nt-sug-text">${esc(label)}</span>
+                        ${sub ? `<span class="nt-sug-sub">${esc(sub)}</span>` : ''}
+                    </div>
+                    ${it.badge ? `<span class="nt-switch-badge">${esc(it.badge)}</span>` : ''}
+                    ${it.type === 'history' ? `<button type="button" class="nt-sug-remove" data-remove-url="${esc(it.url)}" title="Remove">✕</button>` : ''}
+                </div>
+            `;
+        }).join('');
+        ntDropdown.innerHTML = headerHtml + rowsHtml;
+        ntDropdown.classList.add('visible');
+
+        ntDropdown.querySelectorAll('.nt-sug-item').forEach(row => {
+            row.addEventListener('mousedown', async (e) => {
+                e.preventDefault();
+                const remBtn = e.target.closest('.nt-sug-remove');
+                if (remBtn) {
+                    const u = remBtn.dataset.removeUrl;
+                    if (u && noraBridge.removeHistoryUrl) await noraBridge.removeHistoryUrl(u);
+                    row.remove();
+                    return;
+                }
+                executeNtItem(ntSugItems[Number(row.dataset.idx)]);
+            });
+        });
+    }
+
+    async function fetchAndShowNtSuggestions(queryStr) {
+        if (!noraBridge.getOmniboxSuggestions) return;
+        const res = await noraBridge.getOmniboxSuggestions(queryStr).catch(() => null);
+        if (document.activeElement !== searchInput) return;
+        if (res && res.ok) renderNtSuggest(res.mode, res.items);
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('focus', () => {
+            fetchAndShowNtSuggestions(searchInput.value.trim());
+        });
+        searchInput.addEventListener('input', () => {
+            clearTimeout(ntDebounceTimer);
+            const val = searchInput.value.trim();
+            ntDebounceTimer = setTimeout(() => fetchAndShowNtSuggestions(val), 120);
+        });
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' && ntSugItems.length > 0) {
+                e.preventDefault();
+                ntActiveIdx = (ntActiveIdx + 1) % ntSugItems.length;
+                ntDropdown.querySelectorAll('.nt-sug-item').forEach((el, i) => el.classList.toggle('active', i === ntActiveIdx));
+                const cur = ntSugItems[ntActiveIdx];
+                if (cur) searchInput.value = cur.text || cur.url || searchInput.value;
+            } else if (e.key === 'ArrowUp' && ntSugItems.length > 0) {
+                e.preventDefault();
+                ntActiveIdx = (ntActiveIdx - 1 + ntSugItems.length) % ntSugItems.length;
+                ntDropdown.querySelectorAll('.nt-sug-item').forEach((el, i) => el.classList.toggle('active', i === ntActiveIdx));
+                const cur = ntSugItems[ntActiveIdx];
+                if (cur) searchInput.value = cur.text || cur.url || searchInput.value;
+            } else if (e.key === 'Escape') {
+                closeNtSuggest();
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (!ntDropdown || !ntDropdown.classList.contains('visible')) return;
+            if (ntDropdown.contains(e.target) || e.target === searchInput) return;
+            closeNtSuggest();
+        });
+    }
 
     // ==========================================
     // 4. SHORTCUTS MANAGEMENT
@@ -716,8 +827,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     ];
 
+    function updateSearchPlaceholder(settings) {
+        if (!searchInput) return;
+        const engine = (settings && settings.searchEngine) || 'nora';
+        searchInput.placeholder = engine === 'nora'
+            ? 'Search with NORA or enter URL...'
+            : `Search ${engine.charAt(0).toUpperCase() + engine.slice(1)} or enter URL...`;
+    }
+
     // Initialize all sections safely
     try { await initAppearance(); } catch (_) {}
+    try { updateSearchPlaceholder(await api.getSettings()); } catch (_) {}
     try { await loadShortcuts(); } catch (_) {}
     try { await loadHistorySections(); } catch (_) {}
     try { await loadBookmarksSection(); } catch (_) {}
@@ -728,6 +848,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         noraBridge.onSettingsChanged(async () => {
             const fresh = await api.getSettings();
             applyPersonalizationSettings(fresh);
+            updateSearchPlaceholder(fresh);
         });
     }
 });

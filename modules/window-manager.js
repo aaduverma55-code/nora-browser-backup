@@ -37,12 +37,17 @@ const WINDOW_CONFIG = {
 // CREATE MAIN WINDOW
 // ==========================================
 
-function createMainWindow() {
+function createMainWindow(options = {}) {
     const win = new BrowserWindow(WINDOW_CONFIG);
     windows.add(win);
     mainWindow = win;
+    win._isNothingMode = Boolean(options.isNothingMode);
 
-    win.loadFile(path.join(__dirname, '../index.html'));
+    if (options.isNothingMode) {
+        win.loadFile(path.join(__dirname, '../index.html'), { query: { nothing: '1' } });
+    } else {
+        win.loadFile(path.join(__dirname, '../index.html'));
+    }
 
     win.once('ready-to-show', () => {
         if (!win.isDestroyed()) {

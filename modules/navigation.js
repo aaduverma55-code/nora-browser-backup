@@ -15,13 +15,16 @@ class NavigationManager {
 
     getWebContents() {
         if (this.viewManager) {
+            if (typeof this.viewManager.getFocusedSplitWebContents === 'function') {
+                return this.viewManager.getFocusedSplitWebContents();
+            }
             return this.viewManager.getActiveWebContents();
         }
         return this.webContents;
     }
 
     // Website खोलना
-    navigate(input) {
+    navigate(input, targetWc = null) {
         if (!input || !String(input).trim()) {
             return false;
         }
@@ -32,7 +35,7 @@ class NavigationManager {
             return false;
         }
 
-        const wc = this.getWebContents();
+        const wc = (targetWc && !targetWc.isDestroyed()) ? targetWc : this.getWebContents();
         if (!wc || wc.isDestroyed()) {
             return false;
         }

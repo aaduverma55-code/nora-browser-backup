@@ -6,15 +6,22 @@
 const { WebContentsView } = require('electron');
 const path = require('path');
 const SplitScreenManager = require('./split-screen');
+const OfflinePageCache = require('./offline-cache');
 
 class ViewManager {
-    constructor(getMainWindow, tabManager, historyManager = null, splitScreenManager = null) {
+    constructor(getMainWindow, tabManager, historyManager = null, splitScreenManager = null, options = {}) {
         this.getMainWindow = getMainWindow;
         this.tabManager = tabManager;
         this.historyManager = historyManager;
         this.splitScreenManager = splitScreenManager || new SplitScreenManager();
+        this.defaultSession = options.session || null;
+        this.isNothingMode = Boolean(options.isNothingMode);
+        this.offlineCache = new OfflinePageCache();
         this.views = new Map(); // tabId -> WebContentsView
+        this.tabHistories = new Map(); // tabId -> { stack: string[], index: number, isStepping: boolean }
+        this._isNavigatingStep = false;
         this.activeTabId = null;
+        this.activeSplitSide = 'left';
         this.bounds = { x: 0, y: 118, width: 1280, height: 682 };
         this.rightPanelWidth = 0;
         this.adBlocker = null;
@@ -100,7 +107,7 @@ class ViewManager {
     // 1. WEBCONTENTSVIEW LIFECYCLE
     // -------------------------------------------------------------
 
-    createView(tab) {
+    createView(tab, viewOptions = {}) {
         if (!tab || !tab.id) return null;
 
         if (this.adBlocker) {
@@ -111,14 +118,20 @@ class ViewManager {
             }
         }
 
-        const view = new WebContentsView({
-            webPreferences: {
-                preload: path.join(__dirname, 'view-preload.js'),
-                contextIsolation: true,
-                nodeIntegration: false,
-                sandbox: true
-            }
-        });
+        const targetSession = (viewOptions && viewOptions.session) || this.defaultSession || null;
+        const webPrefs = {
+            preload: path.join(__dirname, 'view-preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true
+        };
+        if (targetSession) {
+            webPrefs.session = targetSession;
+        }
+        const view = new WebContentsView({ webPreferences: webPrefs });
+        try {
+            view.setBackgroundColor('#0b111e');
+        } catch (_) {}
 
         this.views.set(tab.id, view);
         this.setupViewEvents(tab.id, view);
@@ -181,6 +194,7 @@ class ViewManager {
         });
 
         wc.on('did-navigate', (event, url) => {
+            this.recordTabNavigation(tabId, url);
             if (this.adBlocker) {
                 this.adBlocker.resetTabCount(wc.id);
                 if (this.activeTabId === tabId) {
@@ -218,11 +232,52 @@ class ViewManager {
             }
         };
 
+        wc.on('focus', () => {
+            if (this.splitScreenManager && this.splitScreenManager.isEnabled()) {
+                this.setSplitFocusByTabId(tabId);
+            }
+        });
+
         wc.on('dom-ready', () => {
             injectAdBlockerForPage(wc.getURL());
+            if (this.activeTabId === tabId) {
+                this.updateLayout();
+            }
+        });
+
+        wc.on('did-finish-load', () => {
+            if (this.activeTabId === tabId) {
+                this.updateLayout();
+            }
+            const pageUrl = wc.getURL() || '';
+            const curTab = this.tabManager.getTab ? this.tabManager.getTab(tabId) : null;
+            if (this.isNothingMode || !this.offlineCache || (curTab && curTab.isPrivate) || !this.offlineCache.isCacheableUrl(pageUrl)) return;
+            setTimeout(() => {
+                if (wc.isDestroyed()) return;
+                const liveUrl = wc.getURL() || '';
+                if (!this.offlineCache.isCacheableUrl(liveUrl)) return;
+                wc.executeJavaScript('document.documentElement ? document.documentElement.outerHTML : ""', true)
+                    .then((html) => {
+                        if (html && html.length > 100) {
+                            this.offlineCache.saveSnapshot(liveUrl, wc.getTitle() || liveUrl, html);
+                        }
+                    })
+                    .catch(() => {});
+            }, 600);
+        });
+
+        wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+            if (!isMainFrame || !this.offlineCache) return;
+            const offlineCodes = new Set([-106, -105, -118, -102, -21]);
+            if (!offlineCodes.has(errorCode)) return;
+            const snap = this.offlineCache.getFreshSnapshot(validatedURL);
+            if (snap && snap.htmlPath) {
+                wc.loadFile(snap.htmlPath).catch(() => {});
+            }
         });
 
         wc.on('destroyed', () => {
+            this.tabHistories.delete(tabId);
             if (this.adBlocker) {
                 this.adBlocker.removeTab(wc.id);
             }
@@ -582,11 +637,13 @@ class ViewManager {
 
     setBounds(newBounds) {
         if (!newBounds) return;
+        const win = this.getMainWindow();
+        const [winW, winH] = (win && !win.isDestroyed()) ? win.getContentSize() : [1280, 800];
         this.bounds = {
             x: Math.round(newBounds.x || 0),
             y: Math.round(newBounds.y || 0),
-            width: Math.max(0, Math.round(newBounds.width || 0)),
-            height: Math.max(0, Math.round(newBounds.height || 0))
+            width: Math.max(100, Math.round(newBounds.width || winW || 1280)),
+            height: Math.max(100, Math.round(newBounds.height || (winH - 118) || 682))
         };
         this.updateLayout();
     }
@@ -616,6 +673,67 @@ class ViewManager {
     // -------------------------------------------------------------
     // 5. PAGE ACTIONS: ZOOM, FIND, DEVTOOLS, PRINT, AUDIO
     // -------------------------------------------------------------
+
+    destroyAllViews() {
+        const win = this.getMainWindow();
+        for (const [, view] of this.views.entries()) {
+            try {
+                if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+            } catch (_) {}
+            try {
+                if (view.webContents && !view.webContents.isDestroyed()) view.webContents.close();
+            } catch (_) {}
+        }
+        this.views.clear();
+        this.tabHistories.clear();
+        this.activeTabId = null;
+    }
+
+    getTabIdByWebContentsId(wcId) {
+        if (!wcId) return null;
+        for (const [tabId, view] of this.views.entries()) {
+            if (view && view.webContents && !view.webContents.isDestroyed() && view.webContents.id === wcId) {
+                return tabId;
+            }
+        }
+        return null;
+    }
+
+    getFocusedSplitWebContents() {
+        if (this.splitScreenManager && this.splitScreenManager.isEnabled()) {
+            const targetId = this.activeSplitSide === 'right'
+                ? this.splitScreenManager.secondaryTabId
+                : this.splitScreenManager.primaryTabId;
+            const v = targetId ? this.views.get(targetId) : null;
+            if (v && v.webContents && !v.webContents.isDestroyed()) {
+                return v.webContents;
+            }
+        }
+        return this.getActiveWebContents();
+    }
+
+    setSplitFocusByTabId(tabId) {
+        if (!this.splitScreenManager || !this.splitScreenManager.isEnabled() || !tabId) return false;
+        const isRight = tabId === this.splitScreenManager.secondaryTabId;
+        const isLeft = tabId === this.splitScreenManager.primaryTabId;
+        if (!isRight && !isLeft) return false;
+        this.activeSplitSide = isRight ? 'right' : 'left';
+        this.activeTabId = tabId;
+        const view = this.views.get(tabId);
+        if (view && view.webContents && !view.webContents.isDestroyed()) {
+            this.notifyNavigationStatus(view.webContents);
+        }
+        const mainWindow = this.getMainWindow();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('split:focus-changed', {
+                side: this.activeSplitSide,
+                tabId,
+                ratio: this.splitScreenManager.ratio,
+                orientation: this.splitScreenManager.orientation
+            });
+        }
+        return true;
+    }
 
     getActiveWebContents() {
         const activeView = this.views.get(this.activeTabId);
@@ -815,11 +933,128 @@ class ViewManager {
         }
     }
 
+    normalizeHistoryUrl(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return '';
+        const trimmed = rawUrl.trim();
+        if (!trimmed || trimmed === 'about:blank' || trimmed.startsWith('data:')) return '';
+        if (/offline-cache[\\/][a-f0-9]+\.html$/i.test(trimmed)) return '';
+        if (trimmed.startsWith('nora://newtab')) return 'nora://newtab';
+        if (/^https?:\/\//i.test(trimmed)) {
+            return trimmed.split('#')[0];
+        }
+        return trimmed;
+    }
+
+    recordTabNavigation(tabId, rawUrl) {
+        if (!tabId) return;
+        let entry = this.tabHistories.get(tabId);
+        if (!entry) {
+            entry = { stack: [], index: -1, isStepping: false };
+            this.tabHistories.set(tabId, entry);
+        }
+        if (entry.isStepping) {
+            entry.isStepping = false;
+            return;
+        }
+        const norm = this.normalizeHistoryUrl(rawUrl);
+        if (!norm) return;
+        if (entry.index >= 0 && entry.stack[entry.index] === norm) return;
+        entry.stack = entry.stack.slice(0, entry.index + 1);
+        entry.stack.push(norm);
+        if (entry.stack.length > 100) {
+            entry.stack.shift();
+        }
+        entry.index = entry.stack.length - 1;
+    }
+
+    getTabNavFlags(tabId, wc) {
+        const entry = tabId ? this.tabHistories.get(tabId) : null;
+        const nativeBack = wc && !wc.isDestroyed()
+            ? (wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack())
+            : false;
+        const nativeFwd = wc && !wc.isDestroyed()
+            ? (wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward())
+            : false;
+        return {
+            canGoBack: Boolean((entry && entry.index > 0) || nativeBack),
+            canGoForward: Boolean((entry && entry.index < entry.stack.length - 1) || nativeFwd)
+        };
+    }
+
+    goBackActiveTab() {
+        if (this._isNavigatingStep) return false;
+        const tabId = this.activeTabId;
+        const wc = this.getActiveWebContents();
+        if (!wc || !tabId) return false;
+        const entry = this.tabHistories.get(tabId);
+        this._isNavigatingStep = true;
+        setTimeout(() => { this._isNavigatingStep = false; }, 180);
+
+        if (entry && entry.index > 0) {
+            const curUrl = entry.stack[entry.index];
+            const targetUrl = entry.stack[entry.index - 1];
+            entry.index -= 1;
+            entry.isStepping = true;
+            const bothHttp = /^https?:\/\//i.test(curUrl) && /^https?:\/\//i.test(targetUrl);
+            const nativeBack = wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack();
+            if (bothHttp && nativeBack) {
+                if (wc.navigationHistory) wc.navigationHistory.goBack();
+                else wc.goBack();
+            } else {
+                wc.loadURL(targetUrl).catch(() => {});
+            }
+            this.notifyNavigationStatus(wc);
+            return true;
+        }
+        const nativeBack = wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack();
+        if (nativeBack) {
+            if (wc.navigationHistory) wc.navigationHistory.goBack();
+            else wc.goBack();
+            this.notifyNavigationStatus(wc);
+            return true;
+        }
+        return false;
+    }
+
+    goForwardActiveTab() {
+        if (this._isNavigatingStep) return false;
+        const tabId = this.activeTabId;
+        const wc = this.getActiveWebContents();
+        if (!wc || !tabId) return false;
+        const entry = this.tabHistories.get(tabId);
+        this._isNavigatingStep = true;
+        setTimeout(() => { this._isNavigatingStep = false; }, 180);
+
+        if (entry && entry.index < entry.stack.length - 1) {
+            const curUrl = entry.stack[entry.index];
+            const targetUrl = entry.stack[entry.index + 1];
+            entry.index += 1;
+            entry.isStepping = true;
+            const bothHttp = /^https?:\/\//i.test(curUrl) && /^https?:\/\//i.test(targetUrl);
+            const nativeFwd = wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward();
+            if (bothHttp && nativeFwd) {
+                if (wc.navigationHistory) wc.navigationHistory.goForward();
+                else wc.goForward();
+            } else {
+                wc.loadURL(targetUrl).catch(() => {});
+            }
+            this.notifyNavigationStatus(wc);
+            return true;
+        }
+        const nativeFwd = wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward();
+        if (nativeFwd) {
+            if (wc.navigationHistory) wc.navigationHistory.goForward();
+            else wc.goForward();
+            this.notifyNavigationStatus(wc);
+            return true;
+        }
+        return false;
+    }
+
     notifyNavigationStatus(wc) {
         const mainWindow = this.getMainWindow();
         if (mainWindow && !mainWindow.isDestroyed() && wc && !wc.isDestroyed()) {
-            const canGoBack = wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack();
-            const canGoForward = wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward();
+            const { canGoBack, canGoForward } = this.getTabNavFlags(this.activeTabId, wc);
 
             mainWindow.webContents.send('navigation:status-changed', {
                 url: wc.getURL(),
@@ -828,6 +1063,237 @@ class ViewManager {
                 canGoForward,
                 isLoading: wc.isLoading()
             });
+        }
+    }
+
+    // -------------------------------------------------------------
+    // 7. IN-PLACE CURRENT-TAB PAGE TRANSLATION
+    // -------------------------------------------------------------
+
+    destroyAllViews() {
+        const win = this.getMainWindow();
+        for (const [, view] of this.views.entries()) {
+            try {
+                if (win && !win.isDestroyed()) win.contentView.removeChildView(view);
+            } catch (_) {}
+            try {
+                if (view.webContents && !view.webContents.isDestroyed()) view.webContents.close();
+            } catch (_) {}
+        }
+        this.views.clear();
+        this.tabHistories.clear();
+        this.activeTabId = null;
+    }
+
+    getTabIdByWebContentsId(wcId) {
+        if (!wcId) return null;
+        for (const [tabId, view] of this.views.entries()) {
+            if (view && view.webContents && !view.webContents.isDestroyed() && view.webContents.id === wcId) {
+                return tabId;
+            }
+        }
+        return null;
+    }
+
+    getFocusedSplitWebContents() {
+        if (this.splitScreenManager && this.splitScreenManager.isEnabled()) {
+            const targetId = this.activeSplitSide === 'right'
+                ? this.splitScreenManager.secondaryTabId
+                : this.splitScreenManager.primaryTabId;
+            const v = targetId ? this.views.get(targetId) : null;
+            if (v && v.webContents && !v.webContents.isDestroyed()) {
+                return v.webContents;
+            }
+        }
+        return this.getActiveWebContents();
+    }
+
+    setSplitFocusByTabId(tabId) {
+        if (!this.splitScreenManager || !this.splitScreenManager.isEnabled() || !tabId) return false;
+        const isRight = tabId === this.splitScreenManager.secondaryTabId;
+        const isLeft = tabId === this.splitScreenManager.primaryTabId;
+        if (!isRight && !isLeft) return false;
+        this.activeSplitSide = isRight ? 'right' : 'left';
+        this.activeTabId = tabId;
+        const view = this.views.get(tabId);
+        if (view && view.webContents && !view.webContents.isDestroyed()) {
+            this.notifyNavigationStatus(view.webContents);
+        }
+        const mainWindow = this.getMainWindow();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('split:focus-changed', {
+                side: this.activeSplitSide,
+                tabId,
+                ratio: this.splitScreenManager.ratio,
+                orientation: this.splitScreenManager.orientation
+            });
+        }
+        return true;
+    }
+
+    getActiveWebContents() {
+        if (!this.activeTabId) return null;
+        const view = this.getView(this.activeTabId);
+        if (!view || !view.webContents || view.webContents.isDestroyed()) return null;
+        return view.webContents;
+    }
+
+    async captureActiveScreenContext(includeScreenshot = true) {
+        const wc = this.getActiveWebContents();
+        if (!wc) {
+            return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', screenshotDataUrl: '' };
+        }
+        const url = wc.getURL() || 'nora://newtab';
+        const title = wc.getTitle() || 'NORA Tab';
+        if (url.startsWith('nora://') || url.startsWith('about:')) {
+            return { ok: true, url, title, text: '', selection: '', metadata: '', screenshotDataUrl: '' };
+        }
+        const extracted = await wc.executeJavaScript(`(() => {
+            const selection = window.getSelection ? String(window.getSelection().toString() || '').trim().slice(0, 2000) : '';
+            const metaParts = [];
+            document.querySelectorAll('time, meta[property*="published"], meta[property*="modified"], meta[name*="date"], meta[itemprop*="date"]').forEach(el => {
+                const v = el.getAttribute('datetime') || el.getAttribute('content') || el.textContent || '';
+                const clean = String(v).replace(/\\s+/g, ' ').trim();
+                if (clean && metaParts.length < 8 && !metaParts.includes(clean)) metaParts.push(clean);
+            });
+            const ytDate = document.querySelector('#info-strings yt-formatted-string, #description-inline-expander, ytd-watch-info-text');
+            if (ytDate && ytDate.innerText) {
+                metaParts.push(String(ytDate.innerText).replace(/\\s+/g, ' ').trim().slice(0, 300));
+            }
+            if (!document.body) return { text: '', selection, metadata: metaParts.join(' | ').slice(0, 600) };
+            const clone = document.body.cloneNode(true);
+            clone.querySelectorAll('script,style,noscript,template,svg,input[type="password"],input[type="hidden"],[hidden],[aria-hidden="true"]').forEach(el => el.remove());
+            const text = String(clone.innerText || '').replace(/[ \t]{2,}/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim().slice(0, 5500);
+            return { text, selection, metadata: metaParts.join(' | ').slice(0, 600) };
+        })()`, true).catch(() => ({ text: '', selection: '', metadata: '' }));
+
+        let screenshotDataUrl = '';
+        if (includeScreenshot) {
+            try {
+                const img = await wc.capturePage();
+                if (img && !img.isEmpty()) {
+                    const size = img.getSize();
+                    const resized = (size && size.width > 1024) ? img.resize({ width: 1024 }) : img;
+                    const jpegBuf = resized.toJPEG(72);
+                    if (jpegBuf && jpegBuf.length > 0) {
+                        screenshotDataUrl = `data:image/jpeg;base64,${jpegBuf.toString('base64')}`;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        return {
+            ok: true,
+            url,
+            title,
+            text: extracted && extracted.text ? extracted.text : '',
+            selection: extracted && extracted.selection ? extracted.selection : '',
+            metadata: extracted && extracted.metadata ? extracted.metadata : '',
+            screenshotDataUrl
+        };
+    }
+
+    async getActiveTabTranslateState() {
+        const wc = this.getActiveWebContents();
+        if (!wc) return { ok: false, lang: 'original', detectedLang: '' };
+        try {
+            const state = await wc.executeJavaScript(`(() => {
+                const st = window.__noraTranslateState;
+                if (!st) return { ok: true, lang: 'original', detectedLang: '' };
+                return { ok: true, lang: st.lang || 'original', detectedLang: st.detectedLang || '' };
+            })()`, true);
+            return state || { ok: true, lang: 'original', detectedLang: '' };
+        } catch (_) {
+            return { ok: false, lang: 'original', detectedLang: '' };
+        }
+    }
+
+    async collectActiveTabTextNodes() {
+        const wc = this.getActiveWebContents();
+        if (!wc) return { ok: false, error: 'No active page to translate.' };
+        try {
+            return await wc.executeJavaScript(`(() => {
+                if (!document.body) return { ok: false, error: 'Page body not ready.' };
+                if (!window.__noraTranslateState || !Array.isArray(window.__noraTranslateState.items)) {
+                    const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'CODE', 'PRE']);
+                    const items = [];
+                    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                    let node;
+                    while ((node = walker.nextNode())) {
+                        const parent = node.parentElement;
+                        if (!parent || skipTags.has(parent.tagName) || parent.isContentEditable) continue;
+                        const raw = node.nodeValue || '';
+                        const clean = raw.replace(/\\s+/g, ' ').trim();
+                        if (clean.length < 2 || /^[\\d\\s.,:/\\-+()%$€£₹!?@#&*_=]+$/.test(clean)) continue;
+                        const lead = (raw.match(/^\\s*/) || [''])[0];
+                        const trail = (raw.match(/\\s*$/) || [''])[0];
+                        items.push({ node, orig: raw, clean, lead, trail });
+                    }
+                    window.__noraTranslateState = { items, lang: 'original', detectedLang: '' };
+                }
+                const uniqueSet = new Set();
+                for (const item of window.__noraTranslateState.items) {
+                    if (uniqueSet.size >= 600) break;
+                    uniqueSet.add(item.clean);
+                }
+                return {
+                    ok: true,
+                    uniqueTexts: Array.from(uniqueSet),
+                    currentLang: window.__noraTranslateState.lang || 'original',
+                    detectedLang: window.__noraTranslateState.detectedLang || ''
+                };
+            })()`, true);
+        } catch (err) {
+            return { ok: false, error: err && err.message ? err.message : 'Unable to read page text.' };
+        }
+    }
+
+    async applyActiveTabTranslations(translationMap, targetLang, detectedLang = '') {
+        const wc = this.getActiveWebContents();
+        if (!wc) return { ok: false, error: 'No active page.' };
+        try {
+            const payload = JSON.stringify({ translationMap, targetLang, detectedLang });
+            return await wc.executeJavaScript(`(() => {
+                const { translationMap, targetLang, detectedLang } = ${payload};
+                const st = window.__noraTranslateState;
+                if (!st || !Array.isArray(st.items)) return { ok: false, count: 0 };
+                let count = 0;
+                for (const item of st.items) {
+                    if (!item.node || !item.node.isConnected) continue;
+                    const translated = translationMap[item.clean];
+                    if (typeof translated === 'string' && translated.length > 0) {
+                        item.node.nodeValue = item.lead + translated + item.trail;
+                        count++;
+                    }
+                }
+                st.lang = targetLang;
+                if (detectedLang) st.detectedLang = detectedLang;
+                return { ok: true, count, targetLang, detectedLang: st.detectedLang };
+            })()`, true);
+        } catch (err) {
+            return { ok: false, error: err && err.message ? err.message : 'Failed to apply translation.' };
+        }
+    }
+
+    async restoreActiveTabOriginal() {
+        const wc = this.getActiveWebContents();
+        if (!wc) return { ok: false };
+        try {
+            return await wc.executeJavaScript(`(() => {
+                const st = window.__noraTranslateState;
+                if (!st || !Array.isArray(st.items)) return { ok: true, count: 0, lang: 'original' };
+                let count = 0;
+                for (const item of st.items) {
+                    if (item.node && item.node.isConnected) {
+                        item.node.nodeValue = item.orig;
+                        count++;
+                    }
+                }
+                st.lang = 'original';
+                return { ok: true, count, lang: 'original', detectedLang: st.detectedLang || '' };
+            })()`, true);
+        } catch (err) {
+            return { ok: false, error: err && err.message ? err.message : 'Restore failed.' };
         }
     }
 }

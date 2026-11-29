@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('noraAPI', {
     maximizeWindow: () => ipcRenderer.invoke('window:maximize'),
     closeWindow: () => ipcRenderer.invoke('window:close'),
     openNewWindow: () => ipcRenderer.invoke('window:open-new'),
+    openNothingWindow: (url = 'nora://newtab') => ipcRenderer.invoke('window:open-nothing', url),
     isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
     onWindowStateChanged: (callback) => {
         ipcRenderer.on('window:state-changed', (event, state) => callback(state));
@@ -173,6 +174,9 @@ contextBridge.exposeInMainWorld('noraAPI', {
     onSplitChanged: (callback) => {
         ipcRenderer.on('split:changed', (event, state) => callback(state));
     },
+    onSplitFocusChanged: (callback) => {
+        ipcRenderer.on('split:focus-changed', (event, data) => callback(data));
+    },
 
     // 3. Workspaces
     getAllWorkspaces: () => ipcRenderer.invoke('workspaces:get-all'),
@@ -276,6 +280,10 @@ contextBridge.exposeInMainWorld('noraAPI', {
     getPasswordAccounts: (query) => ipcRenderer.invoke('passwords:get-accounts', query),
     getPasswordAccount: (id) => ipcRenderer.invoke('passwords:get-password', id),
     addPasswordAccount: (data) => ipcRenderer.invoke('passwords:add-account', data),
+    upsertPasswordAccount: (data) => ipcRenderer.invoke('passwords:upsert-account', data),
+    onVaultPromptSave: (callback) => {
+        ipcRenderer.on('vault:prompt-save', (_, data) => callback(data));
+    },
     updatePasswordAccount: (id, updates) => ipcRenderer.invoke('passwords:update-account', id, updates),
     deletePasswordAccount: (id) => ipcRenderer.invoke('passwords:delete-account', id),
     generatePassword: (opts) => ipcRenderer.invoke('passwords:generate', opts),
@@ -461,6 +469,11 @@ contextBridge.exposeInMainWorld('noraAPI', {
     onOpenUiPanel: (callback) => {
         ipcRenderer.on('ui:open-panel', (_, panelName) => callback(panelName));
     },
+    translatePage: (targetLang) => ipcRenderer.invoke('translate:page', targetLang),
+    restorePageTranslation: () => ipcRenderer.invoke('translate:restore'),
+    getPageTranslateState: () => ipcRenderer.invoke('translate:get-state'),
+    getOmniboxSuggestions: (query) => ipcRenderer.invoke('search:trending-and-suggest', query),
+    removeHistoryUrl: (url) => ipcRenderer.invoke('history:remove-url', url),
     adminVpnGetStats: () => ipcRenderer.invoke('vpn:admin-get-stats'),
     adminVpnCheckHealth: (id) => ipcRenderer.invoke('vpn:admin-check-health', id)
 });

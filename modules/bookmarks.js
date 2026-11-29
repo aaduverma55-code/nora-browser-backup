@@ -9,13 +9,32 @@ class BookmarkManager {
             ? app.getPath("userData")
             : path.join(process.cwd(), "data");
 
-        this.bookmarkPath = path.join(
-            userData,
-            "nora-bookmarks.json"
-        );
+        const pendriveStoreDir = path.resolve(userData, "..");
+        const targetFile = path.join(pendriveStoreDir, "bookmarks.json");
+        const legacyFile = path.join(userData, "nora-bookmarks.json");
 
+        this.bookmarkPath = targetFile;
         this.bookmarks = [];
+
+        // Migrate legacy nora-bookmarks.json if present
+        if (!fs.existsSync(targetFile) && fs.existsSync(legacyFile)) {
+            try {
+                fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+                fs.copyFileSync(legacyFile, targetFile);
+            } catch (_) {}
+        }
+
         this.loadBookmarks();
+
+        if (!fs.existsSync(this.bookmarkPath) || this.bookmarks.length === 0) {
+            this.bookmarks = [
+                { id: 1, title: "Google", url: "https://www.google.com", dateAdded: new Date().toISOString() },
+                { id: 2, title: "GitHub", url: "https://github.com", dateAdded: new Date().toISOString() },
+                { id: 3, title: "Wikipedia", url: "https://www.wikipedia.org", dateAdded: new Date().toISOString() },
+                { id: 4, title: "YouTube", url: "https://www.youtube.com", dateAdded: new Date().toISOString() }
+            ];
+            this.saveBookmarks();
+        }
     }
 
     // Bookmarks Load करना
@@ -45,7 +64,7 @@ class BookmarkManager {
         try {
             const parsedURL = new URL(url);
 
-            if (!["http:", "https:"].includes(parsedURL.protocol)) {
+            if (!["http:", "https:", "nora:"].includes(parsedURL.protocol)) {
                 return false;
             }
 

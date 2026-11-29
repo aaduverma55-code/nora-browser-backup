@@ -23,6 +23,12 @@ class SearchManager {
 
         // Built-in Default Search Providers
         this.defaultEngines = {
+            nora: {
+                name: "NORA Search",
+                keyword: "@nora",
+                searchUrl: "nora://search?q=",
+                suggestUrl: "https://suggestqueries.google.com/complete/search?client=chrome&q="
+            },
             google: {
                 name: "Google",
                 keyword: "@g",
@@ -63,7 +69,7 @@ class SearchManager {
 
         this.customEngines = [];
         this.searchHistory = [];
-        this.currentEngine = "google";
+        this.currentEngine = "nora";
 
         this.loadCustomEngines();
         this.loadSearchHistory();
@@ -195,7 +201,7 @@ class SearchManager {
         this.saveCustomEngines();
 
         if (this.currentEngine === id) {
-            this.setSearchEngine("google");
+            this.setSearchEngine("nora");
         }
         return true;
     }
@@ -210,7 +216,7 @@ class SearchManager {
 
         const activeId = engineId || this.currentEngine;
         let targetEngine = this.defaultEngines[activeId] || this.customEngines.find(e => e.id === activeId);
-        if (!targetEngine) targetEngine = this.defaultEngines.google;
+        if (!targetEngine) targetEngine = this.defaultEngines.nora;
 
         let finalUrl = "";
         if (targetEngine.searchUrl.includes("%s")) {

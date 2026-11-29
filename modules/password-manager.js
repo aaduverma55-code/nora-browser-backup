@@ -252,6 +252,35 @@ class PasswordManager {
         };
     }
 
+    getCredentialsForOrigin(rawUrl) {
+        if (!this.isUnlocked || !rawUrl) return [];
+        try {
+            const origin = new URL(rawUrl).origin;
+            return this.unlockedEntries
+                .filter(acc => acc.origin === origin)
+                .map(acc => ({ id: acc.id, origin: acc.origin, username: acc.username, password: acc.password }));
+        } catch (_) {
+            return [];
+        }
+    }
+
+    upsertAccount({ url, username, password, title = '' }) {
+        if (!this.isUnlocked) throw new Error('Vault is locked');
+        const parsed = new URL(url);
+        const existing = this.unlockedEntries.find(
+            a => a.origin === parsed.origin && a.username === username
+        );
+        if (existing) {
+            existing.password = password;
+            if (title) existing.title = title;
+            existing.updatedAt = new Date().toISOString();
+            this.saveVaultToDisk();
+            this.resetAutoLockTimer();
+            return { ...existing, updated: true };
+        }
+        return this.addAccount({ url, username, password, title });
+    }
+
     /**
      * Add new credential
      */

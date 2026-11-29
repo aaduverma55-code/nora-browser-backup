@@ -115,10 +115,15 @@
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
                 </svg>
             </button>
+            <div class="omnibox-dropdown" id="omnibox-dropdown" role="listbox" aria-label="Search suggestions"></div>
         </div>
 
         <!-- Utility Toolbar Cluster: Dedicated VPN & Zoom Controls -->
         <div class="toolbar-tools-cluster" id="toolbar-tools-cluster">
+            <div class="split-active-controls" id="split-active-controls" style="display: none;">
+                <button type="button" class="split-bar-btn" id="btn-split-bar-swap" title="Swap Split Panes">⇄ Swap</button>
+                <button type="button" class="split-bar-btn split-bar-exit" id="btn-split-bar-exit" title="Exit Split Screen (Ctrl+\)">✕ Exit Split</button>
+            </div>
             <!-- Dynamic Extension Toolbar Actions -->
             <div class="toolbar-extensions-cluster" id="toolbar-extensions-cluster"></div>
 
@@ -229,7 +234,8 @@
 
         <!-- Main Website Display Area (Electron WebContentsView attached here) -->
         <section class="web-view-container" id="web-view-container">
-            <div class="web-view-placeholder" id="web-view-placeholder">
+            <div class="split-focus-bar" id="split-focus-bar"></div>
+            <div class="web-view-placeholder" id="web-view-placeholder" style="display: none;">
                 <div class="web-view-placeholder-spinner"></div>
                 <span>Loading NORA Web Engine...</span>
             </div>
@@ -345,8 +351,15 @@
             <span>New Window</span>
             <span class="menu-shortcut">Ctrl+N</span>
         </div>
-        <div class="menu-item" data-action="new-nothing-tab">
-            <span>New Nothing Tab</span>
+        <div class="menu-item" data-action="new-nothing-window">
+            <span style="display:inline-flex;align-items:center;gap:7px;">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"></path>
+                    <circle cx="12" cy="12" r="2.5"></circle>
+                    <line x1="3" y1="3" x2="21" y2="21"></line>
+                </svg>
+                <span>New Nothing Window</span>
+            </span>
             <span class="menu-shortcut">Ctrl+Shift+N</span>
         </div>
         <div class="menu-divider"></div>
@@ -497,6 +510,49 @@
         </div>
     </div>
 
+    <!-- Chrome-Style Floating Google Translate Bar -->
+    <div class="translate-popup-bar" id="translate-popup-bar" role="dialog" aria-label="Google Translate">
+        <div class="translate-bar-top">
+            <span class="translate-g-icon" title="Google Translate">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 8l6 6"></path>
+                    <path d="M4 14l6-6 2-3"></path>
+                    <path d="M2 5h12"></path>
+                    <path d="M7 2h1"></path>
+                    <path d="M22 22l-5-10-5 10"></path>
+                    <path d="M14 18h6"></path>
+                </svg>
+            </span>
+            <div class="translate-tabs-row">
+                <button type="button" class="translate-tab-btn active" id="btn-translate-original">Detected language</button>
+                <button type="button" class="translate-tab-btn" id="btn-translate-target" data-lang="hi">Hindi</button>
+            </div>
+            <div class="translate-bar-actions">
+                <button type="button" class="translate-icon-btn" id="btn-translate-more" title="More languages">⋮</button>
+                <button type="button" class="translate-icon-btn" id="btn-translate-close" title="Close">✕</button>
+            </div>
+        </div>
+        <div class="translate-lang-menu" id="translate-lang-menu" style="display: none;">
+            <button type="button" class="translate-lang-opt" data-lang="hi" data-label="Hindi">Hindi (हिन्दी)</button>
+            <button type="button" class="translate-lang-opt" data-lang="en" data-label="English">English</button>
+            <button type="button" class="translate-lang-opt" data-lang="pa" data-label="Punjabi">Punjabi (ਪੰਜਾਬੀ)</button>
+            <button type="button" class="translate-lang-opt" data-lang="bho" data-label="Bhojpuri">Bhojpuri / Haryanvi-Hindi</button>
+            <button type="button" class="translate-lang-opt" data-lang="es" data-label="Spanish">Spanish (Español)</button>
+            <button type="button" class="translate-lang-opt" data-lang="fr" data-label="French">French (Français)</button>
+            <button type="button" class="translate-lang-opt" data-lang="de" data-label="German">German (Deutsch)</button>
+            <button type="button" class="translate-lang-opt" data-lang="ar" data-label="Arabic">Arabic (العربية)</button>
+            <button type="button" class="translate-lang-opt" data-lang="ja" data-label="Japanese">Japanese (日本語)</button>
+            <button type="button" class="translate-lang-opt" data-lang="bn" data-label="Bengali">Bengali (বাংলা)</button>
+            <button type="button" class="translate-lang-opt" data-lang="ta" data-label="Tamil">Tamil (தமிழ்)</button>
+            <button type="button" class="translate-lang-opt" data-lang="mr" data-label="Marathi">Marathi (मराठी)</button>
+            <button type="button" class="translate-lang-opt" data-lang="ur" data-label="Urdu">Urdu (اردو)</button>
+        </div>
+        <div class="translate-footer">
+            <span>Google Translate</span>
+            <span class="translate-status-text" id="translate-status-text">Ready</span>
+        </div>
+    </div>
+
     <!-- Privacy Shield Dropdown -->
     <div class="privacy-shield-menu" id="privacy-shield-menu">
         <div class="shield-header">
@@ -605,8 +661,30 @@
                     </button>
                     <button class="btn-danger-outline" id="btn-vault-lock-now">Lock</button>
                 </div>
+                <div class="vault-inline-form" id="vault-inline-form" style="display:none;">
+                    <input type="text" id="vault-form-url" placeholder="Website URL (e.g. https://github.com)">
+                    <input type="text" id="vault-form-user" placeholder="Username or Email">
+                    <div style="display:flex;gap:6px;">
+                        <input type="text" id="vault-form-pass" placeholder="Password" style="flex:1;">
+                        <button type="button" class="btn-secondary" id="btn-vault-form-gen" title="Generate Strong Password">⚡ Gen</button>
+                    </div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                        <button type="button" class="btn-secondary" id="btn-vault-form-cancel">Cancel</button>
+                        <button type="button" class="btn-primary" id="btn-vault-form-save">Save Credential</button>
+                    </div>
+                </div>
+                <div class="vault-toast" id="vault-toast" style="display:none;"></div>
                 <div class="vault-accounts-list" id="vault-accounts-list"></div>
             </div>
+        </div>
+    </div>
+
+    <!-- Non-Intrusive Dark-Mode Save Password Prompt -->
+    <div class="vault-save-banner" id="vault-save-banner" style="display:none;">
+        <div class="vault-save-text" id="vault-save-text">Save password?</div>
+        <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-primary" id="btn-vault-banner-save" style="padding:4px 12px;font-size:12px;">Save</button>
+            <button type="button" class="btn-secondary" id="btn-vault-banner-dismiss" style="padding:4px 9px;font-size:12px;">✕</button>
         </div>
     </div>
 
@@ -773,6 +851,14 @@
                         </svg>
                     </button>
                     <button class="ai-icon-btn" id="btn-ai-more-menu" title="More Options & Voice">⋮</button>
+                    <button class="ai-icon-btn" id="btn-ai-toggle-layout" title="Expand to Full Screen">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="15 3 21 3 21 9"></polyline>
+                            <polyline points="9 21 3 21 3 15"></polyline>
+                            <line x1="21" y1="3" x2="14" y2="10"></line>
+                            <line x1="3" y1="21" x2="10" y2="14"></line>
+                        </svg>
+                    </button>
                     <button class="ai-icon-btn ai-close-btn" id="btn-close-ai" title="Close Full Screen"><span>✕</span><span class="ai-close-label">Close</span></button>
                 </div>
             </div>

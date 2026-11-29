@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NORA Search</title>
+    <style>
+        :root {
+            --ns-bg: #070b14;
+            --ns-card: rgba(15, 23, 42, 0.78);
+            --ns-border: rgba(56, 189, 248, 0.22);
+            --ns-accent: #38bdf8;
+            --ns-text: #f1f5f9;
+            --ns-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at 20% 0%, rgba(14, 165, 233, 0.14), transparent 45%), var(--ns-bg);
+            color: var(--ns-text);
+            min-height: 100vh;
+            padding: 20px 32px 72px;
+        }
+        .ns-container { width: 100%; max-width: 100%; margin: 0 auto; box-sizing: border-box; }
+        .ns-header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        .ns-brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 800;
+            font-size: 16px;
+            letter-spacing: 0.04em;
+            color: #e0f2fe;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .ns-search-form {
+            flex: 1;
+            min-width: 260px;
+            display: flex;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1.5px solid var(--ns-border);
+            border-radius: 999px;
+            padding: 4px 6px 4px 18px;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .ns-search-form:focus-within {
+            border-color: var(--ns-accent);
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+        }
+        .ns-search-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: var(--ns-text);
+            font-size: 14.5px;
+            padding: 8px 6px;
+        }
+        .ns-search-btn {
+            background: linear-gradient(135deg, #38bdf8, #0284c7);
+            color: #020617;
+            border: none;
+            border-radius: 999px;
+            padding: 8px 18px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .ns-tabs-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+            margin-bottom: 20px;
+            overflow-x: auto;
+        }
+        .ns-tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2.5px solid transparent;
+            color: var(--ns-muted);
+            font-size: 13.5px;
+            font-weight: 600;
+            padding: 10px 14px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: color 0.16s ease, border-color 0.16s ease;
+        }
+        .ns-tab-btn:hover { color: #e2e8f0; }
+        .ns-tab-btn.active {
+            color: #38bdf8;
+            border-bottom-color: #38bdf8;
+        }
+        .ns-tab-btn[data-tab="ai"].active {
+            color: #7dd3fc;
+            border-bottom-color: #38bdf8;
+        }
+        .ns-ai-card {
+            background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(12, 26, 52, 0.85));
+            border: 1px solid rgba(56, 189, 248, 0.34);
+            border-radius: 16px;
+            padding: 18px 20px;
+            margin-bottom: 22px;
+            box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
+        }
+        .ns-ai-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+        .ns-ai-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #38bdf8;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+        .ns-ai-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ns-copy-btn {
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #bae6fd;
+            border-radius: 999px;
+            padding: 4px 11px;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .ns-copy-btn:hover { background: rgba(56, 189, 248, 0.24); color: #ffffff; }
+        .ns-speak-btn.speaking {
+            background: rgba(34, 211, 238, 0.26);
+            border-color: #22d3ee;
+            color: #ffffff;
+            box-shadow: 0 0 10px rgba(34, 211, 238, 0.35);
+        }
+        .ns-ai-body {
+            font-size: 14.5px;
+            line-height: 1.65;
+            color: #e2e8f0;
+        }
+        .ns-ai-body h1, .ns-ai-body h2, .ns-ai-body h3, .ns-ai-body h4 {
+            color: #f8fafc;
+            margin: 12px 0 6px;
+            font-weight: 700;
+            line-height: 1.35;
+        }
+        .ns-ai-body h2 { font-size: 17px; }
+        .ns-ai-body h3 { font-size: 15.5px; color: #bae6fd; }
+        .ns-ai-body p { margin: 6px 0; }
+        .ns-ai-body ul, .ns-ai-body ol { margin: 6px 0 8px 20px; }
+        .ns-ai-body li { margin: 4px 0; }
+        .ns-ai-body code {
+            background: rgba(56, 189, 248, 0.14);
+            color: #7dd3fc;
+            padding: 1px 6px;
+            border-radius: 5px;
+            font-size: 13px;
+        }
+        .ns-cite-badge {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #7dd3fc;
+            background: rgba(56, 189, 248, 0.16);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 999px;
+            padding: 0 6px;
+            margin: 0 2px;
+            text-decoration: none;
+        }
+        .ns-ai-body a { color: #38bdf8; text-decoration: underline; }
+        .ns-ai-body table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0 12px;
+            font-size: 13.5px;
+            background: rgba(9, 14, 28, 0.65);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .ns-ai-body th, .ns-ai-body td {
+            border: 1px solid rgba(56, 189, 248, 0.2);
+            padding: 8px 11px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .ns-ai-body th {
+            background: rgba(56, 189, 248, 0.14);
+            color: #bae6fd;
+            font-weight: 700;
+        }
+        .ns-map-frame {
+            width: 100%;
+            height: 360px;
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            border-radius: 14px;
+            margin-bottom: 14px;
+            background: #0b1120;
+        }
+        .ns-shopping-price {
+            display: inline-block;
+            margin-top: 6px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.18);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: #6ee7b7;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .ns-sources-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .ns-source-card {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            background: rgba(15, 23, 42, 0.86);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            border-radius: 12px;
+            padding: 10px 12px;
+            text-decoration: none;
+            color: var(--ns-text);
+            transition: border-color 0.16s ease, transform 0.16s ease;
+        }
+        .ns-source-card:hover {
+            border-color: #38bdf8;
+            transform: translateY(-1px);
+        }
+        .ns-source-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: #7dd3fc;
+        }
+        .ns-source-meta img { width: 14px; height: 14px; border-radius: 3px; }
+        .ns-source-title {
+            font-size: 12.5px;
+            font-weight: 600;
+            line-height: 1.35;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .ns-followup-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 14px;
+        }
+        .ns-followup-item {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+        .ns-followup-q {
+            font-size: 13px;
+            font-weight: 700;
+            color: #7dd3fc;
+            margin-bottom: 6px;
+        }
+        .ns-followup-form {
+            display: flex;
+            gap: 8px;
+            margin-top: 14px;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 999px;
+            padding: 4px 6px 4px 16px;
+        }
+        .ns-followup-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: var(--ns-text);
+            font-size: 13.5px;
+        }
+        .ns-results-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--ns-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 12px;
+        }
+        .ns-results-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .ns-result-card {
+            background: var(--ns-card);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            border-radius: 14px;
+            padding: 14px 18px;
+            transition: border-color 0.16s ease, transform 0.16s ease;
+        }
+        .ns-result-card:hover {
+            border-color: rgba(56, 189, 248, 0.45);
+            transform: translateY(-1px);
+        }
+        .ns-rich-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 16px;
+        }
+        .ns-card-main {
+            flex: 1;
+            min-width: 0;
+        }
+        .ns-card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 6px;
+        }
+        .ns-favicon-wrap {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            font-size: 12px;
+            font-weight: 700;
+            color: #7dd3fc;
+            flex-shrink: 0;
+        }
+        .ns-favicon-wrap img {
+            width: 16px;
+            height: 16px;
+            object-fit: contain;
+        }
+        .ns-site-meta {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+        .ns-site-name {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #e2e8f0;
+            line-height: 1.25;
+        }
+        .ns-breadcrumb {
+            font-size: 11.5px;
+            color: #94a3b8;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ns-card-thumb {
+            width: 92px;
+            height: 92px;
+            border-radius: 10px;
+            object-fit: cover;
+            flex-shrink: 0;
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: #0b1120;
+        }
+        .ns-preview-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .ns-preview-tile {
+            height: 96px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            background: #0b1120;
+            display: block;
+        }
+        .ns-preview-tile img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: transform 0.2s ease;
+        }
+        .ns-preview-tile:hover img { transform: scale(1.04); }
+        .ns-result-domain {
+            font-size: 11.5px;
+            color: #38bdf8;
+            margin-bottom: 4px;
+            word-break: break-all;
+        }
+        .ns-result-link {
+            display: inline-block;
+            font-size: 16.5px;
+            font-weight: 600;
+            color: #7dd3fc;
+            text-decoration: none;
+            margin-bottom: 5px;
+            line-height: 1.35;
+        }
+        .ns-result-link:hover { color: #bae6fd; text-decoration: underline; }
+        .ns-result-snippet {
+            font-size: 13.5px;
+            line-height: 1.5;
+            color: #cbd5e1;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+        .ns-images-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+            gap: 12px;
+        }
+        .ns-image-card {
+            background: var(--ns-card);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 12px;
+            overflow: hidden;
+            text-decoration: none;
+            color: var(--ns-text);
+            display: flex;
+            flex-direction: column;
+        }
+        .ns-image-card img {
+            width: 100%;
+            height: 135px;
+            object-fit: cover;
+            background: #0b1120;
+        }
+        .ns-image-caption {
+            padding: 8px 10px;
+            font-size: 12px;
+            color: #cbd5e1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ns-video-card {
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+        }
+        .ns-video-thumb {
+            width: 168px;
+            height: 96px;
+            object-fit: cover;
+            border-radius: 8px;
+            flex-shrink: 0;
+            background: #0b1120;
+        }
+        .ns-empty {
+            color: var(--ns-muted);
+            font-size: 14px;
+            padding: 16px;
+            background: var(--ns-card);
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="ns-container">
+        <header class="ns-header">
+            <a class="ns-brand" href="nora://newtab" title="NORA Home">
+                <img src="nora://newtab/assets/nora-wolf.svg" onerror="this.style.display='none'" alt="" width="26" height="26">
+                <span>NORA Search</span>
+            </a>
+            <form class="ns-search-form" id="ns-search-form" autocomplete="off">
+                <input type="text" class="ns-search-input" id="ns-search-input" placeholder="Search with NORA..." autofocus>
+                <button type="submit" class="ns-search-btn">Search</button>
+            </form>
+        </header>
+
+        <nav class="ns-tabs-bar" id="ns-tabs-bar" aria-label="Search Categories">
+            <button type="button" class="ns-tab-btn active" data-tab="all">All</button>
+            <button type="button" class="ns-tab-btn" data-tab="ai">✧ AI Mode</button>
+            <button type="button" class="ns-tab-btn" data-tab="images">Images</button>
+            <button type="button" class="ns-tab-btn" data-tab="maps">Maps</button>
+            <button type="button" class="ns-tab-btn" data-tab="shopping">Shopping</button>
+            <button type="button" class="ns-tab-btn" data-tab="videos">Videos</button>
+            <button type="button" class="ns-tab-btn" data-tab="news">News</button>
+        </nav>
+
+        <div id="ns-ai-mode-section" style="display: none;">
+            <div class="ns-results-title">Sources</div>
+            <div class="ns-sources-strip" id="ns-sources-strip"></div>
+            <section class="ns-ai-card">
+                <div class="ns-ai-header">
+                    <div class="ns-ai-badge">✧ NORA AI Answer</div>
+                    <div class="ns-ai-actions">
+                        <button type="button" class="ns-copy-btn ns-speak-btn" id="btn-ns-speak-ai" title="Read Aloud">🔊 Listen</button>
+                        <button type="button" class="ns-copy-btn" id="btn-ns-copy-ai">Copy</button>
+                    </div>
+                </div>
+                <div class="ns-ai-body" id="ns-ai-mode-body">Searching sources and generating answer...</div>
+                <div class="ns-followup-list" id="ns-followup-list"></div>
+                <form class="ns-followup-form" id="ns-followup-form" autocomplete="off">
+                    <input type="text" class="ns-followup-input" id="ns-followup-input" placeholder="Ask a follow-up...">
+                    <button type="submit" class="ns-search-btn">Ask</button>
+                </form>
+            </section>
+        </div>
+
+        <section class="ns-ai-card" id="ns-ai-card">
+            <div class="ns-ai-header">
+                <div class="ns-ai-badge">✧ NORA AI Quick Answer</div>
+                <div class="ns-ai-actions">
+                    <button type="button" class="ns-copy-btn ns-speak-btn" id="btn-ns-speak-quick" title="Read Aloud">🔊 Listen</button>
+                    <button type="button" class="ns-copy-btn" id="btn-ns-copy-quick">Copy</button>
+                </div>
+            </div>
+            <div class="ns-ai-body" id="ns-ai-body">Searching the web and preparing a quick answer...</div>
+        </section>
+
+        <div class="ns-preview-strip" id="ns-preview-strip" style="display: none;"></div>
+        <div class="ns-results-title" id="ns-results-title">Web Results</div>
+        <section class="ns-results-list" id="ns-results-list">
+            <div class="ns-empty">Loading web results...</div>
+        </section>
+        <div id="ns-more-wrap" style="display: none; margin-top: 18px; text-align: center;">
+            <button type="button" class="ns-search-btn" id="btn-ns-more-results" style="padding: 10px 26px;">More Results</button>
+        </div>
+    </div>
+    <script src="search.js"></script>
+</body>
+</html>

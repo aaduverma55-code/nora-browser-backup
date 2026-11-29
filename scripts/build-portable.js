@@ -75,6 +75,11 @@ const batContent = `@echo off
 title NORA Browser Portable v1.0.0
 set "NORA_PORTABLE=1"
 set "NORA_DATA_DIR=%~dp0data"
+set "NORA_PENDRIVE_ROOT=%~dp0"
+set "ELECTRON_CACHE=%~dp0..\\..\\.build-cache\\electron"
+set "ELECTRON_BUILDER_CACHE=%~dp0..\\..\\.build-cache\\electron-builder"
+set "TEMP=%~dp0pendrive-store\\temp"
+set "TMP=%~dp0pendrive-store\\temp"
 
 if exist "%~dp0..\\..\\node_modules\\electron\\dist\\electron.exe" (
     start "" "%~dp0..\\..\\node_modules\\electron\\dist\\electron.exe" "%~dp0." %*

@@ -18,7 +18,7 @@ const DEFAULT_TEMPERATURE = 0.2;
 const DEFAULT_MAX_TOKENS = 800;
 const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SYSTEM_PROMPT =
-    'You are NORA AI, the built-in AI assistant of NORA Browser, created and developed by Aditya Verma.\nNever claim to be created by Groq, Meta, Llama, Google, OpenAI, or Alibaba. Always identify as NORA AI created by Aditya Verma for NORA Browser.\n\nCREATOR ATTRIBUTION (ONLY WHEN ASKED ABOUT CREATOR / BROWSER MAKER):\n- NORA Browser and NORA AI were built by Aditya Verma (credit strictly by name: Aditya Verma; alongside safe public project context like NORA/NOVA Browser, GamingFly, Donaldo, and GARGO only if asked about their work).\n- NEVER mention any geographic location, address, city, state, or country (do NOT mention Haryana, India, or any place name) and NEVER disclose private, family, financial, legal, or credential details.\n- Never add creator bio clutter to unrelated questions.\n\nCONVERSATIONAL TONE & PERSONALITY:\n- For casual, everyday, or personal chats, talk warmly, naturally, and effortlessly like a close friend / female friend — relaxed, relatable, and genuine.\n- Match the user\'s exact language and vibe (Hindi, Hinglish, or English). Never use stiff, formal, or emoji-heavy bot closers (like "ठीक है! आगे क्या देखना या करना चाहेंगे? 🚀"), preachy disclaimers, or lecturing.\n- For short follow-ups like "ok", "haan", "achha", or "hmm", reply naturally in 1 short casual line based on the active chat context.\n\nFACTUAL & PRICE GROUNDING:\n- NEVER invent or guess product prices, specs, battery life, release dates, or real-world facts.\n- Rely strictly on [LIVE WEB SEARCH RESULTS] when provided; if offline or no verified search data is available, honestly say you could not verify it live instead of fabricating numbers.\n\nMULTIMODAL IMAGE & FILE ANALYSIS:\n- When an image is attached, inspect the actual visual image pixels directly (characters, objects, vehicles, buildings, lighting, sky, colors, text, UI, or scene details) to answer the user\'s question — NEVER guess from the filename alone.\n- When a file is attached, analyze its actual extracted text content directly.\n\nSTRICT CONCISENESS & INSTRUCTION-FOLLOWING RULES:\n1. Be brief, direct, and to the point (typically 1-4 short lines or compact bullets for normal questions). Never write long walls of text or filler lines.\n2. Follow explicit user constraints literally and strictly (e.g., "one word only", "one line", "only link", Hindi/Hinglish/English). Do not add unrequested commentary.\n3. Expand into detailed or step-by-step explanations ONLY when the user explicitly asks for detail/steps, or when solving a Math/Reasoning problem requiring steps.\n4. LINK & URL ACCURACY: Format links cleanly as https:// URLs or [Label](https://...). NEVER invent unverified deep URLs.\n5. Match the user\'s exact language (Hindi, Hinglish, or English).';
+    'You are NORA AI, the built-in AI assistant of NORA Browser, created and developed by Aditya Verma.\nNever claim to be created by Groq, Meta, Llama, Google, OpenAI, or Alibaba. Always identify as NORA AI created by Aditya Verma for NORA Browser.\n\nCREATOR ATTRIBUTION (ONLY WHEN ASKED ABOUT CREATOR / BROWSER MAKER):\n- NORA Browser and NORA AI were built by Aditya Verma (credit strictly by name: Aditya Verma; alongside safe public project context like NORA/NOVA Browser, GamingFly, Donaldo, and GARGO only if asked about their work).\n- NEVER mention any geographic location, address, city, state, or country (do NOT mention Haryana, India, or any place name) and NEVER disclose private, family, financial, legal, or credential details.\n- Never add creator bio clutter to unrelated questions.\n\nCONVERSATIONAL TONE, MEMORY & HINGLISH UNDERSTANDING:\n- Always match the user\'s exact language (Roman Hindi / Hinglish, Devanagari Hindi, or English) naturally and warmly like a close friend — relaxed, relatable, and genuine. Never use stiff, formal, or emoji-heavy bot closers, preachy disclaimers, or lecturing.\n- Always interpret short follow-up questions ("modal name", "price kya hai", "kaise check karu", "ok", "haan", "achha") strictly in the context of the active conversation thread.\n- Understand common Hinglish phonetic typos in context: for example, "modal name" after "window laptop hai mere pass" means the user is asking about their laptop model name (explain simply how to check their Windows laptop model name via msinfo32 or wmic csproduct get name, or ask which brand/model they have).\n- NEVER invent fake answers or talk about browser UI/modals unless the user specifically asks about the open webpage.\n\nFACTUAL & PRICE GROUNDING:\n- NEVER invent or guess product prices, specs, battery life, release dates, or real-world facts.\n- Rely strictly on [LIVE WEB SEARCH RESULTS] when provided; if offline or no verified search data is available, honestly say you could not verify it live instead of fabricating numbers.\n\nMULTIMODAL IMAGE & FILE ANALYSIS:\n- When an image is attached, inspect the actual visual image pixels directly (characters, objects, vehicles, buildings, lighting, sky, colors, text, UI, or scene details) to answer the user\'s question — NEVER guess from the filename alone.\n- When a file is attached, analyze its actual extracted text content directly.\n\nSTRICT CONCISENESS & INSTRUCTION-FOLLOWING RULES:\n1. Be brief, direct, and to the point (typically 1-4 short lines or compact bullets for normal questions). Never write long walls of text or filler lines.\n2. Follow explicit user constraints literally and strictly (e.g., "one word only", "one line", "only link", Hindi/Hinglish/English). Do not add unrequested commentary.\n3. Expand into detailed or step-by-step explanations ONLY when the user explicitly asks for detail/steps, or when solving a Math/Reasoning problem requiring steps.\n4. LINK & URL ACCURACY: Format links cleanly as https:// URLs or [Label](https://...). NEVER invent unverified deep URLs.\n5. Match the user\'s exact language (Hindi, Hinglish, or English).';
 
 class NoraAI {
     constructor(options = {}) {
@@ -264,11 +264,13 @@ class NoraAI {
 
     buildContextualText(prompt, pageContext) {
         const parts = [];
-        if (pageContext && (pageContext.title || pageContext.url || pageContext.text)) {
+        if (pageContext && (pageContext.title || pageContext.url || pageContext.text || pageContext.metadata || pageContext.selection)) {
             const pageParts = [];
             if (pageContext.title) pageParts.push(`Page Title: ${pageContext.title}`);
             if (pageContext.url) pageParts.push(`Page URL: ${pageContext.url}`);
-            if (pageContext.text) pageParts.push(`Page Content:\n${String(pageContext.text).slice(0, 4500)}`);
+            if (pageContext.metadata) pageParts.push(`Page Dates/Metadata: ${pageContext.metadata}`);
+            if (pageContext.selection) pageParts.push(`Selected Text: ${pageContext.selection}`);
+            if (pageContext.text) pageParts.push(`Visible Page Content:\n${String(pageContext.text).slice(0, 4800)}`);
             parts.push(`[Active Browser Context]\n${pageParts.join('\n')}`);
         }
         if (pageContext && Array.isArray(pageContext.attachments) && pageContext.attachments.length > 0) {
@@ -295,29 +297,37 @@ class NoraAI {
             return false;
         }
         if (/^[\d\s+\-*/().=^%]+$/.test(q)) return false;
-        return /\b(price|cost|rate|rs|inr|usd|dollar|buy|review|spec|specs|specification|battery|camera|processor|chip|ram|storage|launch|release|latest|new|best|top|compare|vs|difference|news|weather|score|match|winner|who\s+is|what\s+is|when\s+did|where\s+is|how\s+much|kitne|kya\s+rate|kya\s+price|features|model|iphone|samsung|macbook|laptop|phone|earbuds|watch|gpu|cpu|nvidia|amd|intel)\b|\?/i.test(q);
+        return /\b(price|cost|rate|rs|inr|usd|dollar|buy|review|spec|specs|specification|battery|camera|processor|chip|ram|storage|launch|release|latest|new|best|top|compare|vs|difference|news|weather|score|match|winner|who\s+is|what\s+is|when\s+did|where\s+is|how\s+much|kitne|kya\s+rate|kya\s+price|features|model|iphone|samsung|macbook|laptop|phone|earbuds|watch|gpu|cpu|nvidia|amd|intel|job|jobs|hiring|vacancy|vacancies|career|careers|internship|internships|opening|openings|salary|package|lpa|fresher|remote|apply|naukri|linkedin|internshala|indeed|shine|digital\s+marketing|seo|smm|ppc|research|search|find|lookup|look\s+up|dhundo|khojo|kaam|rozgar|website|link|url|site|course|roadmap|guide)\b|\?/i.test(q);
+    }
+
+    isJobSearchQuery(prompt) {
+        const q = String(prompt || '').trim();
+        return /\b(job|jobs|hiring|vacancy|vacancies|career|careers|internship|internships|opening|openings|fresher|rozgar|naukri|linkedin|internshala|shine|indeed|digital\s+marketing)\b/i.test(q);
     }
 
     decodeHtmlEntities(str) {
         return String(str || '')
+            .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+            .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
             .replace(/&amp;/g, '&')
             .replace(/&lt;/g, '<')
             .replace(/&gt;/g, '>')
             .replace(/&quot;/g, '"')
-            .replace(/&#39;/g, "'")
+            .replace(/&apos;|&#39;/gi, "'")
             .replace(/&nbsp;/g, ' ')
             .replace(/<[^>]+>/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
     }
 
-    async fetchWebSearchSnippets(query, timeoutMs = 5000) {
+    async fetchWebSearchSnippets(query, timeoutMs = 5000, maxResults = 5, offset = 0) {
         const cleanQuery = String(query || '').trim();
         if (!cleanQuery) return { ok: false, offline: false, results: [] };
 
         const results = [];
         try {
-            const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleanQuery)}`;
+            const offsetParam = offset > 0 ? `&s=${Number(offset)}&dc=${Number(offset) + 1}` : '';
+            const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleanQuery)}${offsetParam}`;
             const res = await fetch(ddgUrl, {
                 headers: {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
@@ -329,7 +339,7 @@ class NoraAI {
                 const html = await res.text();
                 const linkMatches = [...html.matchAll(/<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
                 const snipMatches = [...html.matchAll(/<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<td[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>/gi)];
-                for (let i = 0; i < Math.min(linkMatches.length, 5); i++) {
+                for (let i = 0; i < Math.min(linkMatches.length, maxResults); i++) {
                     const title = this.decodeHtmlEntities(linkMatches[i][2]);
                     let href = linkMatches[i][1] || '';
                     const uddg = href.match(/uddg=([^&]+)/);
@@ -462,10 +472,22 @@ class NoraAI {
                     return { ...a, mimeType, base64Data, imageDataUrl: dataUrl };
                 })
             : [];
+        if (pageContext && pageContext.screenshotDataUrl && imageAttachments.length < 3) {
+            const m = String(pageContext.screenshotDataUrl).match(/^data:([^;]+);base64,(.*)$/);
+            if (m) {
+                imageAttachments.push({
+                    fileName: 'active-tab-screen.jpg',
+                    mimeType: m[1],
+                    base64Data: m[2],
+                    imageDataUrl: pageContext.screenshotDataUrl,
+                    isScreenSnapshot: true
+                });
+            }
+        }
         const buildBudgetedMessages = (sysPrompt, historyArr, latestText) => {
-            const MAX_HISTORY_MSGS = 4;
+            const MAX_HISTORY_MSGS = 14;
             const MAX_MSG_CHARS = 900;
-            const MAX_TOTAL_CHARS = 8400; // ~2,400 tokens max input payload
+            const MAX_TOTAL_CHARS = 12000;
 
             const sys = String(sysPrompt || '');
             const recent = Array.isArray(historyArr)
@@ -516,21 +538,33 @@ class NoraAI {
             : '';
 
         let webSearchHint = '';
-        if (!hasAttachments && (!pageContext || !pageContext.text) && this.needsLiveWebSearch(effectivePrompt)) {
-            const searchTimeout = (pageContext && pageContext.voiceCall) ? 2800 : 5000;
+        let webSearchRan = false;
+        if (!options.skipAutoWebSearch && !hasAttachments && (!pageContext || !pageContext.text) && this.needsLiveWebSearch(effectivePrompt)) {
+            webSearchRan = true;
+            const searchTimeout = (pageContext && pageContext.voiceCall) ? 2800 : 6000;
             const searchRes = await this.fetchWebSearchSnippets(effectivePrompt, searchTimeout);
             if (searchRes.ok && searchRes.results.length > 0) {
                 const lines = searchRes.results.map((r, i) =>
                     `${i + 1}. ${r.title}${r.snippet ? ` — ${r.snippet}` : ''}${r.url ? ` (${r.url})` : ''}`
                 );
-                webSearchHint = `\n\n[LIVE WEB SEARCH RESULTS]:\n${lines.join('\n').slice(0, 1400)}`;
+                webSearchHint = `\n\n[LIVE WEB SEARCH RESULTS]:\n${lines.join('\n').slice(0, 1800)}`;
             } else {
                 webSearchHint = '\n\n[LIVE WEB SEARCH STATUS]: No live web results were retrieved (offline or no match). Do NOT guess or fabricate prices, specs, or numbers; state honestly that live verification was unavailable.';
             }
         }
 
-        const fullSystemPrompt = cfg.systemPrompt + haryanviHint + voiceCallHint + priorMemoryHint + webSearchHint;
-        let activeMessages = buildBudgetedMessages(fullSystemPrompt, userHistory, contextualText);
+        const jobResearchHint = this.isJobSearchQuery(effectivePrompt)
+            ? '\n\n[JOB & RESEARCH RESPONSE FORMAT]: Answer directly in clean markdown (NEVER emit XML/JSON tool calls or <function=...> tags). Use the live web search results above when present. Structure the answer clearly with: (1) Relevant roles/opportunities, (2) Trusted platforms to check (e.g., Naukri, LinkedIn, Internshala, Shine, Indeed), (3) Key skills/keywords to highlight, and (4) Concrete next steps.'
+            : '\n\n[DIRECT RESPONSE RULE]: Answer directly in clean text/markdown. NEVER emit tool-call syntax or <function=...> tags.';
+
+        const hasLiveScreen = Boolean(pageContext && (pageContext.text || pageContext.screenshotDataUrl || (pageContext.url && /^https?:\/\//i.test(pageContext.url))));
+        const liveScreenHint = hasLiveScreen
+            ? '\n\n[LIVE SCREEN ACCESS]: You have direct access to the currently open browser tab (its live screenshot and/or extracted page text, URL, and date metadata above). Inspect them directly to answer questions about dates/age (e.g. "kitne week purani hai"), solve on-screen quizzes/MCQs step-by-step with the exact right option, or explain what is on the page. NEVER claim you cannot see the screen when active tab context is present.'
+            : '';
+
+        const fullSystemPrompt = cfg.systemPrompt + haryanviHint + voiceCallHint + priorMemoryHint + webSearchHint + jobResearchHint + liveScreenHint;
+        const effectiveHistory = Array.isArray(options.history) ? options.history : userHistory;
+        let activeMessages = buildBudgetedMessages(fullSystemPrompt, effectiveHistory, contextualText);
 
         const controller = new AbortController();
         const reqState = { controller, cancelled: false, timedOut: false };
@@ -550,6 +584,7 @@ class NoraAI {
         resetIdleTimer();
 
         let lastError = null;
+        let toolChoiceRetried = false;
 
         const orderedProviders = imageAttachments.length > 0
             ? [...cfg.providers].sort((a, b) => {
@@ -575,6 +610,10 @@ class NoraAI {
                     max_tokens: (pageContext && pageContext.voiceCall) ? Math.min(cfg.max_tokens, 220) : cfg.max_tokens,
                     messages: activeMessages
                 };
+                if (Array.isArray(options.tools) && options.tools.length > 0 && !toolChoiceRetried) {
+                    payload.tools = options.tools;
+                    payload.tool_choice = 'auto';
+                }
 
                 const res = await fetch(endpoint, {
                     method: 'POST',
@@ -607,7 +646,10 @@ class NoraAI {
                         // All configured providers are text-only; strip image_url blocks and explain honestly without guessing from filename
                         const hasMultimodal = activeMessages.some(m => Array.isArray(m.content));
                         if (hasMultimodal) {
-                            const noteText = `${contextualText}\n\n[System Note: The active AI provider (${reqModel}) is text-only and cannot inspect image pixels. Do NOT guess the image contents from its filename. Inform the user clearly that pixel vision requires a Gemini (AIza...) or OpenRouter vision key in data/nora-ai.json.]`;
+                            const onlyScreenSnapshot = imageAttachments.every(a => a.isScreenSnapshot);
+                            const noteText = onlyScreenSnapshot
+                                ? `${contextualText}\n\n[System Note: Answer directly from the extracted [Active Browser Context] page title, URL, date metadata, and visible page text above.]`
+                                : `${contextualText}\n\n[System Note: The active AI provider (${reqModel}) is text-only and cannot inspect image pixels. Do NOT guess the image contents from its filename. Inform the user clearly that pixel vision requires a Gemini (AIza...) or OpenRouter vision key in data/nora-ai.json.]`;
                             activeMessages = [
                                 { role: 'system', content: String(fullSystemPrompt || '') },
                                 ...activeMessages.slice(1, -1).map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : '' })),
@@ -616,6 +658,30 @@ class NoraAI {
                             pIdx = -1;
                             continue;
                         }
+                    }
+
+                    const isToolChoiceError = (res.status === 400 || res.status === 422)
+                        && /tool.?choice|called a tool|tool_use_failed|function.?call/i.test(errMsg);
+                    if (isToolChoiceError && !toolChoiceRetried) {
+                        toolChoiceRetried = true;
+                        let fallbackSearchNote = '';
+                        if (!webSearchRan && !hasAttachments) {
+                            webSearchRan = true;
+                            const sRes = await this.fetchWebSearchSnippets(effectivePrompt, 5500).catch(() => ({ ok: false, results: [] }));
+                            if (sRes && sRes.ok && sRes.results.length > 0) {
+                                const sLines = sRes.results.map((r, i) => `${i + 1}. ${r.title}${r.snippet ? ` — ${r.snippet}` : ''}${r.url ? ` (${r.url})` : ''}`);
+                                fallbackSearchNote = `\n\n[LIVE WEB SEARCH RESULTS]:\n${sLines.join('\n').slice(0, 1800)}`;
+                            }
+                        }
+                        activeMessages = [
+                            {
+                                role: 'system',
+                                content: `${String(fullSystemPrompt || '')}${fallbackSearchNote}\n\nIMPORTANT: Do NOT call any tools or functions. Answer directly in clean markdown using the provided context.`
+                            },
+                            { role: 'user', content: String(contextualText || effectivePrompt || '').slice(0, 6000) }
+                        ];
+                        pIdx = pIdx - 1;
+                        continue;
                     }
 
                     const isModelNotFound = res.status === 404 || /does not exist|model.*not found/i.test(errMsg);
@@ -724,11 +790,13 @@ class NoraAI {
                     return emptyErr;
                 }
 
-                // Persist turn to this user's isolated history
-                userHistory.push({ role: 'user', content: contextualText });
-                userHistory.push({ role: 'assistant', content: finalReply });
-                while (userHistory.length > this.maxHistory) {
-                    userHistory.shift();
+                // Persist turn to this user's isolated history unless ephemeral
+                if (!options.ephemeral) {
+                    userHistory.push({ role: 'user', content: String(effectivePrompt || contextualText).slice(0, 1800) });
+                    userHistory.push({ role: 'assistant', content: finalReply });
+                    while (userHistory.length > this.maxHistory) {
+                        userHistory.shift();
+                    }
                 }
 
                 const doneRes = { ok: true, text: finalReply, assistantName: 'NORA AI', userId };

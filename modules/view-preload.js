@@ -298,10 +298,65 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
 
         askAI: (question, pageContext) => ipcRenderer.invoke('ai:ask', question, pageContext),
         getAIConversation: () => ipcRenderer.invoke('ai:get-conversation'),
-        clearAIConversation: () => ipcRenderer.invoke('ai:clear-conversation')
+        clearAIConversation: () => ipcRenderer.invoke('ai:clear-conversation'),
+        noraSearchWeb: (query, category = 'all', page = 1) => ipcRenderer.invoke('search:web-query', query, category, page),
+        noraSearchAiAnswer: (query, snippets, history, mainQuery) => ipcRenderer.invoke('search:ai-summary', query, snippets, history, mainQuery),
+        speakNeural: (text, options) => ipcRenderer.invoke('nora:speak-neural', text, options),
+        getOmniboxSuggestions: (query) => ipcRenderer.invoke('search:trending-and-suggest', query),
+        removeHistoryUrl: (url) => ipcRenderer.invoke('history:remove-url', url)
     };
 
     // Expose both noraPage and noraNewTab
     contextBridge.exposeInMainWorld('noraPage', pageAPI);
     contextBridge.exposeInMainWorld('noraNewTab', pageAPI);
+} else if (/^https?:$/i.test(window.location.protocol)) {
+    // Lightweight Password Vault Auto-Fill & Login Submission Detection
+    window.addEventListener('DOMContentLoaded', async () => {
+        const findLoginFields = (root = document) => {
+            const passInput = root.querySelector('input[type="password"]');
+            if (!passInput) return null;
+            const form = passInput.form || root;
+            const userInput = form.querySelector('input[type="email"], input[type="text"][name*="user" i], input[type="text"][name*="email" i], input[type="text"][name*="login" i], input[autocomplete="username"], input[type="text"]');
+            return { passInput, userInput, form };
+        };
+
+        const setNativeVal = (el, val) => {
+            if (!el || !val) return;
+            el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        try {
+            const fields = findLoginFields();
+            if (fields) {
+                const res = await ipcRenderer.invoke('vault:autofill-query', window.location.href).catch(() => null);
+                if (res && res.ok && Array.isArray(res.credentials) && res.credentials.length > 0) {
+                    const cred = res.credentials[0];
+                    if (fields.userInput && !fields.userInput.value) setNativeVal(fields.userInput, cred.username);
+                    if (fields.passInput && !fields.passInput.value) setNativeVal(fields.passInput, cred.password);
+                }
+            }
+        } catch (_) {}
+
+        let lastSent = '';
+        const reportSubmission = () => {
+            const fields = findLoginFields();
+            if (!fields || !fields.passInput || !fields.passInput.value) return;
+            const username = fields.userInput ? fields.userInput.value.trim() : '';
+            const password = fields.passInput.value;
+            if (!username || !password) return;
+            const sig = `${window.location.origin}::${username}::${password.length}`;
+            if (sig === lastSent) return;
+            lastSent = sig;
+            ipcRenderer.send('vault:login-submitted', {
+                url: window.location.href,
+                title: document.title || window.location.hostname,
+                username,
+                password
+            });
+        };
+
+        document.addEventListener('submit', reportSubmission, true);
+    });
 }

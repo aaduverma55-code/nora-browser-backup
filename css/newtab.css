@@ -318,6 +318,77 @@ body {
     color: #020617;
 }
 
+.nt-suggest-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    background: rgba(11, 16, 30, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 16px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+    padding: 8px;
+    z-index: 200;
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 340px;
+    overflow-y: auto;
+}
+.nt-suggest-dropdown.visible { display: flex; }
+.nt-sug-header {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #38bdf8;
+    padding: 5px 12px 3px;
+}
+.nt-sug-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    color: #e2e8f0;
+    font-size: 13.5px;
+    transition: background 0.12s ease;
+}
+.nt-sug-item:hover,
+.nt-sug-item.active {
+    background: rgba(56, 189, 248, 0.16);
+    color: #ffffff;
+}
+.nt-sug-icon { font-size: 13px; color: #38bdf8; flex-shrink: 0; width: 18px; text-align: center; }
+.nt-sug-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.nt-sug-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.nt-sug-sub { font-size: 11.5px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.nt-switch-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #7dd3fc;
+    flex-shrink: 0;
+}
+.nt-sug-remove {
+    background: transparent;
+    border: none;
+    color: #64748b;
+    font-size: 13px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.nt-sug-remove:hover { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+
 /* ==========================================
    SHORTCUTS GRID
    ========================================== */

@@ -22,7 +22,9 @@ const pendriveTempDir = path.join(pendriveStore, 'temp');
 const pendriveLogsDir = path.join(pendriveStore, 'logs');
 const pendriveCrashesDir = path.join(pendriveStore, 'crashDumps');
 const pendriveDownloadsDir = path.join(pendriveStore, 'downloads');
+const pendriveCacheDir = path.join(pendriveStore, 'cache');
 const pendriveWallpapersDir = path.join(pendriveUserData, 'wallpapers');
+const pendriveOfflineCacheDir = path.join(pendriveStore, 'offline-cache');
 
 try {
     for (const dir of [
@@ -33,14 +35,18 @@ try {
         pendriveLogsDir,
         pendriveCrashesDir,
         pendriveDownloadsDir,
-        pendriveWallpapersDir
+        pendriveCacheDir,
+        pendriveWallpapersDir,
+        pendriveOfflineCacheDir
     ]) {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     }
     process.env.TEMP = pendriveTempDir;
     process.env.TMP = pendriveTempDir;
+    process.env.NORA_OFFLINE_CACHE_DIR = pendriveOfflineCacheDir;
     app.setPath('userData', pendriveUserData);
     app.setPath('sessionData', pendriveSessionData);
+    app.setPath('cache', pendriveCacheDir);
     app.setPath('temp', pendriveTempDir);
     app.setPath('logs', pendriveLogsDir);
     app.setPath('crashDumps', pendriveCrashesDir);
@@ -48,6 +54,17 @@ try {
 } catch (e) {
     console.warn('[NORA Storage Lock] Failed to lock pendrive paths:', e.message);
 }
+
+// Fast 8GB RAM & GPU tuning + strict pendrive disk-cache lock
+try {
+    app.commandLine.appendSwitch('enable-gpu-rasterization');
+    app.commandLine.appendSwitch('enable-zero-copy');
+    app.commandLine.appendSwitch('ignore-gpu-blocklist');
+    app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess,ParallelDownloading,BackForwardCache');
+    app.commandLine.appendSwitch('disable-background-timer-throttling');
+    app.commandLine.appendSwitch('disk-cache-dir', path.join(pendriveSessionData, 'Cache'));
+    app.commandLine.appendSwitch('disk-cache-size', String(128 * 1024 * 1024));
+} catch (_) {}
 
 // ==========================================
 // NORA BROWSER - REGISTER PRIVILEGED SCHEMES
@@ -171,8 +188,8 @@ function setupNoraProtocol() {
                 pathname = pathname.slice(1);
             }
 
-            // Map internal pages: newtab, history, bookmarks, downloads, settings, about
-            const knownPages = ['newtab', 'history', 'bookmarks', 'downloads', 'settings', 'about', 'vpn-admin'];
+            // Map internal pages: newtab, search, history, bookmarks, downloads, settings, about
+            const knownPages = ['newtab', 'search', 'history', 'bookmarks', 'downloads', 'settings', 'about', 'vpn-admin'];
 
             let targetFile = null;
 
@@ -208,6 +225,13 @@ function setupNoraProtocol() {
             if (targetFile) {
                 const normalized = path.normalize(targetFile);
                 if (normalized.startsWith(__dirname) && fs.existsSync(normalized)) {
+                    if (normalized.endsWith('.html')) {
+                        const html = fs.readFileSync(normalized, 'utf8');
+                        return new Response(html, {
+                            status: 200,
+                            headers: { 'Content-Type': 'text/html; charset=utf-8' }
+                        });
+                    }
                     return await net.fetch(pathToFileURL(normalized).toString());
                 }
             }
@@ -300,6 +324,9 @@ async function initializeApp() {
     mediaManager = new MediaManager();
 
     // 3d. PLAN D Privacy, Security & Productivity Managers
+    try {
+        session.defaultSession.setDownloadPath(pendriveDownloadsDir);
+    } catch (_) {}
     privacyManager = new PrivacyManager();
     privacyManager.attachToSession(session.defaultSession);
     adBlocker = new AdBlocker({ settingsManager });
@@ -429,11 +456,85 @@ async function initializeApp() {
     });
     ipcHandlers.registerAll();
 
-    // 8. Create Main Window
+    // 8. Create Main Window & Multi-Window Context Registry
+    global.noraWindowContexts = new Map();
+
     const mainWindow = windowManager.createMainWindow();
     if (viewManager && typeof viewManager.attachWindowEvents === 'function') {
         viewManager.attachWindowEvents(mainWindow);
     }
+    global.noraWindowContexts.set(mainWindow.id, {
+        win: mainWindow,
+        tabs: tabManager,
+        viewManager,
+        navigation: navigationManager,
+        isNothingMode: false
+    });
+    mainWindow.on('closed', () => {
+        global.noraWindowContexts.delete(mainWindow.id);
+    });
+
+    global.noraCreateBrowserWindow = (opts = {}) => {
+        const isNothing = Boolean(opts.isNothingMode);
+        const initialUrl = opts.initialUrl || 'nora://newtab';
+        const win = windowManager.createMainWindow({ isNothingMode: isNothing });
+        let winSession = null;
+        if (isNothing) {
+            const part = `nothing-mode-${Date.now()}-${win.id}`;
+            winSession = session.fromPartition(part, { cache: false });
+            if (global.registerNoraOnPartition) {
+                global.registerNoraOnPartition(part);
+            }
+            if (privacyManager) privacyManager.attachToSession(winSession);
+            if (adBlocker) adBlocker.attachToSession(winSession, { privacyManager });
+        }
+
+        const winTabs = new TabManager();
+        const winViewManager = new ViewManager(
+            () => win,
+            winTabs,
+            isNothing ? null : historyManager,
+            null,
+            { session: winSession, isNothingMode: isNothing }
+        );
+        if (adBlocker) winViewManager.setAdBlocker(adBlocker);
+        winViewManager.attachWindowEvents(win);
+        const winNav = new NavigationManager(() => winViewManager.getActiveWebContents(), searchManager);
+
+        global.noraWindowContexts.set(win.id, {
+            win,
+            tabs: winTabs,
+            viewManager: winViewManager,
+            navigation: winNav,
+            isNothingMode: isNothing,
+            session: winSession
+        });
+
+        const t = winTabs.createTab(initialUrl, {
+            isPrivate: isNothing,
+            title: isNothing ? 'Nothing Window' : 'New Tab'
+        });
+        winViewManager.createView(t, winSession ? { session: winSession } : {});
+        winViewManager.switchView(t.id);
+
+        win.webContents.once('did-finish-load', () => {
+            if (!win.isDestroyed()) {
+                win.webContents.send('tab:created', t);
+            }
+        });
+
+        win.on('closed', () => {
+            winViewManager.destroyAllViews();
+            global.noraWindowContexts.delete(win.id);
+            if (winSession) {
+                winSession.clearStorageData().catch(() => {});
+                winSession.clearCache().catch(() => {});
+            }
+        });
+
+        return win;
+    };
+
     performanceOptimizer.markWindowReady();
 
     // 9. Application & Context Menu
@@ -471,12 +572,15 @@ async function initializeApp() {
         mainWindow.webContents.send('window:state-changed', { isMaximized: false });
     });
 
-    // 11. Once renderer is ready, open initial tab with nora://newtab
+    // 11. Attach initial tab immediately on launch so WebContentsView never waits for IPC
+    const initialTab = tabManager.createTab('nora://newtab');
+    viewManager.createView(initialTab);
+    viewManager.switchView(initialTab.id);
+
     mainWindow.webContents.once('did-finish-load', () => {
-        const initialTab = tabManager.createTab('nora://newtab');
-        viewManager.createView(initialTab);
-        viewManager.switchView(initialTab.id);
-        mainWindow.webContents.send('tab:created', initialTab);
+        if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('tab:created', initialTab);
+        }
     });
 
     // 12. Periodic crash recovery state recording (every 5s)
