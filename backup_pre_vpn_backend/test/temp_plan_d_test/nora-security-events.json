@@ -1,0 +1,49 @@
+[
+  {
+    "id": "sec_1795447421961_59wu3m",
+    "type": "MALICIOUS_URL_BLOCKED",
+    "severity": "danger",
+    "details": {
+      "url": "https://malware-test.nora/payload",
+      "host": "malware-test.nora",
+      "category": "Malware/Phishing"
+    },
+    "timestamp": "2026-11-23T15:23:41.962Z"
+  },
+  {
+    "id": "sec_1795447422016_cc35ve",
+    "type": "MALICIOUS_URL_BLOCKED",
+    "severity": "danger",
+    "details": {
+      "url": "https://login-verify-account-update.com",
+      "host": "login-verify-account-update.com",
+      "category": "Malware/Phishing"
+    },
+    "timestamp": "2026-11-23T15:23:42.016Z"
+  },
+  {
+    "id": "sec_1795447422089_v451h6",
+    "type": "POPUP_BLOCKED",
+    "severity": "warning",
+    "details": {
+      "url": "https://ad-popup.com",
+      "frameName": "_blank"
+    },
+    "timestamp": "2026-11-23T15:23:42.089Z"
+  },
+  {
+    "id": "sec_1795447422212_ac3x9w",
+    "type": "RAPID_REDIRECT_INTERCEPTED",
+    "severity": "warning",
+    "details": {
+      "tabId": "tab_1",
+      "urls": [
+        "https://hop0.com",
+        "https://hop1.com",
+        "https://hop2.com",
+        "https://hop4.com"
+      ]
+    },
+    "timestamp": "2026-11-23T15:23:42.212Z"
+  }
+]

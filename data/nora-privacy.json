@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "trackingProtectionEnabled": true,
+    "thirdPartyCookiesBlocked": true,
+    "doNotTrackEnabled": true,
+    "globalPrivacyControlEnabled": true,
+    "privateBrowsingIsolated": true,
+    "siteShields": {}
+  },
+  "stats": {
+    "totalTrackersBlocked": 2,
+    "totalCookiesBlocked": 0,
+    "siteStats": {
+      "googleads.g.doubleclick.net": {
+        "trackersBlocked": 1,
+        "cookiesBlocked": 0
+      },
+      "static.doubleclick.net": {
+        "trackersBlocked": 1,
+        "cookiesBlocked": 0
+      }
+    }
+  },
+  "updatedAt": "2026-11-14T17:36:26.382Z"
+}

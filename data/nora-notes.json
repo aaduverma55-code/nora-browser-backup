@@ -1,0 +1,32 @@
+[
+  {
+    "id": "note_1794677434889_q8dvyw",
+    "title": "Engine Security Rules",
+    "content": "Context isolation strictly enforced.",
+    "tags": [],
+    "color": "#38bdf8",
+    "pinned": false,
+    "createdAt": "2026-11-14T17:30:34.889Z",
+    "updatedAt": "2026-11-14T17:30:34.889Z"
+  },
+  {
+    "id": "note_1794677434905_isnoi9",
+    "title": "Productivity Shortcuts",
+    "content": "Ctrl+Shift+A: Tab search, Ctrl+F: In-Page Find",
+    "tags": [],
+    "color": "#38bdf8",
+    "pinned": false,
+    "createdAt": "2026-11-14T17:30:34.905Z",
+    "updatedAt": "2026-11-14T17:30:34.905Z"
+  },
+  {
+    "id": "note_1794682562440_n7rc01",
+    "title": "Quick Note 00:26:02",
+    "content": "Project Architecture Review:\n- Chromium 130 + Electron 33.2.1\n- AES-256-GCM Credential Vault\n- Real tracking protection active",
+    "tags": [],
+    "color": "#38bdf8",
+    "pinned": false,
+    "createdAt": "2026-11-14T18:56:02.440Z",
+    "updatedAt": "2026-11-14T18:56:02.440Z"
+  }
+]

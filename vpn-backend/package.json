@@ -1,0 +1,12 @@
+{
+  "name": "nora-vpn-backend",
+  "version": "1.0.0",
+  "description": "NORA Browser Dedicated WireGuard VPN Backend Service",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node server.js --test"
+  },
+  "author": "NORA Browser Team",
+  "license": "MIT"
+}

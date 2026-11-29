@@ -1,0 +1,276 @@
+{
+  "users": [
+    {
+      "id": "usr_446592e4159c3127",
+      "username": "admin",
+      "salt": "ae6d920ec8bc01168f9c78658fa788b5",
+      "hash": "08fba3f07f235cb51e85709cc81cbd55f1454fcd341287a818635fe267c5f1566fdb4cf3695c42cc6d27a48c86d20e3ff20971f956adc7451264c530374063f7",
+      "role": "admin",
+      "createdAt": "2026-11-23T15:41:49.995Z"
+    }
+  ],
+  "servers": [
+    {
+      "id": "in-bom-1",
+      "name": "India - Mumbai Node 1",
+      "country": "India",
+      "countryCode": "IN",
+      "city": "Mumbai",
+      "flag": "🇮🇳",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 500,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "in-blr-1",
+      "name": "India - Bangalore Node 1",
+      "country": "India",
+      "countryCode": "IN",
+      "city": "Bangalore",
+      "flag": "🇮🇳",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 500,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "us-nyc-1",
+      "name": "USA - New York Node 1",
+      "country": "USA",
+      "countryCode": "US",
+      "city": "New York",
+      "flag": "🇺🇸",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 1000,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "us-lax-1",
+      "name": "USA - Los Angeles Node 1",
+      "country": "USA",
+      "countryCode": "US",
+      "city": "Los Angeles",
+      "flag": "🇺🇸",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 1000,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "uk-lon-1",
+      "name": "UK - London Node 1",
+      "country": "UK",
+      "countryCode": "GB",
+      "city": "London",
+      "flag": "🇬🇧",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 800,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "de-fra-1",
+      "name": "Germany - Frankfurt Node 1",
+      "country": "Germany",
+      "countryCode": "DE",
+      "city": "Frankfurt",
+      "flag": "🇩🇪",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 800,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "sg-sin-1",
+      "name": "Singapore - Central Node 1",
+      "country": "Singapore",
+      "countryCode": "SG",
+      "city": "Singapore",
+      "flag": "🇸🇬",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 600,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "jp-tyo-1",
+      "name": "Japan - Tokyo Node 1",
+      "country": "Japan",
+      "countryCode": "JP",
+      "city": "Tokyo",
+      "flag": "🇯🇵",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 700,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "ca-tor-1",
+      "name": "Canada - Toronto Node 1",
+      "country": "Canada",
+      "countryCode": "CA",
+      "city": "Toronto",
+      "flag": "🇨🇦",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 600,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "fr-par-1",
+      "name": "France - Paris Node 1",
+      "country": "France",
+      "countryCode": "FR",
+      "city": "Paris",
+      "flag": "🇫🇷",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 600,
+        "activeSessions": 0
+      }
+    },
+    {
+      "id": "au-syd-1",
+      "name": "Australia - Sydney Node 1",
+      "country": "Australia",
+      "countryCode": "AU",
+      "city": "Sydney",
+      "flag": "🇦🇺",
+      "endpoint": null,
+      "port": 51820,
+      "publicKey": null,
+      "allowedIPs": "0.0.0.0/0, ::/0",
+      "dns": "1.1.1.1, 1.0.0.1",
+      "status": "awaiting_configuration",
+      "health": {
+        "pingMs": null,
+        "lastChecked": null,
+        "online": false
+      },
+      "capacity": {
+        "maxSessions": 500,
+        "activeSessions": 0
+      }
+    }
+  ],
+  "peers": [],
+  "settings": {
+    "killSwitchDefault": true,
+    "dnsResolvers": [
+      "1.1.1.1",
+      "1.0.0.1"
+    ],
+    "version": "1.0.0"
+  }
+}

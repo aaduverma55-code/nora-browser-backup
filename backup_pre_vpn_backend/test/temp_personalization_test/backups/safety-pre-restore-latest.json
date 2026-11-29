@@ -1,0 +1,212 @@
+{
+  "schemaVersion": "1.1.0",
+  "app": "NORA Browser",
+  "label": "Safety Pre-Restore Snapshot",
+  "createdAt": "2026-11-21T17:31:12.301Z",
+  "payload": {
+    "settings": {
+      "theme": "dark",
+      "language": "en",
+      "searchEngine": "google",
+      "homepage": "nora://newtab",
+      "startupPage": "newtab",
+      "restoreSession": true,
+      "newTabBackground": "navy",
+      "newTabShortcuts": [
+        {
+          "id": "1",
+          "title": "Google",
+          "url": "https://www.google.com"
+        },
+        {
+          "id": "2",
+          "title": "YouTube",
+          "url": "https://www.youtube.com"
+        },
+        {
+          "id": "3",
+          "title": "GitHub",
+          "url": "https://github.com"
+        },
+        {
+          "id": "4",
+          "title": "Wikipedia",
+          "url": "https://www.wikipedia.org"
+        },
+        {
+          "id": "5",
+          "title": "Reddit",
+          "url": "https://www.reddit.com"
+        },
+        {
+          "id": "6",
+          "title": "X",
+          "url": "https://x.com"
+        }
+      ],
+      "downloads": {
+        "askLocation": true,
+        "defaultPath": "C:\\Users\\SIYARAM\\Downloads"
+      },
+      "privacy": {
+        "doNotTrack": true,
+        "blockPopups": true,
+        "clearHistoryOnExit": false
+      },
+      "appearance": {
+        "theme": "dark",
+        "accentColor": "#ff0077",
+        "backgroundColor": "#0a0f1d",
+        "backgroundImage": "",
+        "fontFamily": "Segoe UI",
+        "fontSize": "medium",
+        "uiDensity": "comfortable",
+        "cornerRadius": "rounded",
+        "animationsEnabled": true,
+        "customThemes": [],
+        "showBookmarksBar": true,
+        "showStatusBar": false,
+        "compactMode": false,
+        "activeThemeId": "obsidian-ice"
+      },
+      "toolbar": {
+        "items": [
+          "forward",
+          "reload",
+          "home",
+          "omnibox",
+          "bookmark-star",
+          "downloads",
+          "profile",
+          "menu",
+          "back"
+        ],
+        "size": "large",
+        "omniboxPosition": "center",
+        "showBookmarksBar": true
+      },
+      "sidebar": {
+        "position": "hidden",
+        "width": 56,
+        "expandedWidth": 200,
+        "visible": true,
+        "pinned": true,
+        "shortcuts": [
+          "bookmarks",
+          "history",
+          "downloads",
+          "notes",
+          "reading-list",
+          "workspaces"
+        ]
+      },
+      "tabs": {
+        "layout": "vertical",
+        "shape": "modern",
+        "size": "medium",
+        "spacing": "normal",
+        "activeIndicator": "glow",
+        "showCloseButton": "hover",
+        "animations": true
+      },
+      "newtab": {
+        "backgroundType": "obsidian",
+        "customBgValue": "",
+        "searchEngine": "google",
+        "shortcuts": [
+          {
+            "id": "1",
+            "title": "Google",
+            "url": "https://www.google.com"
+          },
+          {
+            "id": "2",
+            "title": "YouTube",
+            "url": "https://www.youtube.com"
+          },
+          {
+            "id": "3",
+            "title": "GitHub",
+            "url": "https://github.com"
+          },
+          {
+            "id": "4",
+            "title": "Wikipedia",
+            "url": "https://www.wikipedia.org"
+          },
+          {
+            "id": "5",
+            "title": "Reddit",
+            "url": "https://www.reddit.com"
+          },
+          {
+            "id": "6",
+            "title": "X",
+            "url": "https://x.com"
+          }
+        ],
+        "widgets": {
+          "clock": true,
+          "date": true,
+          "weather": true,
+          "recentSites": true,
+          "shortcuts": true
+        },
+        "weatherLocation": "",
+        "layout": "centered"
+      },
+      "shortcuts": {
+        "bindings": {
+          "new-tab": "Ctrl+T",
+          "close-tab": "Ctrl+W",
+          "reopen-tab": "Ctrl+Shift+T",
+          "history": "Ctrl+H",
+          "downloads": "Ctrl+J",
+          "bookmarks": "Ctrl+Shift+O",
+          "settings": "Ctrl+,",
+          "bookmark-page": "Ctrl+D",
+          "reload": "Ctrl+R",
+          "hard-reload": "Ctrl+Shift+R",
+          "focus-omnibox": "Ctrl+L",
+          "back": "Alt+Left",
+          "forward": "Alt+Right",
+          "home": "Alt+Home",
+          "fullscreen": "F11"
+        }
+      },
+      "activeProfileId": "default",
+      "backups": {
+        "autoBackup": true,
+        "history": [
+          {
+            "filename": "nora-backup-1795282272157.json",
+            "label": "Test Baseline Backup",
+            "createdAt": "2026-11-21T17:31:12.155Z",
+            "components": [
+              "settings",
+              "profiles",
+              "themes",
+              "bookmarks",
+              "notes",
+              "collections",
+              "readingList"
+            ],
+            "sizeBytes": 4995
+          }
+        ]
+      }
+    },
+    "profiles": [
+      {
+        "id": "default",
+        "name": "Default Profile",
+        "avatar": "wolf",
+        "isDefault": true,
+        "createdAt": 1700000000000,
+        "partition": "persist:profile_default"
+      }
+    ],
+    "notes": [],
+    "collections": []
+  }
+}

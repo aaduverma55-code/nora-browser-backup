@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "1.0.0",
+  "app": "NORA Browser Vault",
+  "createdAt": "2026-11-21T17:30:53.584Z",
+  "checksum": "86b225bb7f678c02fc0b05d4370ea6ca9bc3bc0fda4cc5f891655029161e0a28",
+  "data": "[\n  {\n    \"id\": \"nora_acc_1795282252820_0vvc32\",\n    \"origin\": \"https://accounts.google.com\",\n    \"url\": \"https://accounts.google.com/signin\",\n    \"username\": \"user@example.com\",\n    \"password\": \"SuperSecretPassword123!\",\n    \"title\": \"Google Account\",\n    \"notes\": \"\",\n    \"createdAt\": \"2026-11-21T17:30:52.820Z\",\n    \"updatedAt\": \"2026-11-21T17:30:52.820Z\"\n  }\n]"
+}

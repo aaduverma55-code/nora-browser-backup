@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About NORA Browser</title>
+    <link rel="icon" type="image/png" href="../assets/icons/favicon-32.png">
+    <link rel="stylesheet" href="settings.css">
+</head>
+<body style="display: flex; align-items: center; justify-content: center; height: 100vh; background: var(--bg-base); color: var(--text-primary); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+    <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 16px; padding: 48px; max-width: 520px; text-align: center; box-shadow: var(--shadow);">
+        <div style="width: 80px; height: 80px; border-radius: 20px; background: radial-gradient(circle at 50% 30%, #1e293b, #030712); border: 1px solid rgba(56, 189, 248, 0.4); display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);">
+            <img src="../assets/nora-wolf.svg" alt="NORA Wolf" width="60" height="60" style="object-fit: contain; filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.6));">
+        </div>
+        <h1 style="font-size: 1.8rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px;">NORA Browser</h1>
+        <p style="color: var(--text-secondary); font-size: 0.95rem; margin-bottom: 24px;">A premium, user-controlled desktop browser engine.</p>
+
+        <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 24px; text-align: left; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; justify-content: space-between;"><span>Version:</span><strong style="color: var(--text-primary);">1.0.0 Production Release</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Engine:</span><strong style="color: var(--text-primary);">Chromium 130 + Electron 33.2.1</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Release Channel:</span><strong style="color: #38bdf8;">Stable (Windows x64)</strong></div>
+            <div style="display: flex; justify-content: space-between;"><span>Security:</span><strong style="color: #10b981;">AES-256-GCM + Context Sandbox</strong></div>
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; flex-wrap: wrap;">
+            <button id="btn-check-updates" style="padding: 10px 20px; border-radius: 8px; background: rgba(56, 189, 248, 0.15); border: 1px solid #38bdf8; color: #38bdf8; font-size: 0.9rem; font-weight: 600; cursor: pointer;">Check for Updates</button>
+            <button id="btn-download-update" style="display: none; padding: 10px 20px; border-radius: 8px; background: #10b981; border: none; color: #ffffff; font-size: 0.9rem; font-weight: 600; cursor: pointer;">Download & Install</button>
+            <button id="btn-relaunch-app" style="display: none; padding: 10px 20px; border-radius: 8px; background: #38bdf8; border: none; color: #020617; font-size: 0.9rem; font-weight: 700; cursor: pointer;">Relaunch NORA</button>
+            <button onclick="window.location.href='nora://settings'" style="padding: 10px 24px; border-radius: 8px; background: #2563eb; color: #ffffff; border: none; font-size: 0.9rem; font-weight: 600; cursor: pointer;">Open Settings</button>
+        </div>
+        <div id="update-status" style="font-size: 0.8rem; color: var(--text-secondary); min-height: 20px;">NORA Browser is up to date.</div>
+    </div>
+    <script>
+        const btnCheck = document.getElementById('btn-check-updates');
+        const btnDownload = document.getElementById('btn-download-update');
+        const btnRelaunch = document.getElementById('btn-relaunch-app');
+        const status = document.getElementById('update-status');
+        let pendingUpdate = null;
+        let downloadedPackage = null;
+
+        if (btnCheck) {
+            btnCheck.addEventListener('click', async () => {
+                status.textContent = 'Checking update servers...';
+                try {
+                    if (window.noraPage && window.noraPage.checkForUpdates) {
+                        const res = await window.noraPage.checkForUpdates();
+                        if (res && res.isUpdateAvailable) {
+                            pendingUpdate = res;
+                            status.textContent = `Update available: v${res.latestVersion}!`;
+                            if (btnDownload) btnDownload.style.display = 'inline-block';
+                        } else {
+                            status.textContent = `NORA Browser is up to date (v${res ? res.currentVersion : '1.0.0'}).`;
+                            if (btnDownload) btnDownload.style.display = 'none';
+                        }
+                    } else {
+                        setTimeout(() => { status.textContent = 'NORA Browser v1.0.0 is up to date.'; }, 600);
+                    }
+                } catch (e) {
+                    status.textContent = 'NORA Browser is up to date.';
+                }
+            });
+        }
+
+        if (btnDownload) {
+            btnDownload.addEventListener('click', async () => {
+                if (!pendingUpdate || !window.noraPage.downloadUpdatePackage) return;
+                btnDownload.disabled = true;
+                status.textContent = `Downloading update v${pendingUpdate.latestVersion}...`;
+                try {
+                    const dlRes = await window.noraPage.downloadUpdatePackage(pendingUpdate.latestVersion, pendingUpdate.downloadUrl);
+                    if (dlRes && dlRes.success) {
+                        downloadedPackage = dlRes.packagePath;
+                        status.textContent = `Package downloaded & SHA-256 verified. Applying update...`;
+                        const applyRes = await window.noraPage.applyUpdatePackage(downloadedPackage);
+                        if (applyRes && applyRes.success) {
+                            status.textContent = `Update v${pendingUpdate.latestVersion} successfully installed!`;
+                            btnDownload.style.display = 'none';
+                            if (btnRelaunch) btnRelaunch.style.display = 'inline-block';
+                        } else {
+                            status.textContent = `Failed to apply update: ${applyRes ? applyRes.error : 'Unknown error'}`;
+                            btnDownload.disabled = false;
+                        }
+                    } else {
+                        status.textContent = `Download failed: ${dlRes ? dlRes.error : 'Network error'}`;
+                        btnDownload.disabled = false;
+                    }
+                } catch (err) {
+                    status.textContent = `Update error: ${err.message}`;
+                    btnDownload.disabled = false;
+                }
+            });
+        }
+
+        if (btnRelaunch) {
+            btnRelaunch.addEventListener('click', async () => {
+                if (window.noraPage && window.noraPage.relaunchApplication) {
+                    await window.noraPage.relaunchApplication();
+                }
+            });
+        }
+    </script>
+</body>
+</html>

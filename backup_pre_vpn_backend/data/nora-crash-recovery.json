@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tabs": [
+    {
+      "id": 1,
+      "url": "https://test.com",
+      "title": "Test",
+      "pinned": false,
+      "locked": false,
+      "groupId": null,
+      "workspaceId": "default"
+    }
+  ],
+  "groups": [],
+  "activeTabId": 1,
+  "lastSaved": "2026-11-23T15:22:43.588Z",
+  "crashFlag": true,
+  "recordedAt": "2026-11-23T15:22:43.619Z"
+}

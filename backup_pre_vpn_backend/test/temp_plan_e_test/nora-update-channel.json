@@ -1,0 +1,26 @@
+{
+  "channel": "stable",
+  "autoCheck": true,
+  "lastChecked": "2026-11-23T15:24:03.526Z",
+  "latestVersion": "1.0.0",
+  "releaseNotes": "NORA Browser Plan E Production Release: Full Windows integration, Extensions, PWAs, Advanced Downloads, and Performance Optimization.",
+  "downloadUrl": "https://github.com/nora-browser/releases/v1.0.0",
+  "packageChecksum": "",
+  "history": [
+    {
+      "version": "1.0.0",
+      "releasedAt": "2026-11-14T22:00:00.000Z",
+      "notes": "Plan E Final Production Release: Chromium Extension support, PWA Standalone windows, Advanced Download queue & scheduler, Windows Jump Lists, and native OS notifications."
+    },
+    {
+      "version": "0.9.0",
+      "releasedAt": "2026-11-14T17:00:00.000Z",
+      "notes": "Plan D Release: Privacy Center, AES-256-GCM Password Vault, Security Center, Notes & Productivity workspace."
+    },
+    {
+      "version": "0.8.0",
+      "releasedAt": "2026-11-14T12:00:00.000Z",
+      "notes": "Plan C Release: Tab Groups, Pinning, Split Screen dual view, Workspaces, and Crash Recovery."
+    }
+  ]
+}

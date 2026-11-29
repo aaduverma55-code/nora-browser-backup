@@ -1,0 +1,49 @@
+[
+  {
+    "id": "sec_1795282252442_ydd4pj",
+    "type": "MALICIOUS_URL_BLOCKED",
+    "severity": "danger",
+    "details": {
+      "url": "https://malware-test.nora/payload",
+      "host": "malware-test.nora",
+      "category": "Malware/Phishing"
+    },
+    "timestamp": "2026-11-21T17:30:52.442Z"
+  },
+  {
+    "id": "sec_1795282252482_2qqabq",
+    "type": "MALICIOUS_URL_BLOCKED",
+    "severity": "danger",
+    "details": {
+      "url": "https://login-verify-account-update.com",
+      "host": "login-verify-account-update.com",
+      "category": "Malware/Phishing"
+    },
+    "timestamp": "2026-11-21T17:30:52.482Z"
+  },
+  {
+    "id": "sec_1795282252519_5c6mh0",
+    "type": "POPUP_BLOCKED",
+    "severity": "warning",
+    "details": {
+      "url": "https://ad-popup.com",
+      "frameName": "_blank"
+    },
+    "timestamp": "2026-11-21T17:30:52.519Z"
+  },
+  {
+    "id": "sec_1795282252583_d0q5mu",
+    "type": "RAPID_REDIRECT_INTERCEPTED",
+    "severity": "warning",
+    "details": {
+      "tabId": "tab_1",
+      "urls": [
+        "https://hop0.com",
+        "https://hop1.com",
+        "https://hop2.com",
+        "https://hop4.com"
+      ]
+    },
+    "timestamp": "2026-11-21T17:30:52.583Z"
+  }
+]

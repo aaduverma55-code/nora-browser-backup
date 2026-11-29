@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "trackingProtectionEnabled": true,
+    "thirdPartyCookiesBlocked": true,
+    "doNotTrackEnabled": true,
+    "globalPrivacyControlEnabled": true,
+    "privateBrowsingIsolated": true,
+    "siteShields": {
+      "trusted-site.com": {
+        "enabled": false,
+        "updatedAt": "2026-11-21T17:30:52.399Z"
+      }
+    }
+  },
+  "stats": {
+    "totalTrackersBlocked": 1,
+    "totalCookiesBlocked": 1,
+    "siteStats": {
+      "example.com": {
+        "trackersBlocked": 1,
+        "cookiesBlocked": 0
+      }
+    }
+  },
+  "updatedAt": "2026-11-21T17:30:52.399Z"
+}

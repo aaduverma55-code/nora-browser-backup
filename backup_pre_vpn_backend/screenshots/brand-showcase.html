@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>NORA Browser - Brand Showcase</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #060911;
+            color: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+        .header {
+            text-align: center;
+            border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+            padding-bottom: 16px;
+        }
+        .header h1 {
+            font-size: 26px;
+            letter-spacing: 2px;
+            color: #ffffff;
+            margin-bottom: 4px;
+        }
+        .header p {
+            color: #38bdf8;
+            font-size: 13px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+        .card {
+            background: #0d1527;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+            min-height: 200px;
+        }
+        .card.light {
+            background: #f8fafc;
+            color: #0f172a;
+            border-color: #cbd5e1;
+        }
+        .card-title {
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #94a3b8;
+        }
+        .card.light .card-title {
+            color: #475569;
+        }
+        .badge-img {
+            max-width: 100%;
+            height: auto;
+            object-fit: contain;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>NORA BROWSER</h1>
+        <p>Premium Black Wolf Brand Identity & Assets</p>
+    </div>
+    <div class="grid">
+        <div class="card">
+            <span class="card-title">1. Standalone Wolf Emblem</span>
+            <img src="../assets/nora-wolf.svg" width="140" height="140" class="badge-img">
+        </div>
+        <div class="card">
+            <span class="card-title">2. Main Horizontal (Dark)</span>
+            <img src="../assets/nora-logo-dark.svg" width="260" height="68" class="badge-img">
+        </div>
+        <div class="card light">
+            <span class="card-title">3. Main Horizontal (Light)</span>
+            <img src="../assets/nora-logo-light.svg" width="260" height="68" class="badge-img">
+        </div>
+        <div class="card">
+            <span class="card-title">4. Windows App Icon (512px)</span>
+            <img src="../assets/nora-app-icon.svg" width="140" height="140" class="badge-img">
+        </div>
+        <div class="card">
+            <span class="card-title">5. Monochrome Emblem</span>
+            <img src="../assets/nora-wolf-mono.svg" width="140" height="140" class="badge-img">
+        </div>
+        <div class="card">
+            <span class="card-title">6. Favicons (16, 32, 48, 64)</span>
+            <div style="display:flex; align-items:center; justify-content:center; gap:16px; margin-top:12px;">
+                <div style="text-align:center;"><img src="../assets/icons/favicon-16.png"><br><small style="color:#64748b">16px</small></div>
+                <div style="text-align:center;"><img src="../assets/icons/favicon-32.png"><br><small style="color:#64748b">32px</small></div>
+                <div style="text-align:center;"><img src="../assets/icons/nora-icon-48.png"><br><small style="color:#64748b">48px</small></div>
+                <div style="text-align:center;"><img src="../assets/icons/nora-icon-64.png" width="40"><br><small style="color:#64748b">64px</small></div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

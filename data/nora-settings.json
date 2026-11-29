@@ -1,0 +1,22 @@
+{
+    "theme": "dark",
+    "language": "en",
+    "searchEngine": "google",
+    "homepage": "nora://newtab",
+    "startupPage": "newtab",
+    "restoreSession": true,
+    "downloads": {
+        "askLocation": true,
+        "defaultPath": "D:\\nora brower\\downloads"
+    },
+    "privacy": {
+        "doNotTrack": true,
+        "blockPopups": true,
+        "clearHistoryOnExit": false
+    },
+    "appearance": {
+        "showBookmarksBar": true,
+        "showStatusBar": false,
+        "compactMode": false
+    }
+}

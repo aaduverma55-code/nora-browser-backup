@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personalization & Settings — NORA</title>
+    <link rel="icon" type="image/png" href="../assets/icons/favicon-32.png">
+    <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+    <div class="page-container">
+        <!-- Sidebar Navigation -->
+        <aside class="page-sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-emblem" title="NORA Black Wolf">
+                    <img src="../assets/nora-wolf.svg" alt="NORA Wolf" width="22" height="22" style="object-fit: contain; filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.4));">
+                </div>
+                <span class="brand-title">Studio & Settings</span>
+            </div>
+
+            <nav class="sidebar-nav">
+                <!-- PERSONALIZATION STUDIO -->
+                <div class="sidebar-category">Personalization Studio</div>
+                <button class="nav-item active" data-section="appearance">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                    Appearance Studio
+                </button>
+                <button class="nav-item" data-section="toolbar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    Toolbar Designer
+                </button>
+                <button class="nav-item" data-section="sidebar-designer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+                    Sidebar Designer
+                </button>
+                <button class="nav-item" data-section="tabs-customizer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h7"></path></svg>
+                    Tab Customizer
+                </button>
+                <button class="nav-item" data-section="newtab-studio">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                    New Tab Studio
+                </button>
+                <button class="nav-item" data-section="shortcuts">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h8M6 16h.01M18 16h.01"></path></svg>
+                    Keyboard Shortcuts
+                </button>
+                <button class="nav-item" data-section="profiles">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    Personal Profiles
+                </button>
+                <button class="nav-item" data-section="backups">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Backup & Restore
+                </button>
+
+                <!-- BROWSER PREFERENCES -->
+                <div class="sidebar-category">Browser Settings</div>
+                <button class="nav-item" data-section="search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    Search Engine
+                </button>
+                <button class="nav-item" data-section="startup">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+                    On Startup & Home
+                </button>
+                <button class="nav-item" data-section="downloads">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Downloads
+                </button>
+                <button class="nav-item" data-section="privacy">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                    Privacy & Security
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button class="btn btn-danger" id="btn-reset-settings" style="width:100%;">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.5 2v6h6M21.5 22v-6h-6"/><path d="M22 11.5A10 10 0 0 0 3.2 7.2M2 12.5a10 10 0 0 0 18.8 4.2"/></svg>
+                    Reset All Defaults
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="page-main">
+            <div class="settings-scroll-wrap">
+                <!-- Status Banner for Alerts -->
+                <div class="alert-box" id="global-alert"></div>
+
+                <!-- MODULE 1: APPEARANCE STUDIO -->
+                <section class="settings-section active" id="sec-appearance">
+                    <h2 class="section-title">Appearance Studio</h2>
+                    <p class="section-desc">Handcraft NORA's themes, color palette, typography, UI density, and animations.</p>
+
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Theme Mode</span>
+                                <span class="setting-sub">Select Dark, Light, or follow System</span>
+                            </div>
+                            <div class="theme-picker-group">
+                                <button class="theme-choice-btn active" data-theme="dark">Dark</button>
+                                <button class="theme-choice-btn" data-theme="light">Light</button>
+                                <button class="theme-choice-btn" data-theme="system">System</button>
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Accent Color</span>
+                                <span class="setting-sub">Signature highlight color across tabs, buttons, and indicators</span>
+                            </div>
+                            <div class="color-swatches-grid" id="accent-swatches">
+                                <button class="color-swatch-btn active" data-color="#38bdf8" style="background:#38bdf8;" title="Ice Blue"></button>
+                                <button class="color-swatch-btn" data-color="#3b82f6" style="background:#3b82f6;" title="Electric Blue"></button>
+                                <button class="color-swatch-btn" data-color="#a855f7" style="background:#a855f7;" title="Cyber Violet"></button>
+                                <button class="color-swatch-btn" data-color="#10b981" style="background:#10b981;" title="Mint Emerald"></button>
+                                <button class="color-swatch-btn" data-color="#f59e0b" style="background:#f59e0b;" title="Amber"></button>
+                                <button class="color-swatch-btn" data-color="#ef4444" style="background:#ef4444;" title="Ruby"></button>
+                                <input type="color" id="custom-accent-picker" value="#38bdf8" title="Pick custom accent" style="width:28px;height:28px;border:none;border-radius:50%;cursor:pointer;">
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Font Family</span>
+                                <span class="setting-sub">Typography used across all browser headers and toolbars</span>
+                            </div>
+                            <select class="setting-select" id="sel-font-family">
+                                <option value="Segoe UI">Segoe UI (Windows Native)</option>
+                                <option value="Inter">Inter (Modern Clean)</option>
+                                <option value="Roboto">Roboto (Google Standard)</option>
+                                <option value="Montserrat">Montserrat (Geometric Tech)</option>
+                                <option value="-apple-system, BlinkMacSystemFont, sans-serif">System Default</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Font Size</span>
+                                <span class="setting-sub">Base UI typography scale</span>
+                            </div>
+                            <select class="setting-select" id="sel-font-size">
+                                <option value="small">Small (12.5px)</option>
+                                <option value="medium" selected>Medium (14px - Default)</option>
+                                <option value="large">Large (16px)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">UI Density</span>
+                                <span class="setting-sub">Control toolbar padding and click target dimensions</span>
+                            </div>
+                            <select class="setting-select" id="sel-ui-density">
+                                <option value="compact">Compact (Maximize web space)</option>
+                                <option value="comfortable" selected>Comfortable (Balanced)</option>
+                                <option value="spacious">Spacious (Touch / Large screens)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Corner Radius</span>
+                                <span class="setting-sub">Select modern rounded or classic squared corners</span>
+                            </div>
+                            <select class="setting-select" id="sel-corner-radius">
+                                <option value="rounded" selected>Rounded (Modern 8px)</option>
+                                <option value="square">Square (Classic Sharp 0px)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Enable UI Animations</span>
+                                <span class="setting-sub">Smooth transitions for tabs, sidebars, and menus</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-animations" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <h3 style="font-size:1.1rem;margin:24px 0 10px;">Curated Theme Presets</h3>
+                    <div class="presets-grid" id="theme-presets-grid">
+                        <!-- Populated dynamically -->
+                    </div>
+
+                    <div style="display:flex;gap:10px;margin-top:16px;">
+                        <button class="btn btn-secondary" id="btn-save-current-theme">Save Current as Custom Theme</button>
+                        <button class="btn btn-secondary" id="btn-export-theme">Export Active Theme</button>
+                        <button class="btn btn-secondary" id="btn-import-theme">Import Theme File</button>
+                        <button class="btn btn-secondary" id="btn-restore-theme">Restore Default Theme</button>
+                    </div>
+                </section>
+
+                <!-- MODULE 2: CUSTOM TOOLBAR DESIGNER -->
+                <section class="settings-section" id="sec-toolbar">
+                    <h2 class="section-title">Toolbar Designer</h2>
+                    <p class="section-desc">Reorder, show, hide, and customize navigation controls and bar heights.</p>
+
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Toolbar Height</span>
+                                <span class="setting-sub">Dimensions of the primary navigation bar</span>
+                            </div>
+                            <select class="setting-select" id="sel-toolbar-size">
+                                <option value="compact">Compact (36px)</option>
+                                <option value="normal" selected>Normal (44px)</option>
+                                <option value="large">Large (52px)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Show Bookmarks Bar</span>
+                                <span class="setting-sub">Display quick-access bookmarks below the address bar</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-tb-bookmarks-bar" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Toolbar Button Arrangement</span>
+                                <span class="setting-sub">Reorder items visually or restore default layout</span>
+                            </div>
+                            <button class="btn btn-secondary" id="btn-reset-toolbar">Restore Default Arrangement</button>
+                        </div>
+
+                        <div class="toolbar-designer-box" style="margin-top:12px;">
+                            <div class="toolbar-items-list" id="toolbar-items-list">
+                                <!-- Populated dynamically with Reorder buttons -->
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 3: SIDEBAR DESIGNER -->
+                <section class="settings-section" id="sec-sidebar-designer">
+                    <h2 class="section-title">Sidebar Designer</h2>
+                    <p class="section-desc">Configure sidebar placement, width, panels, and quick shortcuts.</p>
+
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Sidebar Position</span>
+                                <span class="setting-sub">Place sidebar on Left, Right, or completely Hide it</span>
+                            </div>
+                            <select class="setting-select" id="sel-sidebar-pos">
+                                <option value="left" selected>Left Sidebar</option>
+                                <option value="right">Right Sidebar</option>
+                                <option value="hidden">Hidden Sidebar</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Collapsed Width</span>
+                                <span class="setting-sub">Width in compact icon mode (pixels)</span>
+                            </div>
+                            <input type="number" class="setting-text-input" id="num-sidebar-width" value="48" min="36" max="72" style="width:100px;">
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Pin Sidebar</span>
+                                <span class="setting-sub">Keep sidebar expanded permanently across sessions</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-sidebar-pin">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Sidebar Shortcuts</span>
+                                <span class="setting-sub">Enable or disable fast access panels</span>
+                            </div>
+                            <button class="btn btn-secondary" id="btn-reset-sidebar">Reset Sidebar Defaults</button>
+                        </div>
+
+                        <div class="toolbar-designer-box" style="margin-top:10px;">
+                            <div class="toolbar-items-list" id="sidebar-shortcuts-list">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 4: TAB CUSTOMIZER -->
+                <section class="settings-section" id="sec-tabs-customizer">
+                    <h2 class="section-title">Tab Customizer</h2>
+                    <p class="section-desc">Customize tab layouts, vertical tabs, tab shapes, and close button behavior.</p>
+
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Tab Layout</span>
+                                <span class="setting-sub">Switch between traditional horizontal tab bar and modern vertical sidebar tabs</span>
+                            </div>
+                            <select class="setting-select" id="sel-tab-layout">
+                                <option value="horizontal" selected>Horizontal (Top Tab Bar)</option>
+                                <option value="vertical">Vertical (Side Tab Strip)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Tab Shape</span>
+                                <span class="setting-sub">Geometric styling for tab contours</span>
+                            </div>
+                            <select class="setting-select" id="sel-tab-shape">
+                                <option value="rounded" selected>Rounded (8px radius)</option>
+                                <option value="square">Square (Sharp edges)</option>
+                                <option value="modern">Modern (Angled chamfer)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Tab Width</span>
+                                <span class="setting-sub">Horizontal tab size range</span>
+                            </div>
+                            <select class="setting-select" id="sel-tab-size">
+                                <option value="compact">Compact (100px - 160px)</option>
+                                <option value="medium" selected>Medium (140px - 240px)</option>
+                                <option value="wide">Wide (180px - 300px)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Active Tab Indicator</span>
+                                <span class="setting-sub">Visual cue indicating the current active tab</span>
+                            </div>
+                            <select class="setting-select" id="sel-tab-indicator">
+                                <option value="top-line" selected>Top Accent Line</option>
+                                <option value="glow">Cyan Ambient Glow</option>
+                                <option value="pill">Rounded Pill</option>
+                                <option value="subtle">Subtle Elevation</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Close Button Visibility</span>
+                                <span class="setting-sub">Choose when to display the 'X' button on tabs</span>
+                            </div>
+                            <select class="setting-select" id="sel-tab-close">
+                                <option value="always" selected>Always Visible</option>
+                                <option value="hover">Visible on Hover</option>
+                                <option value="never">Never (Use Ctrl+W)</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Tab Switching Animations</span>
+                                <span class="setting-sub">Smooth scroll and activation fade</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-tab-animations" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+
+                        <div style="margin-top:16px;">
+                            <button class="btn btn-secondary" id="btn-reset-tabs">Restore Default Tab Settings</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 5: NEW TAB STUDIO -->
+                <section class="settings-section" id="sec-newtab-studio">
+                    <h2 class="section-title">New Tab Customizer</h2>
+                    <p class="section-desc">Customize new tab backgrounds, widgets, quick links, and layout.</p>
+
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Background Theme</span>
+                                <span class="setting-sub">New tab canvas styling</span>
+                            </div>
+                            <select class="setting-select" id="sel-nt-bg">
+                                <option value="navy" selected>Deep Navy</option>
+                                <option value="obsidian">Obsidian Pitch</option>
+                                <option value="gradient">Midnight Cyber Gradient</option>
+                                <option value="custom-color">Custom Color</option>
+                            </select>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Widgets Toggle</span>
+                                <span class="setting-sub">Enable or disable new tab dashboard widgets</span>
+                            </div>
+                        </div>
+
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 0;">
+                            <label style="display:flex;align-items:center;gap:10px;font-size:0.9rem;cursor:pointer;">
+                                <input type="checkbox" id="chk-nt-clock" checked> Clock Display
+                            </label>
+                            <label style="display:flex;align-items:center;gap:10px;font-size:0.9rem;cursor:pointer;">
+                                <input type="checkbox" id="chk-nt-date" checked> Date Display
+                            </label>
+                            <label style="display:flex;align-items:center;gap:10px;font-size:0.9rem;cursor:pointer;">
+                                <input type="checkbox" id="chk-nt-shortcuts" checked> Website Shortcuts
+                            </label>
+                            <label style="display:flex;align-items:center;gap:10px;font-size:0.9rem;cursor:pointer;">
+                                <input type="checkbox" id="chk-nt-recent" checked> Recently Visited Sites
+                            </label>
+                            <label style="display:flex;align-items:center;gap:10px;font-size:0.9rem;cursor:pointer;">
+                                <input type="checkbox" id="chk-nt-weather"> Weather (Non-blocking)
+                            </label>
+                        </div>
+
+                        <div class="setting-row" style="margin-top:14px;">
+                            <div class="setting-info">
+                                <span class="setting-label">Reset New Tab</span>
+                                <span class="setting-sub">Restore original default widgets and layout</span>
+                            </div>
+                            <button class="btn btn-secondary" id="btn-reset-newtab">Restore New Tab Defaults</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 6: KEYBOARD SHORTCUT MANAGER -->
+                <section class="settings-section" id="sec-shortcuts">
+                    <h2 class="section-title">Keyboard Shortcut Manager</h2>
+                    <p class="section-desc">View, edit, and assign custom key combinations with automatic conflict detection.</p>
+
+                    <div class="settings-card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                            <input type="text" class="setting-text-input" id="shortcut-search" placeholder="Search shortcuts..." style="width:240px;">
+                            <div style="display:flex;gap:8px;">
+                                <button class="btn btn-secondary" id="btn-export-shortcuts">Export</button>
+                                <button class="btn btn-secondary" id="btn-reset-shortcuts">Reset Defaults</button>
+                            </div>
+                        </div>
+
+                        <table class="shortcuts-table">
+                            <thead>
+                                <tr>
+                                    <th>Action</th>
+                                    <th>Key Combination</th>
+                                    <th>Default</th>
+                                    <th style="text-align:right;">Edit</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shortcuts-table-body">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- MODULE 7: PERSONAL PROFILES -->
+                <section class="settings-section" id="sec-profiles">
+                    <h2 class="section-title">Personal Profiles</h2>
+                    <p class="section-desc">Genuine multi-profile isolation with separate bookmarks, history, sessions, and cookies.</p>
+
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+                        <div>Manage your personal, work, and private browser partitions.</div>
+                        <button class="btn btn-primary" id="btn-add-profile">+ Create New Profile</button>
+                    </div>
+
+                    <div class="profiles-grid" id="profiles-grid">
+                        <!-- Populated dynamically -->
+                    </div>
+                </section>
+
+                <!-- MODULE 8: BACKUP & RESTORE -->
+                <section class="settings-section" id="sec-backups">
+                    <h2 class="section-title">Backup & Restore</h2>
+                    <p class="section-desc">Versioned configuration backups with automatic pre-restore safety snapshots.</p>
+
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Create Snapshot</span>
+                                <span class="setting-sub">Save all settings, themes, shortcuts, and profiles to a verified backup</span>
+                            </div>
+                            <div style="display:flex;gap:8px;">
+                                <input type="text" class="setting-text-input" id="backup-label-input" placeholder="Backup label (optional)" style="width:180px;">
+                                <button class="btn btn-primary" id="btn-create-backup">Backup Now</button>
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Export Configuration</span>
+                                <span class="setting-sub">Download portable JSON backup file</span>
+                            </div>
+                            <button class="btn btn-secondary" id="btn-export-settings-file">Export to File</button>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Restore from File</span>
+                                <span class="setting-sub">Import and validate a previous NORA backup file</span>
+                            </div>
+                            <input type="file" id="file-import-backup" accept=".json" style="display:none;">
+                            <button class="btn btn-secondary" id="btn-trigger-import-file">Select Backup File</button>
+                        </div>
+                    </div>
+
+                    <h3 style="font-size:1.1rem;margin:24px 0 10px;">Backup History</h3>
+                    <div class="backups-history-list" id="backups-history-list">
+                        <!-- Populated dynamically -->
+                    </div>
+                </section>
+
+                <!-- PRESERVED BROWSER PREFERENCES -->
+                <!-- Section: Search Engine -->
+                <section class="settings-section" id="sec-search">
+                    <h2 class="section-title">Search Engine</h2>
+                    <p class="section-desc">Choose your default search provider for the address bar.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Default Search Engine</span>
+                                <span class="setting-sub">Used when typing search queries in the omnibox</span>
+                            </div>
+                            <select class="setting-select" id="sel-search-engine">
+                                <option value="google">Google</option>
+                                <option value="bing">Bing</option>
+                                <option value="duckduckgo">DuckDuckGo</option>
+                                <option value="brave">Brave</option>
+                                <option value="ecosia">Ecosia</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Startup & Home -->
+                <section class="settings-section" id="sec-startup">
+                    <h2 class="section-title">On Startup & Home</h2>
+                    <p class="section-desc">Control what NORA opens when you start the browser or click Home.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">On Startup</span>
+                                <span class="setting-sub">Page to display when NORA launches</span>
+                            </div>
+                            <select class="setting-select" id="sel-startup-page">
+                                <option value="newtab">Open the New Tab page</option>
+                                <option value="restore">Restore tabs from previous session</option>
+                                <option value="custom">Open a specific URL</option>
+                            </select>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Homepage URL</span>
+                                <span class="setting-sub">Destination when clicking the Home button</span>
+                            </div>
+                            <input type="text" class="setting-text-input" id="inp-homepage" value="nora://newtab">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Downloads -->
+                <section class="settings-section" id="sec-downloads">
+                    <h2 class="section-title">Downloads</h2>
+                    <p class="section-desc">Manage download locations and save confirmations.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Download Location</span>
+                                <span class="setting-sub" id="lbl-download-path">Loading...</span>
+                            </div>
+                            <button class="btn btn-secondary" id="btn-open-download-dir">Open Folder</button>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Ask where to save each file</span>
+                                <span class="setting-sub">Prompt for confirmation before starting download</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-ask-download" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Privacy & Security -->
+                <section class="settings-section" id="sec-privacy">
+                    <h2 class="section-title">Privacy & Security</h2>
+                    <p class="section-desc">Manage tracking protection, popup blocking, and browsing data.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Send "Do Not Track" request</span>
+                                <span class="setting-sub">Tell websites you do not want your browsing tracked</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-do-not-track" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Block unwanted popups</span>
+                                <span class="setting-sub">Prevent sites from opening automatic popup windows</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-block-popups" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Clear history on exit</span>
+                                <span class="setting-sub">Automatically purge browsing records when closing NORA</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-clear-on-exit">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Edit Shortcut Modal -->
+    <div class="settings-modal-backdrop" id="modal-edit-shortcut">
+        <div class="settings-modal-box">
+            <div class="modal-header">
+                <span class="modal-title">Edit Shortcut</span>
+            </div>
+            <div class="modal-body">
+                <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:12px;">Press the desired key combination (e.g. Ctrl+Alt+T) or enter text.</p>
+                <input type="hidden" id="edit-shortcut-action-id">
+                <div style="font-size:0.9rem;font-weight:600;margin-bottom:6px;" id="edit-shortcut-action-desc">Action Name</div>
+                <input type="text" class="setting-text-input" id="inp-shortcut-keys" placeholder="Press keys..." style="width:100%;font-family:monospace;font-size:1.1rem;text-align:center;">
+                <div id="shortcut-conflict-warning" style="display:none;color:#f87171;font-size:0.8rem;margin-top:8px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="btn-cancel-edit-shortcut">Cancel</button>
+                <button class="btn btn-primary" id="btn-save-edit-shortcut">Save Shortcut</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Profile Modal -->
+    <div class="settings-modal-backdrop" id="modal-create-profile">
+        <div class="settings-modal-box">
+            <div class="modal-header">
+                <span class="modal-title">Create Personal Profile</span>
+            </div>
+            <div class="modal-body">
+                <div style="margin-bottom:12px;">
+                    <label style="display:block;font-size:0.85rem;margin-bottom:6px;">Profile Name</label>
+                    <input type="text" class="setting-text-input" id="inp-profile-name" placeholder="e.g. Work, Research, Personal" style="width:100%;">
+                </div>
+                <div>
+                    <label style="display:block;font-size:0.85rem;margin-bottom:6px;">Select Avatar</label>
+                    <div style="display:flex;gap:12px;" id="avatar-choices">
+                        <button type="button" class="btn btn-secondary active" data-avatar="wolf" style="font-size:1.3rem;">🐺</button>
+                        <button type="button" class="btn btn-secondary" data-avatar="lion" style="font-size:1.3rem;">🦁</button>
+                        <button type="button" class="btn btn-secondary" data-avatar="hawk" style="font-size:1.3rem;">🦅</button>
+                        <button type="button" class="btn btn-secondary" data-avatar="cyber" style="font-size:1.3rem;">⚡</button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="btn-cancel-create-profile">Cancel</button>
+                <button class="btn btn-primary" id="btn-save-new-profile">Create Profile</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "nora-browser",
+  "version": "1.0.0",
+  "description": "NORA Browser - Desktop Web Browser",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/test-modules.js && electron test/test-electron.js && electron test/test-plan-b-personalization.js && node test/test-plan-c-advanced.js && node test/test-plan-d-privacy-security.js && node test/test-plan-e-production.js",
+    "test:audit": "node test/audit-button-bindings.js && node test/test-comprehensive-repair.js",
+    "build:portable": "node scripts/build-portable.js",
+    "build:installer": "node scripts/build-installer.js"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

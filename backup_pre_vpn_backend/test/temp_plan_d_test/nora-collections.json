@@ -1,0 +1,21 @@
+[
+  {
+    "id": "col_1795447423251_z21i3x",
+    "name": "Dev Tools",
+    "description": "",
+    "color": "#38bdf8",
+    "icon": "📁",
+    "items": [
+      {
+        "url": "https://github.com",
+        "title": "https://github.com"
+      },
+      {
+        "url": "https://v8.dev",
+        "title": "https://v8.dev"
+      }
+    ],
+    "createdAt": "2026-11-23T15:23:43.252Z",
+    "updatedAt": "2026-11-23T15:23:43.252Z"
+  }
+]

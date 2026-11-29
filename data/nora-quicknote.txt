@@ -1,0 +1,1 @@
+Ctrl+Shift+A: Tab search, Ctrl+F: In-Page Find

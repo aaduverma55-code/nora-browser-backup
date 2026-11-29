@@ -1,0 +1,35 @@
+[
+  {
+    "id": "pwa_github",
+    "name": "GitHub Dashboard",
+    "url": "https://github.com",
+    "themeColor": "#0a0c10",
+    "installedAt": "2026-11-14T18:03:21.668Z",
+    "windowBounds": {
+      "width": 1200,
+      "height": 800
+    }
+  },
+  {
+    "id": "pwa_yt_music",
+    "name": "YouTube Music Desktop",
+    "url": "https://music.youtube.com",
+    "themeColor": "#030712",
+    "installedAt": "2026-11-14T18:03:21.668Z",
+    "windowBounds": {
+      "width": 1100,
+      "height": 750
+    }
+  },
+  {
+    "id": "pwa_notion",
+    "name": "Notion Workspace",
+    "url": "https://www.notion.so",
+    "themeColor": "#0d1527",
+    "installedAt": "2026-11-14T18:03:21.668Z",
+    "windowBounds": {
+      "width": 1280,
+      "height": 850
+    }
+  }
+]

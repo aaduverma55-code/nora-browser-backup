@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bookmarks Manager — NORA</title>
+    <link rel="icon" type="image/png" href="../assets/icons/favicon-32.png">
+    <link rel="stylesheet" href="bookmarks.css">
+</head>
+<body>
+    <div class="page-container">
+        <!-- Sidebar Navigation -->
+        <aside class="page-sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-emblem">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                    </svg>
+                </div>
+                <span class="brand-title">Bookmarks</span>
+            </div>
+
+            <nav class="sidebar-nav">
+                <button class="nav-item active" data-folder="all">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                    All Bookmarks
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <button class="btn btn-secondary" id="btn-export-bookmarks">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Export Bookmarks
+                </button>
+                <button class="btn btn-danger" id="btn-clear-bookmarks">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                    Clear All Bookmarks
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="page-main">
+            <header class="main-header">
+                <div class="search-bar-wrap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <input type="text" id="search-input" placeholder="Search saved bookmarks..." autocomplete="off">
+                    <button class="search-clear-btn" id="btn-clear-search" title="Clear Search">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                </div>
+
+                <div class="header-actions">
+                    <button class="btn btn-primary" id="btn-add-bookmark">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                        Add Bookmark
+                    </button>
+                </div>
+            </header>
+
+            <div class="bookmarks-content" id="bookmarks-content">
+                <!-- Populated dynamically by bookmarks.js -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Add/Edit Bookmark Modal -->
+    <div class="modal-backdrop" id="modal-bookmark">
+        <div class="modal-box">
+            <h3 class="modal-title" id="modal-bookmark-title">Add Bookmark</h3>
+            <form id="form-bookmark">
+                <input type="hidden" id="bookmark-edit-id">
+                <div class="form-group">
+                    <label class="form-label" for="bookmark-title">Title</label>
+                    <input type="text" id="bookmark-title" class="form-input" placeholder="e.g. GitHub" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="bookmark-url">URL</label>
+                    <input type="text" id="bookmark-url" class="form-input" placeholder="https://github.com" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="modal-bookmark-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="modal-bookmark-save">Save Bookmark</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="bookmarks.js"></script>
+</body>
+</html>

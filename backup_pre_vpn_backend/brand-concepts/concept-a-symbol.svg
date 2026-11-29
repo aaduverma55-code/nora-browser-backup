@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+            
+    <defs>
+        <!-- Metallic Silver Gradient -->
+        <linearGradient id="silverGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="35%" stop-color="#e2e8f0" />
+            <stop offset="70%" stop-color="#94a3b8" />
+            <stop offset="100%" stop-color="#cbd5e1" />
+        </linearGradient>
+
+        <!-- Titanium / Chrome Sheen -->
+        <linearGradient id="titaniumGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stop-color="#f8fafc" />
+            <stop offset="45%" stop-color="#cbd5e1" />
+            <stop offset="75%" stop-color="#64748b" />
+            <stop offset="100%" stop-color="#94a3b8" />
+        </linearGradient>
+
+        <!-- Ice Blue Cyan Accent Gradient -->
+        <linearGradient id="iceAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#7dd3fc" />
+            <stop offset="50%" stop-color="#38bdf8" />
+            <stop offset="100%" stop-color="#0284c7" />
+        </linearGradient>
+
+        <!-- Deep Obsidian Facet Gradient -->
+        <linearGradient id="obsidianGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#1e293b" />
+            <stop offset="100%" stop-color="#0f172a" />
+        </linearGradient>
+
+        <!-- Subtle Glow Filter for Accents -->
+        <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
+        </filter>
+    </defs>
+
+            
+    <g transform="translate(0, 0)">
+        <!-- Outer Symmetrical Contour: Left and Right Wings -->
+        <!-- Left Outer Wing -->
+        <path d="
+            M 228,145 
+            L 175,70 
+            L 142,205 
+            L 125,270 
+            L 165,300 
+            L 190,360 
+            L 256,430
+        " fill="none" stroke="url(#silverGrad)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Right Outer Wing (Mirrored) -->
+        <path d="
+            M 284,145 
+            L 337,70 
+            L 370,205 
+            L 387,270 
+            L 347,300 
+            L 322,360 
+            L 256,430
+        " fill="none" stroke="url(#silverGrad)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Intelligent Negative Space Inner Contours (Cheekbone & Brow structure) -->
+        <!-- Left Inner Contour -->
+        <path d="
+            M 195,210 
+            L 165,275 
+            L 218,310 
+            L 242,375
+        " fill="none" stroke="url(#silverGrad)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Right Inner Contour (Mirrored) -->
+        <path d="
+            M 317,210 
+            L 347,275 
+            L 294,310 
+            L 270,375
+        " fill="none" stroke="url(#silverGrad)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Forehead Subtle Geometric Anchor (Minimal Brow Ridge) -->
+        <path d="
+            M 230,195 
+            L 256,215 
+            L 282,195
+        " fill="none" stroke="url(#iceAccent)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+
+        <!-- Chin Apex Dot -->
+        <circle cx="256" cy="430" r="6" fill="url(#iceAccent)" />
+    </g>
+    
+        </svg>

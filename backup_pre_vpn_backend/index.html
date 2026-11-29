@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-src 'self' file: chrome-extension: nora: about:; font-src 'self' data:; connect-src 'self' https: nora:;">
+    <title>NORA Browser</title>
+    <link rel="icon" type="image/png" href="assets/icons/favicon-32.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="css/tabs.css">
+    <link rel="stylesheet" href="css/sidebar.css">
+</head>
+<body>
+
+    <!-- ==========================================
+         A & B. WINDOW HEADER & TAB BAR
+         ========================================== -->
+    <header class="window-header">
+        <div class="brand-wrapper">
+            <div class="brand-logo" title="NORA Browser">
+                <img src="assets/nora-wolf.svg" alt="NORA" width="20" height="20">
+            </div>
+            <span class="brand-name">NORA</span>
+
+            <!-- PLAN C: Workspaces Selector Pill -->
+            <div class="workspace-pill" id="btn-workspace-selector" title="Switch Workspace">
+                <span class="workspace-icon" id="workspace-active-icon">
+                    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                    </svg>
+                </span>
+                <span class="workspace-name" id="workspace-active-name">Main</span>
+                <svg class="workspace-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </div>
+        </div>
+
+        <!-- Tab Bar -->
+        <div class="tab-bar-wrapper">
+            <div class="tabs-list" id="tabs-list">
+                <!-- Rendered dynamically by renderer.js -->
+            </div>
+            <button class="new-tab-btn" id="new-tab-btn" title="New Tab (Ctrl+T)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+            </button>
+            <button class="tab-search-btn" id="btn-tab-search" title="Search Tabs (Ctrl+Shift+A)">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Window Controls -->
+        <div class="window-controls">
+            <button class="win-btn" id="btn-minimize" title="Minimize">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+            </button>
+            <button class="win-btn" id="btn-maximize" title="Maximize / Restore">
+                <svg id="icon-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <rect x="4" y="4" width="16" height="16" rx="2"></rect>
+                </svg>
+            </button>
+            <button class="win-btn close" id="btn-close" title="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==========================================
+         C. NAVIGATION TOOLBAR
+         ========================================== -->
+    <nav class="nav-toolbar">
+        <button class="toolbar-btn" id="btn-back" title="Back (Alt+Left)" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+        </button>
+        <button class="toolbar-btn" id="btn-forward" title="Forward (Alt+Right)" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+        </button>
+        <button class="toolbar-btn" id="btn-reload" title="Reload (Ctrl+R)">
+            <svg id="icon-reload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 4v6h-6"></path>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+        </button>
+        <button class="toolbar-btn" id="btn-home" title="Homepage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+        </button>
+
+        <!-- Omnibox (Search / URL) -->
+        <div class="omnibox-container" id="omnibox-container">
+            <div class="security-indicator" id="security-indicator" title="Connection security">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+            </div>
+            <input type="text" class="omnibox-input" id="omnibox-input" placeholder="Search with Google or enter address" autocomplete="off" spellcheck="false">
+            <button class="omnibox-action-btn" id="btn-reader-mode" title="Toggle Reader View (Ctrl+Alt+R)" style="display:none;">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+                </svg>
+            </button>
+            <button class="omnibox-action-btn" id="btn-privacy-shield" title="Privacy shield">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+            </button>
+            <button class="omnibox-action-btn" id="btn-pwa-install" title="Install site as app" style="display:none;">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="8 12 12 16 16 12"></polyline>
+                    <line x1="12" y1="2" x2="12" y2="16"></line>
+                    <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>
+                </svg>
+            </button>
+            <button class="omnibox-action-btn" id="btn-bookmark" title="Bookmark tab (Ctrl+D)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Utility Toolbar Cluster: Dedicated VPN -->
+        <div class="toolbar-tools-cluster" id="toolbar-tools-cluster">
+            <!-- Dynamic Extension Toolbar Actions -->
+            <div class="toolbar-extensions-cluster" id="toolbar-extensions-cluster"></div>
+
+            <!-- Dedicated Real VPN Button -->
+            <button class="toolbar-btn vpn-toolbar-btn" id="btn-vpn" title="NORA VPN (Not Configured)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <path d="M12 8v4"></path>
+                    <circle cx="12" cy="15" r="1"></circle>
+                </svg>
+                <span class="vpn-btn-label">VPN</span>
+                <span class="vpn-status-dot not-configured" id="vpn-status-dot"></span>
+            </button>
+        </div>
+
+        <div class="toolbar-divider"></div>
+
+        <button class="toolbar-btn" id="btn-profile" title="Profile">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+        </button>
+
+        <button class="toolbar-btn" id="btn-main-menu" title="Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="1.5"></circle>
+                <circle cx="12" cy="5" r="1.5"></circle>
+                <circle cx="12" cy="19" r="1.5"></circle>
+            </svg>
+        </button>
+    </nav>
+
+    <!-- ==========================================
+         D. BOOKMARKS BAR
+         ========================================== -->
+    <div class="bookmarks-bar" id="bookmarks-bar">
+        <button class="bookmark-pill" data-url="https://www.google.com">
+            <span class="bookmark-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg>
+            </span>
+            Google
+        </button>
+        <button class="bookmark-pill" data-url="https://github.com">
+            <span class="bookmark-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg>
+            </span>
+            GitHub
+        </button>
+        <button class="bookmark-pill" data-url="https://wikipedia.org">
+            <span class="bookmark-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+            </span>
+            Wikipedia
+        </button>
+        <button class="bookmark-pill" data-url="https://youtube.com">
+            <span class="bookmark-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            </span>
+            YouTube
+        </button>
+        <button class="bookmarks-overflow-btn" id="btn-bookmarks-overflow" title="More Bookmarks">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="13 17 18 12 13 7"></polyline><polyline points="6 17 11 12 6 7"></polyline></svg>
+        </button>
+    </div>
+
+    <!-- ==========================================
+         E & F. SIDEBAR & MAIN WEBSITE DISPLAY AREA
+         ========================================== -->
+    <main class="browser-body">
+        <!-- Left Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-top">
+                <button class="sidebar-item" data-action="bookmarks" data-tooltip="Bookmarks">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label">Bookmarks</span>
+                </button>
+                <button class="sidebar-item" data-action="history" data-tooltip="History">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label">History</span>
+                </button>
+                <button class="sidebar-item" data-action="downloads" data-tooltip="Downloads">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label">Downloads</span>
+                </button>
+
+                <div class="sidebar-divider"></div>
+
+                <button class="sidebar-item" data-action="notes" data-tooltip="Quick Notes">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                            <line x1="16" y1="13" x2="8" y2="13"></line>
+                            <line x1="16" y1="17" x2="8" y2="17"></line>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label">Quick Notes</span>
+                </button>
+                <button class="sidebar-item" data-action="reading-list" data-tooltip="Reading List">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label">Reading List</span>
+                </button>
+                <button class="sidebar-item" data-action="workspaces" data-tooltip="Workspaces">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="7"></rect>
+                            <rect x="14" y="3" width="7" height="7"></rect>
+                            <rect x="14" y="14" width="7" height="7"></rect>
+                            <rect x="3" y="14" width="7" height="7"></rect>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label">Workspaces</span>
+                </button>
+            </div>
+
+            <div class="sidebar-bottom">
+                <button class="sidebar-collapse-btn" id="btn-sidebar-collapse" title="Toggle Sidebar">
+                    <span class="sidebar-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="9 18 15 12 9 6"></polyline>
+                        </svg>
+                    </span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Vertical Tabs Panel (Module 4: Tab Customizer) -->
+        <aside class="vertical-tabs-container" id="vertical-tabs-container">
+            <div class="vertical-tab-strip" id="vertical-tabs-list"></div>
+            <button class="vertical-new-tab-btn" id="vertical-new-tab-btn">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                New Tab
+            </button>
+        </aside>
+
+        <!-- Main Website Display Area (Electron WebContentsView attached here) -->
+        <section class="web-view-container" id="web-view-container">
+            <div class="web-view-placeholder" id="web-view-placeholder">
+                <div class="web-view-placeholder-spinner"></div>
+                <span>Loading NORA Web Engine...</span>
+            </div>
+
+            <!-- In-Page Find Bar Overlay (Ctrl+F) -->
+            <div class="find-bar" id="find-bar">
+                <input type="text" class="find-input" id="find-input" placeholder="Find in page...">
+                <span class="find-count" id="find-count">0 of 0</span>
+                <button class="find-btn" id="find-btn-prev" title="Previous match (Shift+Enter)">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                </button>
+                <button class="find-btn" id="find-btn-next" title="Next match (Enter)">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+                <button class="find-btn find-close" id="find-btn-close" title="Close (Escape)">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+
+            <!-- Split Screen Visual Drag Divider -->
+            <div class="split-divider" id="split-divider">
+                <div class="split-divider-handle"></div>
+            </div>
+        </section>
+
+        <!-- Reading List Slide-Out Panel -->
+        <aside class="reading-list-panel" id="reading-list-panel">
+            <div class="panel-header">
+                <div class="panel-title-wrapper">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                    <h3>Reading List</h3>
+                </div>
+                <button class="panel-close-btn" id="btn-reading-list-close" title="Close Panel">✕</button>
+            </div>
+            <div class="panel-search-bar">
+                <input type="text" id="reading-list-search" placeholder="Search saved articles...">
+                <button class="btn-add-reading-item" id="btn-add-current-page" title="Add current tab to reading list">+ Add Tab</button>
+            </div>
+            <div class="panel-filter-tabs">
+                <button class="filter-tab-btn active" data-filter="all">All</button>
+                <button class="filter-tab-btn" data-filter="unread">Unread</button>
+                <button class="filter-tab-btn" data-filter="read">Read</button>
+            </div>
+            <div class="reading-list-items" id="reading-list-items">
+                <!-- Dynamically populated -->
+            </div>
+        </aside>
+    </main>
+
+    <!-- ==========================================
+         G. STATUS AREA
+         ========================================== -->
+    <footer class="status-bar" id="status-bar">
+        <div class="status-left">
+            <div class="status-indicator-dot" id="status-dot"></div>
+            <span id="status-text">Ready</span>
+        </div>
+        <div class="status-right">
+            <button class="status-zoom-btn" id="btn-zoom-out" title="Zoom Out (Ctrl+-)">-</button>
+            <span class="status-badge" id="zoom-badge" title="Reset Zoom (Ctrl+0)">100%</span>
+            <button class="status-zoom-btn" id="btn-zoom-in" title="Zoom In (Ctrl+=)">+</button>
+            <span class="status-badge" id="security-badge">HTTPS</span>
+        </div>
+    </footer>
+
+    <!-- Tab Right-Click Context Menu -->
+    <div class="tab-context-menu" id="tab-context-menu">
+        <div class="menu-item" data-action="duplicate">Duplicate Tab</div>
+        <div class="menu-item" data-action="pin">Pin / Unpin Tab</div>
+        <div class="menu-item" data-action="lock">Lock / Unlock Tab</div>
+        <div class="menu-item" data-action="mute">Mute / Unmute Tab</div>
+        <div class="menu-item" data-action="pip">Picture-in-Picture</div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" data-action="add-group">Add to New Group...</div>
+        <div class="menu-item" data-action="remove-group">Remove from Group</div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" data-action="split-this">Split Screen with This Tab</div>
+        <div class="menu-item" data-action="discard">Discard / Free Memory</div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" data-action="reload">Reload Tab</div>
+        <div class="menu-item" data-action="close">Close Tab</div>
+        <div class="menu-item" data-action="close-others">Close Other Tabs</div>
+    </div>
+
+    <!-- Main Application Dropdown Menu -->
+    <div class="app-dropdown-menu" id="main-app-menu">
+        <div class="menu-item" data-action="new-tab">
+            <span>New Tab</span>
+            <span class="menu-shortcut">Ctrl+T</span>
+        </div>
+        <div class="menu-item" data-action="new-window">
+            <span>New Window</span>
+            <span class="menu-shortcut">Ctrl+N</span>
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" data-action="split-screen">
+            <span>Split Screen</span>
+            <span class="menu-shortcut">Ctrl+\</span>
+        </div>
+        <div class="menu-item" data-action="reading-list">
+            <span>Reading List</span>
+            <span class="menu-shortcut">Ctrl+Shift+R</span>
+        </div>
+        <div class="menu-item" data-action="search-tabs">
+            <span>Search Tabs</span>
+            <span class="menu-shortcut">Ctrl+Shift+A</span>
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" data-action="history">
+            <span>History</span>
+            <span class="menu-shortcut">Ctrl+H</span>
+        </div>
+        <div class="menu-item" data-action="downloads">
+            <span>Downloads</span>
+            <span class="menu-shortcut">Ctrl+J</span>
+        </div>
+        <div class="menu-item" data-action="bookmarks">
+            <span>Bookmarks</span>
+            <span class="menu-shortcut">Ctrl+Shift+O</span>
+        </div>
+        <div class="menu-divider"></div>
+        <div class="menu-item" data-action="settings">
+            <span>Settings</span>
+            <span class="menu-shortcut">Ctrl+,</span>
+        </div>
+    </div>
+
+    <!-- Workspaces Dropdown Menu -->
+    <div class="workspaces-menu" id="workspaces-menu">
+        <div class="workspaces-menu-header">
+            <span>Workspaces</span>
+            <button class="ws-add-btn" id="btn-create-workspace" title="Create New Workspace">+</button>
+        </div>
+        <div class="workspaces-list" id="workspaces-list"></div>
+    </div>
+
+    <!-- Split Screen Menu -->
+    <div class="split-menu" id="split-menu">
+        <div class="split-menu-header">Split Screen Dual View</div>
+        <div class="split-menu-actions">
+            <button class="split-menu-btn active" id="btn-split-horizontal">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+                Side-by-Side (50/50)
+            </button>
+            <button class="split-menu-btn" id="btn-split-vertical">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="3" y1="12" x2="21" y2="12"></line></svg>
+                Stacked (Top/Bottom)
+            </button>
+            <button class="split-menu-btn" id="btn-split-ratio-30">Ratio 30% / 70%</button>
+            <button class="split-menu-btn" id="btn-split-ratio-70">Ratio 70% / 30%</button>
+            <button class="split-menu-btn" id="btn-split-swap">Swap Left / Right</button>
+            <div class="menu-divider"></div>
+            <button class="split-menu-btn danger" id="btn-split-close">Exit Split Screen</button>
+        </div>
+    </div>
+
+    <!-- Media Center Popup -->
+    <div class="media-center-popup" id="media-center-popup">
+        <div class="media-popup-header">
+            <span>Media Activity</span>
+        </div>
+        <div class="media-popup-body" id="media-popup-body">
+            <div class="media-empty">No media currently playing</div>
+        </div>
+    </div>
+
+    <!-- Tab Search Modal (Ctrl+Shift+A) -->
+    <div class="modal-overlay" id="tab-search-modal">
+        <div class="tab-search-box">
+            <div class="tab-search-header">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="tab-search-input" placeholder="Search open tabs by title or URL..." autocomplete="off">
+                <span class="tab-search-badge">Esc</span>
+            </div>
+            <div class="tab-search-results" id="tab-search-results"></div>
+        </div>
+    </div>
+
+    <!-- Floating Exit Focus Button -->
+    <button class="exit-focus-btn" id="btn-exit-focus" title="Exit Focus Mode (Esc)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        Exit Focus Mode
+    </button>
+
+    <!-- SSL Certificate Details Popup -->
+    <div class="security-popup" id="ssl-cert-popup">
+        <div class="sec-popup-header">
+            <div class="sec-status-icon secure" id="ssl-status-icon">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+            </div>
+            <div class="sec-popup-title">
+                <div class="sec-title-main" id="ssl-title-main">Secure Connection</div>
+                <div class="sec-title-sub" id="ssl-title-sub">Verified TLS 1.3 Encryption</div>
+            </div>
+        </div>
+        <div class="sec-popup-body">
+            <div class="sec-detail-row">
+                <span class="sec-label">Issued To:</span>
+                <span class="sec-val" id="ssl-val-subject">google.com</span>
+            </div>
+            <div class="sec-detail-row">
+                <span class="sec-label">Issued By:</span>
+                <span class="sec-val" id="ssl-val-issuer">GTS CA 1C3</span>
+            </div>
+            <div class="sec-detail-row">
+                <span class="sec-label">Valid Until:</span>
+                <span class="sec-val" id="ssl-val-dates">Valid</span>
+            </div>
+            <div class="sec-detail-row">
+                <span class="sec-label">Protocol:</span>
+                <span class="sec-val" id="ssl-val-proto">TLS 1.3 / AES-GCM</span>
+            </div>
+            <div class="menu-divider" style="margin: 10px 0;"></div>
+            <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-bottom: 6px;">Site Permissions</div>
+            <div class="sec-perm-list" id="ssl-site-perms">
+                <div class="sec-perm-row"><span>Camera</span><button class="btn-perm-toggle" data-perm="media" id="btn-perm-camera">Default</button></div>
+                <div class="sec-perm-row"><span>Microphone</span><button class="btn-perm-toggle" data-perm="media" id="btn-perm-mic">Default</button></div>
+                <div class="sec-perm-row"><span>Location</span><button class="btn-perm-toggle" data-perm="geolocation" id="btn-perm-location">Default</button></div>
+                <div class="sec-perm-row"><span>Notifications</span><button class="btn-perm-toggle" data-perm="notifications" id="btn-perm-notifications">Default</button></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Privacy Shield Dropdown -->
+    <div class="privacy-shield-menu" id="privacy-shield-menu">
+        <div class="shield-header">
+            <div class="shield-title-area">
+                <span class="shield-icon">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    </svg>
+                </span>
+                <div class="shield-title">Privacy Shield</div>
+            </div>
+            <label class="switch">
+                <input type="checkbox" id="shield-toggle" checked>
+                <span class="slider round"></span>
+            </label>
+        </div>
+        <div class="shield-site-info" id="shield-site-host">Current Website</div>
+        <div class="shield-stats-grid">
+            <div class="shield-stat-card">
+                <div class="stat-number" id="shield-stat-trackers">0</div>
+                <div class="stat-label">Trackers Blocked</div>
+            </div>
+            <div class="shield-stat-card">
+                <div class="stat-number" id="shield-stat-cookies">0</div>
+                <div class="stat-label">3rd-Party Cookies</div>
+            </div>
+        </div>
+        <div class="shield-actions">
+            <button class="shield-action-btn" id="btn-open-clear-data">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                Clear Browsing Data
+            </button>
+        </div>
+    </div>
+
+    <!-- Quick Notes Slide-Out Panel -->
+    <div class="quick-notes-panel" id="quick-notes-panel">
+        <div class="notes-header">
+            <div class="notes-title">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                Quick Notes
+            </div>
+            <div class="notes-header-btns">
+                <button class="icon-btn-small" id="btn-new-note" title="New Note">+</button>
+                <button class="icon-btn-small" id="btn-close-notes" title="Close">×</button>
+            </div>
+        </div>
+        <div class="quick-scratchpad-area">
+            <div class="scratchpad-label">Scratchpad</div>
+            <textarea id="quick-scratchpad" placeholder="Type quick notes, copied links, or snippets here..."></textarea>
+            <div class="scratchpad-status" id="scratchpad-status">Saved</div>
+        </div>
+        <div class="notes-list-header">Saved Notes</div>
+        <div class="notes-list" id="notes-list"></div>
+    </div>
+
+    <!-- Password Vault Modal -->
+    <div class="modal-overlay" id="password-vault-modal">
+        <div class="password-vault-box">
+            <div class="vault-header">
+                <div class="vault-title">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5M7 11a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 0l11 11 3-3-11-11"></path></svg>
+                    Password Vault
+                </div>
+                <button class="modal-close-btn" id="btn-close-vault">×</button>
+            </div>
+
+            <!-- Lock / Setup View -->
+            <div class="vault-view" id="vault-lock-view">
+                <div class="vault-lock-icon">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                </div>
+                <div class="vault-lock-desc" id="vault-lock-desc">Enter your Master Password to decrypt and access your credentials.</div>
+                <div class="vault-input-group">
+                    <input type="password" id="vault-master-input" placeholder="Master Password..." autocomplete="current-password">
+                    <button class="btn-primary" id="btn-vault-unlock">Unlock Vault</button>
+                </div>
+                <div class="vault-error-msg" id="vault-error-msg"></div>
+            </div>
+
+            <!-- Unlocked Accounts View -->
+            <div class="vault-view" id="vault-accounts-view" style="display:none;">
+                <div class="vault-toolbar">
+                    <input type="text" id="vault-search-input" placeholder="Search saved accounts...">
+                    <button class="btn-secondary" id="btn-vault-add-account">+ Add Account</button>
+                    <button class="btn-secondary" id="btn-vault-generate-pass">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5M7 11a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 0l11 11 3-3-11-11"></path></svg>
+                        Generator
+                    </button>
+                    <button class="btn-secondary" id="btn-vault-export-pass" title="Export Passwords">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        Export
+                    </button>
+                    <button class="btn-secondary" id="btn-vault-import-pass" title="Import Passwords">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        Import
+                    </button>
+                    <button class="btn-danger-outline" id="btn-vault-lock-now">Lock</button>
+                </div>
+                <div class="vault-accounts-list" id="vault-accounts-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Browser Performance Monitor Modal -->
+    <div class="modal-overlay" id="performance-modal">
+        <div class="performance-box">
+            <div class="perf-header">
+                <div class="perf-title">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    NORA Performance & Diagnostics
+                </div>
+                <button class="modal-close-btn" id="btn-close-perf">×</button>
+            </div>
+            <div class="perf-body">
+                <div class="perf-cards-grid">
+                    <div class="perf-card">
+                        <div class="perf-card-num" id="perf-val-ram">-- MB</div>
+                        <div class="perf-card-lbl">RAM Usage</div>
+                    </div>
+                    <div class="perf-card">
+                        <div class="perf-card-num" id="perf-val-cpu">-- %</div>
+                        <div class="perf-card-lbl">CPU Load</div>
+                    </div>
+                    <div class="perf-card">
+                        <div class="perf-card-num" id="perf-val-processes">--</div>
+                        <div class="perf-card-lbl">Chromium Processes</div>
+                    </div>
+                    <div class="perf-card">
+                        <div class="perf-card-num" id="perf-val-storage">-- MB</div>
+                        <div class="perf-card-lbl">Disk Storage</div>
+                    </div>
+                </div>
+
+                <div class="perf-section-title">Active Tab Resource Consumption</div>
+                <div class="perf-tabs-table" id="perf-tabs-table">
+                    <div class="perf-table-row header">
+                        <span>Tab Name</span>
+                        <span>Memory</span>
+                        <span>CPU</span>
+                    </div>
+                    <div id="perf-tabs-rows"></div>
+                </div>
+
+                <div class="perf-section-title">System Error Logs & Health</div>
+                <div class="perf-logs-container" id="perf-logs-container">No recorded errors.</div>
+                <div class="perf-footer-actions">
+                    <button class="btn-secondary" id="btn-refresh-perf">Refresh Metrics</button>
+                    <button class="btn-secondary" id="btn-clear-logs">Clear Logs</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Clear Browsing Data Modal -->
+    <div class="modal-overlay" id="clear-data-modal">
+        <div class="clear-data-box">
+            <div class="clear-header">
+                <div class="clear-title">Clear Browsing Data</div>
+                <button class="modal-close-btn" id="btn-close-clear-data">×</button>
+            </div>
+            <div class="clear-body">
+                <div class="clear-row">
+                    <label>Time range:</label>
+                    <select id="clear-timerange">
+                        <option value="hour">Last hour</option>
+                        <option value="day" selected>Last 24 hours</option>
+                        <option value="week">Last 7 days</option>
+                        <option value="month">Last 4 weeks</option>
+                        <option value="all">All time</option>
+                    </select>
+                </div>
+                <div class="clear-checkboxes">
+                    <label class="check-item"><input type="checkbox" id="check-cache" checked> Cached images and files</label>
+                    <label class="check-item"><input type="checkbox" id="check-cookies" checked> Cookies and site data</label>
+                    <label class="check-item"><input type="checkbox" id="check-history" checked> Browsing history</label>
+                    <label class="check-item"><input type="checkbox" id="check-downloads"> Download history</label>
+                </div>
+            </div>
+            <div class="clear-footer">
+                <button class="btn-secondary" id="btn-cancel-clear-data">Cancel</button>
+                <button class="btn-primary" id="btn-confirm-clear-data">Clear Data</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Extensions Manager Modal -->
+    <div class="modal-overlay" id="extensions-modal">
+        <div class="extensions-box">
+            <div class="extensions-header">
+                <div class="extensions-title">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.5 2.5 0 0 1 0 5H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.5 2.5 0 0 1 5 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"></path>
+                    </svg>
+                    NORA Extensions & Add-ons
+                </div>
+                <button class="modal-close-btn" id="btn-close-extensions">×</button>
+            </div>
+            <div class="extensions-toolbar">
+                <button class="btn-primary" id="btn-load-unpacked-ext">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    Load Unpacked Extension
+                </button>
+                <button class="btn-secondary" id="btn-refresh-extensions">Refresh</button>
+                <button class="btn-secondary" id="btn-manage-pwas">Installed Apps (PWAs)</button>
+            </div>
+            <div class="extensions-list" id="extensions-list">
+                <!-- Dynamically populated cards -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Installed Web Apps (PWA) Modal -->
+    <div class="modal-overlay" id="pwa-manage-modal">
+        <div class="pwa-box">
+            <div class="pwa-header">
+                <div class="pwa-title">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                    Installed Web Apps (PWAs)
+                </div>
+                <button class="modal-close-btn" id="btn-close-pwa-modal">×</button>
+            </div>
+            <div class="pwa-desc">Standalone desktop applications installed directly from web pages and websites.</div>
+            <div class="pwa-list" id="pwa-list">
+                <!-- Dynamically populated apps -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Extension Action Popup Dropdown -->
+    <div class="extension-popup-dropdown" id="extension-popup-dropdown">
+        <div class="ext-popup-header">
+            <span class="ext-popup-title" id="ext-popup-title">Extension</span>
+            <button class="modal-close-btn" id="btn-close-ext-popup">×</button>
+        </div>
+        <div class="ext-popup-frame-wrapper" id="ext-popup-frame-wrapper">
+            <iframe id="ext-popup-iframe" src="about:blank"></iframe>
+        </div>
+    </div>
+
+    <!-- Profile Switcher Dropdown -->
+    <div class="profile-dropdown-menu" id="profile-dropdown-menu">
+        <div class="profile-menu-header">
+            <span class="profile-menu-title">Browser Profiles</span>
+        </div>
+        <div class="profile-menu-list" id="profile-menu-list"></div>
+        <div class="menu-divider"></div>
+        <div class="profile-menu-footer">
+            <button class="btn-secondary-sm" id="btn-create-profile-quick">+ Add Profile</button>
+            <button class="btn-text-sm" id="btn-manage-profiles-link">Manage in Settings</button>
+        </div>
+    </div>
+
+    <!-- AI Assistant Slide-Out Panel -->
+    <div class="ai-assistant-panel" id="ai-assistant-panel">
+        <div class="ai-panel-header">
+            <div class="ai-title-wrap">
+                <span class="ai-spark-icon">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path>
+                    </svg>
+                </span>
+                <div class="ai-title">NORA Assistant</div>
+            </div>
+            <div class="ai-header-actions">
+                <button class="icon-btn-small" id="btn-clear-ai" title="Clear conversation">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                </button>
+                <button class="icon-btn-small" id="btn-close-ai" title="Close Panel">✕</button>
+            </div>
+        </div>
+        <div class="ai-chat-messages" id="ai-chat-messages">
+            <!-- Dynamically populated messages -->
+        </div>
+        <div class="ai-quick-actions">
+            <button class="ai-action-pill" id="btn-ai-summarize">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                Summarize
+            </button>
+            <button class="ai-action-pill" id="btn-ai-shortcuts">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="6" y1="8" x2="6.01" y2="8"></line><line x1="10" y1="8" x2="10.01" y2="8"></line><line x1="14" y1="8" x2="14.01" y2="8"></line><line x1="18" y1="8" x2="18.01" y2="8"></line><line x1="8" y1="16" x2="16" y2="16"></line></svg>
+                Shortcuts
+            </button>
+            <button class="ai-action-pill" id="btn-ai-privacy">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                Privacy
+            </button>
+        </div>
+        <div class="ai-input-wrapper">
+            <textarea id="ai-prompt-input" placeholder="Ask NORA anything or summarize current page..." rows="2"></textarea>
+            <button class="btn-primary" id="btn-ai-send" title="Send (Enter)">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Real VPN Dashboard Modal -->
+    <div class="modal-overlay" id="vpn-dashboard-modal">
+        <div class="vpn-modal-content">
+            <div class="vpn-modal-header">
+                <div class="vpn-header-title">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                        <path d="M12 8v4"></path>
+                        <circle cx="12" cy="15" r="1"></circle>
+                    </svg>
+                    <span>NORA Secure VPN Tunnel</span>
+                </div>
+                <button class="modal-close-btn" id="btn-close-vpn" title="Close">✕</button>
+            </div>
+
+            <!-- Status Card -->
+            <div class="vpn-status-card">
+                <div class="vpn-status-top">
+                    <div class="vpn-status-info">
+                        <span class="vpn-badge-chip not-configured" id="vpn-badge-chip">Not Configured</span>
+                        <div class="vpn-duration" id="vpn-duration">Duration: --:--</div>
+                    </div>
+                    <button class="btn-primary vpn-connect-btn" id="btn-vpn-toggle">Connect</button>
+                </div>
+                <div class="vpn-status-details">
+                    <div class="vpn-detail-item">
+                        <span class="vpn-detail-label">Public IP:</span>
+                        <span class="vpn-detail-val" id="vpn-val-ip">Unverified</span>
+                    </div>
+                    <div class="vpn-detail-item">
+                        <span class="vpn-detail-label">Protocol:</span>
+                        <span class="vpn-detail-val" id="vpn-val-proto">SOCKS5h (Remote DNS)</span>
+                    </div>
+                    <div class="vpn-detail-item">
+                        <span class="vpn-detail-label">Exit Node:</span>
+                        <span class="vpn-detail-val" id="vpn-val-location">Not Configured</span>
+                    </div>
+                    <div class="vpn-detail-item">
+                        <span class="vpn-detail-label">Kill Switch:</span>
+                        <span class="vpn-detail-val" id="vpn-val-killswitch">Disabled</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Configuration / Provider Setup -->
+            <div class="vpn-config-section">
+                <div class="vpn-section-title">Proxy / VPN Tunnel Settings</div>
+                <div class="vpn-config-form">
+                    <div class="vpn-form-row">
+                        <label>Protocol / Type</label>
+                        <select class="settings-select" id="vpn-cfg-protocol">
+                            <option value="socks5">SOCKS5 / SOCKS5h (Remote DNS)</option>
+                            <option value="https">HTTPS Secure Connect</option>
+                            <option value="http">HTTP Proxy</option>
+                        </select>
+                    </div>
+                    <div class="vpn-form-row-group">
+                        <div class="vpn-form-row" style="flex: 2;">
+                            <label>Server Host / Address</label>
+                            <input type="text" class="settings-input" id="vpn-cfg-host" placeholder="e.g. 127.0.0.1 or socks.mullvad.net">
+                        </div>
+                        <div class="vpn-form-row" style="flex: 1;">
+                            <label>Port</label>
+                            <input type="number" class="settings-input" id="vpn-cfg-port" placeholder="1080" value="1080">
+                        </div>
+                    </div>
+                    <div class="vpn-form-row-group">
+                        <div class="vpn-form-row" style="flex: 1;">
+                            <label>Username (Optional)</label>
+                            <input type="text" class="settings-input" id="vpn-cfg-user" placeholder="Proxy Username">
+                        </div>
+                        <div class="vpn-form-row" style="flex: 1;">
+                            <label>Password (Optional)</label>
+                            <input type="password" class="settings-input" id="vpn-cfg-pass" placeholder="Proxy Password">
+                        </div>
+                    </div>
+                    <div class="vpn-form-row">
+                        <label>Location Label</label>
+                        <input type="text" class="settings-input" id="vpn-cfg-location" placeholder="e.g. Amsterdam, Netherlands Node">
+                    </div>
+                    <div class="vpn-toggles-grid">
+                        <label class="vpn-checkbox-label">
+                            <input type="checkbox" id="vpn-cfg-killswitch">
+                            <span>Kill Switch (Block unencrypted traffic if tunnel drops)</span>
+                        </label>
+                        <label class="vpn-checkbox-label">
+                            <input type="checkbox" id="vpn-cfg-dnsleak" checked>
+                            <span>DNS Leak Protection (Remote DNS Resolution)</span>
+                        </label>
+                        <label class="vpn-checkbox-label">
+                            <input type="checkbox" id="vpn-cfg-webrtc" checked>
+                            <span>WebRTC Leak Shield (Disable non-proxied UDP)</span>
+                        </label>
+                    </div>
+                    <div class="vpn-actions-bar">
+                        <button class="btn-secondary" id="btn-vpn-test">Test Connection</button>
+                        <button class="btn-primary" id="btn-vpn-save">Save Settings</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Diagnostics & Alert Box -->
+            <div class="vpn-alert-box" id="vpn-alert-box" style="display:none;"></div>
+        </div>
+    </div>
+
+    <!-- Reader Mode Clean Overlay -->
+    <div class="reader-mode-overlay" id="reader-mode-overlay">
+        <div class="reader-toolbar">
+            <div class="reader-brand">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+                <span>Reader View</span>
+            </div>
+            <div class="reader-controls">
+                <button class="reader-btn" id="btn-reader-font-dec" title="Decrease font size">A−</button>
+                <button class="reader-btn" id="btn-reader-font-inc" title="Increase font size">A+</button>
+                <button class="reader-btn" id="btn-reader-theme" title="Toggle theme (Dark/Sepia/Light)">Aa</button>
+                <button class="reader-btn-close" id="btn-close-reader" title="Close Reader View (Esc)">✕</button>
+            </div>
+        </div>
+        <article class="reader-article" id="reader-article-body">
+            <h1 class="reader-title" id="reader-title">Article Title</h1>
+            <div class="reader-byline" id="reader-byline">Byline / Source</div>
+            <div class="reader-content" id="reader-content">Article Content</div>
+        </article>
+    </div>
+
+    <!-- Renderer Script -->
+    <script src="renderer.js"></script>
+</body>
+</html>
