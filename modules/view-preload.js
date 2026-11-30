@@ -303,7 +303,14 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         noraSearchAiAnswer: (query, snippets, history, mainQuery) => ipcRenderer.invoke('search:ai-summary', query, snippets, history, mainQuery),
         speakNeural: (text, options) => ipcRenderer.invoke('nora:speak-neural', text, options),
         getOmniboxSuggestions: (query) => ipcRenderer.invoke('search:trending-and-suggest', query),
-        removeHistoryUrl: (url) => ipcRenderer.invoke('history:remove-url', url)
+        removeHistoryUrl: (url) => ipcRenderer.invoke('history:remove-url', url),
+        helpGetSystemInfo: () => ipcRenderer.invoke('help:get-system-info'),
+        helpCaptureScreenshot: () => ipcRenderer.invoke('help:capture-screenshot'),
+        helpSaveReport: (reportText) => ipcRenderer.invoke('help:save-report', reportText),
+        helpClearCache: () => ipcRenderer.invoke('help:clear-cache'),
+        helpResetBounds: () => ipcRenderer.invoke('help:reset-bounds'),
+        helpExportDiagnostic: () => ipcRenderer.invoke('help:export-diagnostic'),
+        helpOpenExternal: (url) => ipcRenderer.invoke('help:open-external', url)
     };
 
     // Expose both noraPage and noraNewTab

@@ -25,6 +25,7 @@ const pendriveDownloadsDir = path.join(pendriveStore, 'downloads');
 const pendriveCacheDir = path.join(pendriveStore, 'cache');
 const pendriveWallpapersDir = path.join(pendriveUserData, 'wallpapers');
 const pendriveOfflineCacheDir = path.join(pendriveStore, 'offline-cache');
+const pendriveFeedbackDir = path.join(pendriveStore, 'feedback-reports');
 
 try {
     for (const dir of [
@@ -37,13 +38,15 @@ try {
         pendriveDownloadsDir,
         pendriveCacheDir,
         pendriveWallpapersDir,
-        pendriveOfflineCacheDir
+        pendriveOfflineCacheDir,
+        pendriveFeedbackDir
     ]) {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     }
     process.env.TEMP = pendriveTempDir;
     process.env.TMP = pendriveTempDir;
     process.env.NORA_OFFLINE_CACHE_DIR = pendriveOfflineCacheDir;
+    process.env.NORA_FEEDBACK_DIR = pendriveFeedbackDir;
     app.setPath('userData', pendriveUserData);
     app.setPath('sessionData', pendriveSessionData);
     app.setPath('cache', pendriveCacheDir);
@@ -188,8 +191,8 @@ function setupNoraProtocol() {
                 pathname = pathname.slice(1);
             }
 
-            // Map internal pages: newtab, search, history, bookmarks, downloads, settings, about
-            const knownPages = ['newtab', 'search', 'history', 'bookmarks', 'downloads', 'settings', 'about', 'vpn-admin'];
+            // Map internal pages: newtab, search, help, history, bookmarks, downloads, settings, about
+            const knownPages = ['newtab', 'search', 'help', 'history', 'bookmarks', 'downloads', 'settings', 'about', 'vpn-admin'];
 
             let targetFile = null;
 

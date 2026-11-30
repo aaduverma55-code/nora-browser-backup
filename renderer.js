@@ -1247,6 +1247,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     window.noraAPI.navigate('nora://bookmarks');
                 } else if (action === 'settings') {
                     window.noraAPI.navigate('nora://settings');
+                } else if (action === 'help-feedback') {
+                    window.noraAPI.navigate('nora://help');
                 }
             });
         });
@@ -1406,6 +1408,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (keyCombo === bindings['fullscreen'] || e.key === 'F11') {
             e.preventDefault();
             window.noraAPI.maximizeWindow();
+        } else if (e.key === 'F1') {
+            e.preventDefault();
+            window.noraAPI.navigate('nora://help');
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
             e.preventDefault();
             openFindBar();

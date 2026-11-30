@@ -1105,6 +1105,130 @@ class IPCHandlers {
                 return search.setActiveEngine(id);
             });
 
+            this.handle("help:get-system-info", (event) => {
+                const os = require("os");
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                const wc = vm && typeof vm.getActiveWebContents === 'function' ? vm.getActiveWebContents() : null;
+                return {
+                    version: 'v1.0.0',
+                    platform: os.platform(),
+                    release: os.release(),
+                    arch: os.arch(),
+                    electron: process.versions.electron || '',
+                    chrome: process.versions.chrome || '',
+                    activeUrl: (wc && !wc.isDestroyed()) ? wc.getURL() : 'nora://help'
+                };
+            });
+
+            this.handle("help:capture-screenshot", async (event) => {
+                const fs = require("fs");
+                const path = require("path");
+                const { app } = require("electron");
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                const tMgr = ctx.tabs || tabs;
+                try {
+                    let targetWc = null;
+                    if (tMgr && vm && typeof tMgr.getAllTabs === 'function') {
+                        const otherTab = tMgr.getAllTabs().find(t => t && t.url && !t.url.startsWith('nora://help'));
+                        const otherView = otherTab ? vm.getView(otherTab.id) : null;
+                        if (otherView && otherView.webContents && !otherView.webContents.isDestroyed()) {
+                            targetWc = otherView.webContents;
+                        }
+                    }
+                    if (!targetWc && ctx.win && !ctx.win.isDestroyed()) {
+                        targetWc = ctx.win.webContents;
+                    }
+                    if (!targetWc) return { ok: false };
+                    const img = await targetWc.capturePage();
+                    if (!img || img.isEmpty()) return { ok: false };
+                    const pngBuf = img.toPNG();
+                    const userDataDir = (app && typeof app.getPath === 'function') ? app.getPath('userData') : process.cwd();
+                    const feedbackDir = process.env.NORA_FEEDBACK_DIR || path.resolve(userDataDir, '..', 'feedback-reports');
+                    if (!fs.existsSync(feedbackDir)) fs.mkdirSync(feedbackDir, { recursive: true });
+                    const filePath = path.join(feedbackDir, `screenshot-${Date.now()}.png`);
+                    fs.writeFileSync(filePath, pngBuf);
+                    return { ok: true, filePath, dataUrl: `data:image/png;base64,${pngBuf.toString('base64')}` };
+                } catch (_) {
+                    return { ok: false };
+                }
+            });
+
+            this.handle("help:save-report", (_, reportText) => {
+                const fs = require("fs");
+                const path = require("path");
+                const { app } = require("electron");
+                try {
+                    const userDataDir = (app && typeof app.getPath === 'function') ? app.getPath('userData') : process.cwd();
+                    const feedbackDir = process.env.NORA_FEEDBACK_DIR || path.resolve(userDataDir, '..', 'feedback-reports');
+                    if (!fs.existsSync(feedbackDir)) fs.mkdirSync(feedbackDir, { recursive: true });
+                    const filePath = path.join(feedbackDir, `report-${Date.now()}.txt`);
+                    fs.writeFileSync(filePath, String(reportText || ''), 'utf8');
+                    return { ok: true, filePath };
+                } catch (_) {
+                    return { ok: false };
+                }
+            });
+
+            this.handle("help:clear-cache", async () => {
+                const { session } = require("electron");
+                try {
+                    await session.defaultSession.clearCache();
+                    return { ok: true };
+                } catch (_) {
+                    return { ok: false };
+                }
+            });
+
+            this.handle("help:reset-bounds", (event) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                if (vm && typeof vm.updateLayout === 'function') {
+                    vm.updateLayout();
+                    return { ok: true };
+                }
+                return { ok: false };
+            });
+
+            this.handle("help:export-diagnostic", (event) => {
+                const fs = require("fs");
+                const path = require("path");
+                const os = require("os");
+                const { app } = require("electron");
+                try {
+                    const ctx = getCtx(event);
+                    const tMgr = ctx.tabs || tabs;
+                    const userDataDir = (app && typeof app.getPath === 'function') ? app.getPath('userData') : process.cwd();
+                    const feedbackDir = process.env.NORA_FEEDBACK_DIR || path.resolve(userDataDir, '..', 'feedback-reports');
+                    if (!fs.existsSync(feedbackDir)) fs.mkdirSync(feedbackDir, { recursive: true });
+                    const filePath = path.join(feedbackDir, `diagnostic-${Date.now()}.log`);
+                    const diag = {
+                        timestamp: new Date().toISOString(),
+                        version: 'v1.0.0',
+                        os: `${os.platform()} ${os.release()} (${os.arch()})`,
+                        electron: process.versions.electron,
+                        chrome: process.versions.chrome,
+                        userDataDir,
+                        openTabsCount: tMgr && typeof tMgr.getAllTabs === 'function' ? tMgr.getAllTabs().length : 0,
+                        adBlockerEnabled: Boolean(adBlocker && adBlocker.isEnabled && adBlocker.isEnabled())
+                    };
+                    fs.writeFileSync(filePath, JSON.stringify(diag, null, 2), 'utf8');
+                    return { ok: true, filePath };
+                } catch (_) {
+                    return { ok: false };
+                }
+            });
+
+            this.handle("help:open-external", async (_, url) => {
+                const { shell } = require("electron");
+                if (url && /^mailto:/i.test(String(url))) {
+                    await shell.openExternal(String(url));
+                    return true;
+                }
+                return false;
+            });
+
             this.handle("history:remove-url", (_, targetUrl) => {
                 try {
                     if (!history || !targetUrl) return false;

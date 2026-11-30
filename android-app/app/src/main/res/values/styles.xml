@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.NORABrowser" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#070B14</item>
+        <item name="colorPrimaryDark">#070B14</item>
+        <item name="colorAccent">#38BDF8</item>
+        <item name="android:windowBackground">#070B14</item>
+    </style>
+</resources>
