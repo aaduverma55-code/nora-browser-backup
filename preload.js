@@ -427,6 +427,7 @@ contextBridge.exposeInMainWorld('noraAPI', {
     getNoraVoiceSettings: () => ipcRenderer.invoke('nora-voice:get-settings'),
     saveNoraVoiceSettings: (patch) => ipcRenderer.invoke('nora-voice:save-settings', patch),
     speakNoraNeural: (text, options) => ipcRenderer.invoke('nora:speak-neural', text, options),
+    triggerOneTapSignIn: () => ipcRenderer.invoke('nora:trigger-one-tap-signin'),
     cancelNoraTts: () => ipcRenderer.invoke('nora:tts-cancel'),
     stopNoraTts: () => ipcRenderer.invoke('nora:tts:stop'),
     stopNoraAudio: () => ipcRenderer.invoke('nora:stop-audio'),

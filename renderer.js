@@ -4878,14 +4878,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const boundedPending = jobBannerIdx >= 0 ? rawPending.slice(0, jobBannerIdx) : rawPending;
         if (!boundedPending) return false;
 
-        // Sentence-first fast TTS: start synthesizing as soon as the first completed sentence arrives
+        // Sentence-first fast TTS: start synthesizing as soon as the first completed sentence/phrase arrives
         const baseOffset = entry.spokenOffset || 0;
         let queuedAny = false;
         let safety = 0;
         while (safety++ < 4) {
             const cur = boundedPending.slice((entry.spokenOffset || 0) - baseOffset);
-            if (!cur || cur.length < 12) break;
-            const match = cur.match(/^([\s\S]{10,}?(?:[।?!\n]|(?<!\b\d)(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e))\.))(?:\s+|$)/);
+            if (!cur || cur.length < 5) break;
+            const match = cur.match(/^([\s\S]{4,}?(?:[।?!\n]|(?<!\b\d)(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e))\.))(?:\s+|$)/);
             if (!match || !match[1]) break;
             const candidate = match[1];
             // Avoid splitting inside open markdown links or code blocks
@@ -7209,7 +7209,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             }
                             const silenceElapsed = Date.now() - vcRecorder._lastLoudMs;
                             const speechElapsed = Date.now() - vcRecorder._speechStartMs;
-                            if (!vcRecorder._manualHold && ((silenceElapsed >= 250 && speechElapsed >= 90) || speechElapsed >= 14000)) {
+                            if (!vcRecorder._manualHold && ((silenceElapsed >= 200 && speechElapsed >= 70) || speechElapsed >= 14000)) {
                                 stopActiveVcRecorder(false);
                             }
                         }
@@ -7601,7 +7601,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 silentSince = null;
                             } else if (heardSpeech) {
                                 if (!silentSince) silentSince = Date.now();
-                                else if (Date.now() - silentSince >= 250) {
+                                else if (Date.now() - silentSince >= 210) {
                                     session.hasRealSpeech = true;
                                     stopVoiceInput(false);
                                 }

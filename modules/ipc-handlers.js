@@ -3298,6 +3298,38 @@ class IPCHandlers {
                 }
                 return res;
             });
+
+            // 1-Click Web Sign-In (Chrome One-Tap style card): trigger forced account-prompt
+            // + email/password autofill & form submit on the active webpage's page view.
+            this.handle("nora:trigger-one-tap-signin", async (event) => {
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                const senderId = event && event.sender ? event.sender.id : null;
+                const senderTabId = (vm && typeof vm.getTabIdByWebContentsId === 'function' && senderId)
+                    ? vm.getTabIdByWebContentsId(senderId) : null;
+                const tabId = senderTabId != null ? senderTabId : (vm && vm.activeTabId != null ? vm.activeTabId : null);
+                const view = tabId != null && vm && typeof vm.getView === 'function' ? vm.getView(tabId) : null;
+                if (!view || !view.webContents || view.webContents.isDestroyed()) {
+                    return { ok: false, error: 'No active page view available for one-tap sign-in' };
+                }
+                try {
+                    const res = await view.webContents.executeJavaScript(`(async () => {
+                        const w = window;
+                        if (typeof w.__noraTriggerOneTap === 'function') {
+                            await w.__noraTriggerOneTap();
+                            return { ok: true };
+                        }
+                        if (typeof w.showChromeStyleAccountPrompt === 'function') {
+                            await w.showChromeStyleAccountPrompt(null, true);
+                            return { ok: true };
+                        }
+                        return { ok: false, error: 'One-tap sign-in is not available on this page' };
+                    })()`);
+                    return res;
+                } catch (err) {
+                    return { ok: false, error: err && err.message ? err.message : 'executeJavaScript failed' };
+                }
+            });
         }
 
         // Open main shell panel from internal nora:// pages (e.g. Settings / New Tab)

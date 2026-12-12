@@ -518,10 +518,8 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
                 const tile = findGoogleAccountTile(account.email);
                 if (tile) {
                     realClick(tile);
-                    setTimeout(() => {
-                        const followBtn = findGoogleConsentActionBtn();
-                        if (followBtn) realClick(followBtn);
-                    }, 700);
+                    const followBtn = findGoogleConsentActionBtn();
+                    if (followBtn) realClick(followBtn);
                     return { ok: true, msg: `Selected ${account.email}...` };
                 }
 
@@ -599,7 +597,7 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
             const account = status && status.signedIn && status.account ? status.account : null;
             if (!account || !account.email) return;
 
-            if (!focusedInput && !isLoginOrSignupPage()) return;
+            if (!focusedInput && !forceShow && !isLoginOrSignupPage()) return;
             if (isGoogleAuthHost && !findBestEmailInput() && !findGoogleAccountTile(account.email) && !findGoogleConsentActionBtn()) {
                 return;
             }
@@ -736,7 +734,6 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
                 actionBtn.style.opacity = '0.92';
                 actionBtn.style.cursor = 'wait';
                 actionBtn.innerHTML = '<span style="width:13px;height:13px;border:2px solid rgba(255,255,255,0.35);border-top-color:#ffffff;border-radius:50%;display:inline-block;animation:noraOneTapSpin 0.7s linear infinite;"></span><span>Verifying...</span>';
-                await new Promise(r => setTimeout(r, 90));
                 const result = await applyNoraOneClickContinue(account, focusedInput);
                 if (result && result.ok) {
                     actionBtn.style.background = '#16a34a';
@@ -744,7 +741,7 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
                     actionBtn.innerHTML = '<span>✓ Signed in</span>';
                     subNote.style.color = '#86efac';
                     subNote.textContent = result.msg || `Signed in as ${account.email}`;
-                    setTimeout(removeEmailSuggestion, 950);
+                    removeEmailSuggestion();
                 } else {
                     actionBtn.disabled = false;
                     actionBtn.style.opacity = '1';
@@ -765,8 +762,15 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         };
 
         // Trigger prompt cleanly on login/signup pages and whenever email/login inputs receive focus
-        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 550);
-        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 1800);
+        showChromeStyleAccountPrompt(null, false);
+        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 150);
+        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 800);
+
+        // Exposed for browser-UI / IPC trigger (1-Click Sign-In from NORA menu / toolbar)
+        window.__noraTriggerOneTap = async () => {
+            try { await showChromeStyleAccountPrompt(null, true); } catch (_) {}
+        };
+        window.__noraIsOneTapVisible = () => Boolean(document.getElementById('nora-floating-account-prompt'));
 
         document.addEventListener('focusin', (e) => {
             clearTimeout(hideSuggestTimer);

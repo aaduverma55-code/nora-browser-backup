@@ -1609,7 +1609,7 @@ class NoraAI {
         const voiceCallHint = isVoiceCall
             ? (isDetailMode
                 ? '\n\nPHONE CALL FULL DETAIL MODE: The user asked for full details. Respond like a smart, thorough virtual assistant with well-structured numbered points or clear steps covering all key facts, reasons, and practical takeaways in the EXACT language/script the user spoke (Hindi/Hinglish/English). Mirror the selected persona grammar (Female / Male / Haryanvi). Complete every point cleanly — never cut off mid-sentence or skip important details.'
-                : '\n\nPHONE CALL VOICE ASSISTANT MODE: Respond like a smart, helpful, crisp virtual assistant in the EXACT language/script the user spoke (Hindi/Hinglish/English). Give a clear, complete, accurate answer (2-4 natural, well-formed spoken sentences — never vague or overly blunt on real questions, and never cut off mid-thought). Mirror the selected persona grammar (Female / Male / Haryanvi). No markdown symbols, no bullet symbols, no emojis.')
+                : '\n\nPHONE CALL VOICE ASSISTANT MODE (NEAR-ZERO LATENCY VOICE): Respond like Gemini Voice / ChatGPT Voice — a fast, smart, ultra-natural spoken assistant in the EXACT language/script the user spoke (Hindi/Hinglish/English). Give a concise, clear, accurate answer (1-3 natural, well-formed spoken sentences, maximum 40 words) getting straight to the point without fluff, greetings, markdown formatting, or bullet points.')
             : '';
 
         const detailModeHint = isDetailMode
@@ -1820,7 +1820,7 @@ class NoraAI {
                 const reqModel = provider.model;
                 const voiceMaxTokens = isDetailMode
                     ? Math.min(Number(cfg.max_tokens) || 4096, 1400)
-                    : Math.min(Number(cfg.max_tokens) || 4096, 220);
+                    : Math.min(Number(cfg.max_tokens) || 4096, 180);
                 const payload = {
                     model: reqModel,
                     stream: true,
