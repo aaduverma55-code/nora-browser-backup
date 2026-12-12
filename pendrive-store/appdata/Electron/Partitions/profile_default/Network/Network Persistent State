@@ -1,0 +1,1 @@
+{"net":{"http_server_properties":{"servers":[{"anonymization":[],"network_stats":{"srtt":37587},"server":"https://www.google.com"}],"supports_quic":{"address":"2409:40d6:40b:28d5:5900:d481:9c84:7686","used_quic":true},"version":5}}}

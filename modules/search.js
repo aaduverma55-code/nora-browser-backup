@@ -378,6 +378,157 @@ class SearchManager {
     getHomepage() {
         return "https://www.google.com";
     }
+
+    static unwrapSearchUrl(rawHref) {
+        let href = String(rawHref || '').trim().replace(/&amp;/g, '&');
+        if (!href) return '';
+        if (href.startsWith('//')) href = `https:${href}`;
+        if (/^\/?l\/\?/i.test(href)) {
+            href = `https://duckduckgo.com/${href.replace(/^\//, '')}`;
+        }
+        for (let hop = 0; hop < 3; hop++) {
+            let nextHref = '';
+            try {
+                if (/bing\.com\/ck\/a/i.test(href)) {
+                    const uMatch = href.match(/[?&]u=([^&]+)/i);
+                    if (uMatch && uMatch[1]) {
+                        let rawU = uMatch[1];
+                        if (/^a1/i.test(rawU)) {
+                            let b64 = decodeURIComponent(rawU.slice(2)).replace(/-/g, '+').replace(/_/g, '/');
+                            while (b64.length % 4 !== 0) b64 += '=';
+                            const decoded = Buffer.from(b64, 'base64').toString('utf8');
+                            if (/^https?:\/\//i.test(decoded)) nextHref = decoded;
+                        } else {
+                            const dec = decodeURIComponent(rawU);
+                            if (/^https?:\/\//i.test(dec)) nextHref = dec;
+                        }
+                    }
+                }
+                if (!nextHref && /[?&]uddg=/i.test(href)) {
+                    const uddg = href.match(/[?&]uddg=([^&]+)/i);
+                    if (uddg && uddg[1]) {
+                        const decoded = decodeURIComponent(uddg[1]);
+                        if (/^https?:\/\//i.test(decoded)) nextHref = decoded;
+                    }
+                }
+                if (!nextHref && /google\.[^/]+\/url/i.test(href)) {
+                    const gm = href.match(/[?&](?:q|url)=([^&]+)/i);
+                    if (gm && gm[1]) {
+                        const decoded = decodeURIComponent(gm[1]);
+                        if (/^https?:\/\//i.test(decoded)) nextHref = decoded;
+                    }
+                }
+                if (!nextHref && /search\.yahoo\.com/i.test(href)) {
+                    const ym = href.match(/\/RU=([^/]+)/i);
+                    if (ym && ym[1]) {
+                        const decoded = decodeURIComponent(ym[1]);
+                        if (/^https?:\/\//i.test(decoded)) nextHref = decoded;
+                    }
+                }
+            } catch (_) {}
+            if (nextHref && nextHref !== href) {
+                href = nextHref;
+            } else {
+                break;
+            }
+        }
+        return /^https?:\/\//i.test(href) ? href : '';
+    }
+
+    static isFilteredSearchEngineUrl(rawUrl) {
+        const clean = SearchManager.unwrapSearchUrl(rawUrl) || String(rawUrl || '').trim();
+        if (!/^https?:\/\//i.test(clean)) return true;
+        try {
+            const u = new URL(clean);
+            const host = u.hostname.toLowerCase().replace(/^www\./, '');
+            const pathName = (u.pathname || '/').toLowerCase();
+            if (host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')) {
+                return true;
+            }
+            if ((host === 'bing.com' || host.endsWith('.bing.com')) && (pathName.startsWith('/ck') || pathName.startsWith('/search') || pathName.startsWith('/aclick'))) {
+                return true;
+            }
+            if ((host === 'google.com' || host.endsWith('.google.com')) && (pathName === '/search' || pathName === '/url')) {
+                return true;
+            }
+            if (host === 'search.yahoo.com' || host === 'r.search.yahoo.com' || host === 'search.brave.com') {
+                return true;
+            }
+        } catch (_) {
+            return true;
+        }
+        return false;
+    }
+
+    static rankSearchResults(query, items = []) {
+        if (!Array.isArray(items) || items.length === 0) return [];
+        const cleanQuery = String(query || '').trim().toLowerCase();
+        const tokens = cleanQuery.split(/[^a-z0-9\u0900-\u097f]+/i).filter(t => t.length >= 2);
+        const compactBrand = cleanQuery.replace(/[^a-z0-9]/g, '');
+        const isInfoQuery = /\b(who|what|why|when|where|how|history|wiki|wikipedia|meaning|definition|lyrics|biography|kya|kaun)\b/i.test(cleanQuery);
+
+        const deduped = [];
+        const seen = new Set();
+        items.forEach((rawItem, idx) => {
+            if (!rawItem) return;
+            const unwrapped = SearchManager.unwrapSearchUrl(rawItem.url);
+            if (!unwrapped || SearchManager.isFilteredSearchEngineUrl(unwrapped)) return;
+            let u;
+            try { u = new URL(unwrapped); } catch (_) { return; }
+
+            const normKey = `${u.hostname.replace(/^www\./i, '').toLowerCase()}${u.pathname.replace(/\/+$/, '')}${u.search}`.toLowerCase();
+            if (seen.has(normKey)) return;
+            seen.add(normKey);
+
+            const hostNoWww = u.hostname.toLowerCase().replace(/^www\./, '');
+            const hostLabels = hostNoWww.split('.');
+            const pathLower = (u.pathname || '/').toLowerCase();
+            const titleLower = String(rawItem.title || '').toLowerCase();
+            const snippetLower = String(rawItem.snippet || '').toLowerCase();
+
+            let score = Math.max(0, 120 - idx * 3);
+
+            // Exact brand / website match (e.g. "spotify" -> open.spotify.com / spotify.com)
+            if (compactBrand.length >= 2 && hostLabels.slice(0, -1).includes(compactBrand)) {
+                score += 1000;
+                if (pathLower === '/' || pathLower === '' || /^\/(?:[a-z]{2}(?:-[a-z]{2})?|home|browse|explore|webplayer)\/?$/i.test(pathLower)) {
+                    score += 400;
+                }
+                if (hostNoWww === `${compactBrand}.com` || hostNoWww === `${compactBrand}.org` || hostNoWww === `${compactBrand}.in` || /^(www|open|play|music|app|mail|accounts)\./i.test(u.hostname)) {
+                    score += 250;
+                }
+                if (/^(support|community|help|ads|investors|newsroom|developer|status)\./i.test(hostNoWww)) {
+                    score -= 180;
+                }
+            }
+
+            // General token relevance in host, title, URL, and snippet
+            for (const tok of tokens) {
+                if (hostLabels.slice(0, -1).some(l => l === tok || l.includes(tok))) {
+                    score += 260;
+                    if (pathLower === '/' || pathLower === '') score += 80;
+                }
+                if (titleLower.includes(tok)) score += 60;
+                if (unwrapped.toLowerCase().includes(tok)) score += 35;
+                if (snippetLower.includes(tok)) score += 15;
+            }
+            if (cleanQuery && (titleLower === cleanQuery || titleLower.startsWith(`${cleanQuery} `))) {
+                score += 140;
+            }
+            if (!isInfoQuery && tokens.length <= 2 && hostNoWww.endsWith('wikipedia.org')) {
+                score -= 90;
+            }
+
+            deduped.push({
+                ...rawItem,
+                url: unwrapped,
+                _rankScore: score
+            });
+        });
+
+        deduped.sort((a, b) => b._rankScore - a._rankScore);
+        return deduped.map(({ _rankScore, ...rest }) => rest);
+    }
 }
 
 module.exports = SearchManager;

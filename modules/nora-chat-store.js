@@ -268,37 +268,81 @@ class NoraChatStore {
         return session;
     }
 
-    getMemoryContext(userId, activeSessionId = null, maxPriorSessions = 3) {
-        const uid = userId || this.state.activeUserId || 'default';
+    getMemoryContext(userId, activeSessionId = null, maxPriorSessions = 5, queryPrompt = '') {
+        let uid = (userId && userId !== 'default') ? userId : (this.state.activeUserId || 'default');
+        let allSessions = this.listSessions(uid);
+        if (allSessions.length === 0 && this.state.activeUserId && this.state.activeUserId !== uid) {
+            uid = this.state.activeUserId;
+            allSessions = this.listSessions(uid);
+        }
+
         let activeMessages = [];
         if (activeSessionId) {
             const activeSession = this.getSession(uid, activeSessionId);
             if (activeSession && Array.isArray(activeSession.messages)) {
-                activeMessages = activeSession.messages.slice(-6).map(m => ({
+                activeMessages = activeSession.messages.slice(-16).map(m => ({
                     role: m.role,
-                    text: String(m.text || '').slice(0, 900)
+                    text: String(m.text || '').slice(0, 1200)
                 }));
             }
         }
 
-        const allSessions = this.listSessions(uid);
-        const priorLines = [];
+        const queryWords = String(queryPrompt || '')
+            .toLowerCase()
+            .split(/[^a-z0-9\u0900-\u097F]+/)
+            .filter(w => w.length >= 3);
+
+        const scoredPrior = [];
         for (const sMeta of allSessions) {
             if (activeSessionId && sMeta.id === activeSessionId) continue;
             if (!sMeta.messageCount) continue;
             const full = this.getSession(uid, sMeta.id);
             if (!full || !Array.isArray(full.messages) || full.messages.length === 0) continue;
-            const lastUser = [...full.messages].reverse().find(m => m.role === 'user');
-            const lastBot = [...full.messages].reverse().find(m => m.role === 'assistant');
-            const uTxt = lastUser ? String(lastUser.text || '').replace(/\s+/g, ' ').slice(0, 110) : '';
-            const aTxt = lastBot ? String(lastBot.text || '').replace(/\s+/g, ' ').slice(0, 120) : '';
-            priorLines.push(`- [${sMeta.title}]: User asked "${uTxt}" -> NORA: "${aTxt}"`);
-            if (priorLines.length >= maxPriorSessions) break;
+
+            let bestScore = 0;
+            let bestTurnText = '';
+            if (queryWords.length > 0) {
+                for (let i = 0; i < full.messages.length; i++) {
+                    const m = full.messages[i];
+                    const txtLow = String(m.text || '').toLowerCase();
+                    let hits = 0;
+                    for (const qw of queryWords) {
+                        if (txtLow.includes(qw)) hits++;
+                    }
+                    if (hits > bestScore) {
+                        bestScore = hits;
+                        const pair = m.role === 'user'
+                            ? [m, full.messages[i + 1]]
+                            : [full.messages[i - 1], m];
+                        const u = pair[0] ? String(pair[0].text || '').replace(/\s+/g, ' ').slice(0, 140) : '';
+                        const a = pair[1] ? String(pair[1].text || '').replace(/\s+/g, ' ').slice(0, 160) : '';
+                        bestTurnText = `- [${sMeta.title}]: User asked "${u}" -> NORA: "${a}"`;
+                    }
+                }
+            }
+
+            if (!bestTurnText) {
+                const lastUser = [...full.messages].reverse().find(m => m.role === 'user');
+                const lastBot = [...full.messages].reverse().find(m => m.role === 'assistant');
+                const uTxt = lastUser ? String(lastUser.text || '').replace(/\s+/g, ' ').slice(0, 130) : '';
+                const aTxt = lastBot ? String(lastBot.text || '').replace(/\s+/g, ' ').slice(0, 150) : '';
+                bestTurnText = `- [${sMeta.title}]: User asked "${uTxt}" -> NORA: "${aTxt}"`;
+            }
+
+            scoredPrior.push({
+                score: bestScore,
+                updatedAt: new Date(sMeta.updatedAt || 0).getTime(),
+                line: bestTurnText
+            });
         }
 
+        scoredPrior.sort((a, b) => (b.score - a.score) || (b.updatedAt - a.updatedAt));
+        const priorLines = scoredPrior.slice(0, maxPriorSessions).map(item => item.line);
+
         return {
+            resolvedUserId: uid,
             activeMessages,
-            priorSummary: priorLines.join('\n').slice(0, 900)
+            priorSummary: priorLines.join('\n').slice(0, 1800)
         };
     }
 

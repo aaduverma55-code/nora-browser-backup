@@ -9,7 +9,10 @@ class PermissionManager {
         this.permFile = path.join(this.dataDir, 'nora-permissions.json');
 
         this.allowedPermissions = new Set([
-            "fullscreen"
+            "fullscreen",
+            "media",
+            "audioCapture",
+            "microphone"
         ]);
 
         this.blockedPermissions = new Set([
@@ -131,8 +134,8 @@ class PermissionManager {
                     return;
                 }
 
-                const url = webContents.getURL ? webContents.getURL() : '';
-                if ((permission === 'media' || permission === 'audioCapture' || permission === 'microphone') && (url.startsWith('file://') || url.startsWith('nora://'))) {
+                const url = (webContents && !webContents.isDestroyed() && webContents.getURL) ? webContents.getURL() : '';
+                if (permission === 'media' || permission === 'audioCapture' || permission === 'microphone') {
                     callback(true);
                     return;
                 }
@@ -151,11 +154,13 @@ class PermissionManager {
         );
 
         browserSession.setPermissionCheckHandler(
-            (webContents, permission) => {
-                const url = (webContents && webContents.getURL) ? webContents.getURL() : '';
-                if ((permission === 'media' || permission === 'audioCapture' || permission === 'microphone') && (url.startsWith('file://') || url.startsWith('nora://'))) {
+            (webContents, permission, requestingOrigin) => {
+                if (permission === 'media' || permission === 'audioCapture' || permission === 'microphone') {
                     return true;
                 }
+                const url = (webContents && !webContents.isDestroyed() && webContents.getURL)
+                    ? webContents.getURL()
+                    : (requestingOrigin || '');
                 const originDecision = this.getOriginPermission(url, permission);
                 if (originDecision === 'allow') return true;
                 if (originDecision === 'block') return false;

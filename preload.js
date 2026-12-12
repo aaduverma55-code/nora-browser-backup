@@ -1,4 +1,16 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+try {
+    if (webFrame && typeof webFrame.executeJavaScript === 'function') {
+        webFrame.executeJavaScript(`(() => {
+            try {
+                if (typeof Navigator !== 'undefined' && Navigator.prototype) {
+                    Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => undefined, configurable: true });
+                }
+            } catch (_) {}
+        })();`, true).catch(() => {});
+    }
+} catch (_) {}
 
 // ==========================================
 // NORA BROWSER - PRELOAD BRIDGE
@@ -41,6 +53,9 @@ contextBridge.exposeInMainWorld('noraAPI', {
     onTabClosed: (callback) => {
         ipcRenderer.on('tab:closed', (event, id) => callback(id));
     },
+    onTabSwitched: (callback) => {
+        ipcRenderer.on('tab:switched', (event, tab) => callback(tab));
+    },
 
     // Navigation
     goBack: () => ipcRenderer.invoke('navigation:back'),
@@ -81,6 +96,9 @@ contextBridge.exposeInMainWorld('noraAPI', {
     resetSettings: () => ipcRenderer.invoke('settings:reset'),
     onSettingsChanged: (callback) => {
         ipcRenderer.on('settings:changed', (event, key, value, all) => callback(key, value, all));
+    },
+    onShortcutTriggered: (callback) => {
+        ipcRenderer.on('shortcut:triggered', (_, payload) => callback(payload));
     },
 
     // PLAN B: Personalization Studio APIs
@@ -390,22 +408,35 @@ contextBridge.exposeInMainWorld('noraAPI', {
     clearAIConversation: () => ipcRenderer.invoke('ai:clear-conversation'),
     configureAI: (config) => ipcRenderer.invoke('ai:configure', config),
     getAIStatus: () => ipcRenderer.invoke('ai:get-status'),
-    askNora: (prompt, pageContext, requestId, userId, sessionId) => ipcRenderer.invoke('nora-ai:ask', prompt, pageContext, requestId, userId, sessionId),
-    clearNoraChat: (userId) => ipcRenderer.invoke('nora-ai:clear', userId),
+    askNora: (prompt, pageContext, requestId, userId, sessionId, tabId) => ipcRenderer.invoke('nora-ai:ask', prompt, pageContext, requestId, userId, sessionId, tabId),
+    clearNoraChat: (userId, tabId) => ipcRenderer.invoke('nora-ai:clear', userId, tabId),
     cancelNoraChat: (requestId) => ipcRenderer.invoke('nora-ai:cancel', requestId),
     getNoraAIStatus: () => ipcRenderer.invoke('nora-ai:status'),
-    transcribeNoraAudio: (audioBytes, mimeType) => ipcRenderer.invoke('nora-ai:transcribe-audio', audioBytes, mimeType),
+    transcribeNoraAudio: async (audioBytes, mimeType, language) => {
+        let payload = audioBytes;
+        if (typeof Blob !== 'undefined' && audioBytes instanceof Blob) {
+            const ab = await audioBytes.arrayBuffer();
+            payload = new Uint8Array(ab);
+        } else if (audioBytes instanceof ArrayBuffer) {
+            payload = new Uint8Array(audioBytes);
+        }
+        return ipcRenderer.invoke('nora-ai:transcribe-audio', payload, mimeType, language);
+    },
     extractNoraFileText: (payload) => ipcRenderer.invoke('nora-ai:extract-file-text', payload),
     copyToClipboard: (text) => ipcRenderer.invoke('clipboard:write-text', text),
     getNoraVoiceSettings: () => ipcRenderer.invoke('nora-voice:get-settings'),
     saveNoraVoiceSettings: (patch) => ipcRenderer.invoke('nora-voice:save-settings', patch),
     speakNoraNeural: (text, options) => ipcRenderer.invoke('nora:speak-neural', text, options),
+    cancelNoraTts: () => ipcRenderer.invoke('nora:tts-cancel'),
+    stopNoraTts: () => ipcRenderer.invoke('nora:tts:stop'),
+    stopNoraAudio: () => ipcRenderer.invoke('nora:stop-audio'),
+    ttsSpeakLocal: (text, options) => ipcRenderer.invoke('nora:tts-speak-local', text, options),
     getNoraChatState: () => ipcRenderer.invoke('nora-chat:get-state'),
     setNoraUser: (payload) => ipcRenderer.invoke('nora-chat:set-user', payload),
     switchNoraUser: (userId) => ipcRenderer.invoke('nora-chat:switch-user', userId),
     listNoraSessions: (userId) => ipcRenderer.invoke('nora-chat:list-sessions', userId),
-    getNoraSession: (userId, sessionId) => ipcRenderer.invoke('nora-chat:get-session', userId, sessionId),
-    newNoraSession: (userId, title) => ipcRenderer.invoke('nora-chat:new-session', userId, title),
+    getNoraSession: (userId, sessionId, tabId) => ipcRenderer.invoke('nora-chat:get-session', userId, sessionId, tabId),
+    newNoraSession: (userId, title, tabId) => ipcRenderer.invoke('nora-chat:new-session', userId, title, tabId),
     recordNoraExchange: (userId, sessionId, userText, assistantText) => ipcRenderer.invoke('nora-chat:record-exchange', userId, sessionId, userText, assistantText),
     renameNoraSession: (userId, sessionId, newTitle) => ipcRenderer.invoke('nora-chat:rename-session', userId, sessionId, newTitle),
     togglePinNoraSession: (userId, sessionId) => ipcRenderer.invoke('nora-chat:toggle-pin', userId, sessionId),
@@ -414,6 +445,9 @@ contextBridge.exposeInMainWorld('noraAPI', {
     getNoraAdminOverview: () => ipcRenderer.invoke('nora-chat:admin-overview'),
     getNoraAdminUserSessions: (userId) => ipcRenderer.invoke('nora-chat:admin-user-sessions', userId),
     getNoraAdminSessionDetail: (userId, sessionId) => ipcRenderer.invoke('nora-chat:admin-session-detail', userId, sessionId),
+    onNoraSearchStatus: (callback) => {
+        ipcRenderer.on('nora-ai:search-status', (_, data) => callback(data));
+    },
     onNoraStreamChunk: (callback) => {
         ipcRenderer.on('nora-ai:stream-chunk', (_, data) => callback(data));
     },
@@ -425,7 +459,7 @@ contextBridge.exposeInMainWorld('noraAPI', {
     },
     setRightPanelWidth: (width) => ipcRenderer.invoke('view:set-right-panel', width),
     scrollActivePage: (direction) => ipcRenderer.invoke('view:scroll', direction),
-    getActiveTabContext: () => ipcRenderer.invoke('view:get-active-context'),
+    getActiveTabContext: (options) => ipcRenderer.invoke('view:get-active-context', options),
     getHomeCustomization: () => ipcRenderer.invoke('home:get-customization'),
     saveHomeCustomization: (patch) => ipcRenderer.invoke('home:save-customization', patch),
     saveHomeWallpaper: (payload) => ipcRenderer.invoke('home:save-wallpaper', payload),
@@ -448,6 +482,7 @@ contextBridge.exposeInMainWorld('noraAPI', {
     connectVpn: () => ipcRenderer.invoke('vpn:connect'),
     disconnectVpn: () => ipcRenderer.invoke('vpn:disconnect'),
     testVpnConnection: (host, port) => ipcRenderer.invoke('vpn:test-connection', host, port),
+    verifyVpnProvider: (targetIp) => ipcRenderer.invoke('vpn:verify-provider', targetIp),
     getVpnClientPublicKey: () => ipcRenderer.invoke('vpn:get-client-public-key'),
     listVpnServers: (filter) => ipcRenderer.invoke('vpn:list-servers', filter),
     registerVpnPeer: (serverId, clientPublicKey) => ipcRenderer.invoke('vpn:register-peer', serverId, clientPublicKey),
@@ -461,7 +496,10 @@ contextBridge.exposeInMainWorld('noraAPI', {
     getNoraAuthStatus: () => ipcRenderer.invoke('nora-auth:status'),
     signInNoraWithGoogle: () => ipcRenderer.invoke('nora-auth:signin'),
     signUpNoraWithGoogle: () => ipcRenderer.invoke('nora-auth:signup'),
+    signInNoraLocal: (payload) => ipcRenderer.invoke('nora-auth:local-signin', payload),
     signOutNora: () => ipcRenderer.invoke('nora-auth:signout'),
+    switchNoraAccount: (email) => ipcRenderer.invoke('nora-auth:switch-account', email),
+    removeNoraAccount: (email) => ipcRenderer.invoke('nora-auth:remove-account', email),
     saveNoraAuthClientId: (clientId) => ipcRenderer.invoke('nora-auth:save-client-id', clientId),
     onNoraAuthUpdated: (callback) => {
         ipcRenderer.on('nora-auth:updated', (_, status) => callback(status));
@@ -475,5 +513,9 @@ contextBridge.exposeInMainWorld('noraAPI', {
     getOmniboxSuggestions: (query) => ipcRenderer.invoke('search:trending-and-suggest', query),
     removeHistoryUrl: (url) => ipcRenderer.invoke('history:remove-url', url),
     adminVpnGetStats: () => ipcRenderer.invoke('vpn:admin-get-stats'),
-    adminVpnCheckHealth: (id) => ipcRenderer.invoke('vpn:admin-check-health', id)
+    adminVpnCheckHealth: (id) => ipcRenderer.invoke('vpn:admin-check-health', id),
+    helpGetSystemInfo: () => ipcRenderer.invoke('help:get-system-info'),
+    helpSaveReport: (reportText) => ipcRenderer.invoke('help:save-report', reportText),
+    helpClearCache: () => ipcRenderer.invoke('help:clear-cache'),
+    helpOpenExternal: (url) => ipcRenderer.invoke('help:open-external', url)
 });

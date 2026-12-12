@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NORA VPN — Server Registry & Admin Console</title>
+  <link rel="stylesheet" href="vpn-admin.css">
+</head>
+<body>
+  <div class="vpn-admin-container">
+    <!-- Header -->
+    <header class="vpn-admin-header">
+      <div class="header-branding">
+        <svg class="wolf-logo" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M24 4L32 16L42 12L36 28L40 40L24 44L8 40L12 28L6 12L16 16L24 4Z" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" fill="rgba(56, 189, 248, 0.1)"/>
+          <circle cx="18" cy="24" r="2" fill="#38bdf8"/>
+          <circle cx="30" cy="24" r="2" fill="#38bdf8"/>
+        </svg>
+        <div class="header-titles">
+          <h1>NORA VPN Admin Console</h1>
+          <p>Global Server Registry, WireGuard Peer Allocation & Node Health</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="backend-badge" id="backend-status-badge">● Backend Online</span>
+        <button id="btn-add-server" class="btn-primary">+ Add VPN Server</button>
+      </div>
+    </header>
+
+    <!-- Stats Grid -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Registered Nodes</div>
+        <div class="stat-value" id="stat-total-servers">11</div>
+        <div class="stat-sub">Across 9 Target Countries</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Online / Active Nodes</div>
+        <div class="stat-value stat-success" id="stat-online-servers">0</div>
+        <div class="stat-sub">Live UDP Handshake</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Awaiting Configuration</div>
+        <div class="stat-value stat-warning" id="stat-awaiting-servers">11</div>
+        <div class="stat-sub">Zero Fake Servers Guarantee</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Active Tunnel Sessions</div>
+        <div class="stat-value stat-info" id="stat-active-sessions">0</div>
+        <div class="stat-sub">Allocated 10.66.0.0/24 IPs</div>
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <main class="vpn-admin-main">
+      <div class="table-card">
+        <div class="table-header">
+          <h2>Global VPN Server Registry</h2>
+          <div class="table-controls">
+            <input type="text" id="server-search" placeholder="Filter by country or city..." />
+            <button id="btn-refresh" class="btn-secondary">↻ Refresh Status</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="servers-table">
+            <thead>
+              <tr>
+                <th>Location</th>
+                <th>Status</th>
+                <th>Endpoint (IP:Port)</th>
+                <th>WireGuard Public Key</th>
+                <th>Ping / Health</th>
+                <th>Capacity</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="servers-tbody">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Turnkey Deployment Instructions -->
+      <div class="deploy-card">
+        <div class="deploy-header">
+          <h3>🚀 Turnkey Server Deployment (Debian / Ubuntu VPS)</h3>
+          <span class="deploy-tag">WireGuard RFC 7748</span>
+        </div>
+        <p>Deploy genuine WireGuard exit nodes on your remote servers with one command. Once finished, copy the generated IP, Port and Public Key into the Configure Node modal above:</p>
+        <div class="code-box">
+          <code>curl -sSL https://raw.githubusercontent.com/nora-browser/vpn/main/vpn-server-setup.sh | sudo bash</code>
+          <button class="btn-copy" id="btn-copy-deploy">Copy Command</button>
+        </div>
+        <p class="deploy-local-note">Local script location: <code>vpn-backend/scripts/vpn-server-setup.sh</code></p>
+      </div>
+    </main>
+
+    <!-- Configure / Add Server Modal -->
+    <div class="modal-backdrop" id="server-modal" style="display: none;">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="modal-title">Configure VPN Node</h3>
+          <button class="btn-close" id="btn-close-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="edit-server-id" />
+          <div class="form-group">
+            <label>Server Name</label>
+            <input type="text" id="server-name" placeholder="e.g. India - Mumbai Node 1" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Country</label>
+              <input type="text" id="server-country" placeholder="e.g. India" />
+            </div>
+            <div class="form-group">
+              <label>City</label>
+              <input type="text" id="server-city" placeholder="e.g. Mumbai" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Public IP / Endpoint</label>
+              <input type="text" id="server-endpoint" placeholder="e.g. 198.51.100.1" />
+            </div>
+            <div class="form-group">
+              <label>WireGuard Port</label>
+              <input type="number" id="server-port" value="51820" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Server WireGuard Public Key (Curve25519 44-char base64)</label>
+            <input type="text" id="server-pubkey" placeholder="e.g. 4Wn49R+fSsmJ1/Q0B5QjR+o/62iY8i6yZz7bKk8qX0E=" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>DNS Resolvers</label>
+              <input type="text" id="server-dns" value="1.1.1.1, 1.0.0.1" />
+            </div>
+            <div class="form-group">
+              <label>Max Session Capacity</label>
+              <input type="number" id="server-max-sessions" value="500" />
+            </div>
+          </div>
+          <div class="form-message" id="modal-form-message"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-secondary" id="btn-cancel-modal">Cancel</button>
+          <button class="btn-primary" id="btn-save-server">Save Node</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vpn-admin.js"></script>
+</body>
+</html>

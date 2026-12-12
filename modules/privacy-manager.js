@@ -105,6 +105,34 @@ const KNOWN_TRACKERS = [
     'webminepool.com'
 ];
 
+const GOOGLE_AUTH_FIREFOX_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
+
+function isGoogleDomainUrl(rawUrl) {
+    try {
+        const host = new URL(rawUrl).hostname.toLowerCase();
+        return host === 'accounts.google.com' || host === 'google.com' || host.endsWith('.google.com');
+    } catch (_) {
+        return false;
+    }
+}
+
+function isProtectedGoogleInfraHost(hostname) {
+    if (!hostname) return false;
+    return hostname === 'accounts.google.com' ||
+        hostname === 'gds.google.com' ||
+        hostname === 'myaccount.google.com' ||
+        hostname === 'consent.google.com' ||
+        hostname === 'ogs.google.com' ||
+        hostname === 'www.google.com' ||
+        hostname === 'play.google.com' ||
+        hostname === 'gstatic.com' ||
+        hostname.endsWith('.gstatic.com') ||
+        hostname === 'apis.google.com' ||
+        hostname === 'accounts.youtube.com' ||
+        hostname === 'clients6.google.com' ||
+        hostname.endsWith('.clients6.google.com');
+}
+
 class PrivacyManager {
     constructor(options = {}) {
         this.dataDir = options.dataDir || path.join(__dirname, '../data');
@@ -123,6 +151,7 @@ class PrivacyManager {
             siteShields: {} // { 'example.com': { enabled: true/false } }
         };
         this.privateSessions = new Map(); // id -> session
+        this.attachedSessions = new WeakSet();
         this.initialized = false;
         this.loadSettings();
     }
@@ -167,9 +196,15 @@ class PrivacyManager {
             if (!reqUrl || reqUrl.startsWith('devtools:') || reqUrl.startsWith('nora:') || reqUrl.startsWith('file:')) {
                 return false;
             }
+            if (details.resourceType === 'mainFrame') {
+                return false;
+            }
 
             const parsed = new URL(reqUrl);
             const hostname = parsed.hostname.toLowerCase();
+            if (isProtectedGoogleInfraHost(hostname)) {
+                return false;
+            }
             const topOrigin = details.initiator || '';
             let topHost = '';
             if (topOrigin) {
@@ -198,55 +233,97 @@ class PrivacyManager {
     }
 
     /**
+     * Allow cookies on same-site families & OAuth/SSO/login providers so website sign-in works cleanly.
+     */
+    isAuthOrSameFamily(reqUrl, initUrl) {
+        try {
+            const reqHost = new URL(reqUrl).hostname.toLowerCase();
+            const initHost = new URL(initUrl).hostname.toLowerCase();
+            if (!reqHost || !initHost) return true;
+            if (reqHost === initHost || reqHost.endsWith('.' + initHost) || initHost.endsWith('.' + reqHost)) {
+                return true;
+            }
+            const googleFamily = /(^|\.)(google\.com|youtube\.com|youtu\.be|googleapis\.com|gstatic\.com|googleusercontent\.com|accounts\.google\.com|accounts\.youtube\.com)$/i;
+            if (googleFamily.test(reqHost) && googleFamily.test(initHost)) {
+                return true;
+            }
+            const authHostPattern = /^(accounts\.google\.com|apis\.google\.com|accounts\.youtube\.com|github\.com|api\.github\.com|reddit\.com|www\.reddit\.com|oauth\.reddit\.com|accounts\.reddit\.com|login\.microsoftonline\.com|login\.live\.com|appleid\.apple\.com|discord\.com|x\.com|twitter\.com|challenges\.cloudflare\.com)$/i;
+            const authDomainSuffix = /(\.|^)(auth0\.com|okta\.com|onelogin\.com|okta-emea\.com|b2clogin\.com|recaptcha\.net|hcaptcha\.com)$/i;
+            if (authHostPattern.test(reqHost) || authDomainSuffix.test(reqHost) || authHostPattern.test(initHost)) {
+                return true;
+            }
+            if (/\/(oauth2?|auth|login|signin|sso)\b/i.test(reqUrl)) {
+                return true;
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    /**
      * Attach network filters to an Electron session
      */
     attachToSession(targetSession) {
         if (!targetSession || !targetSession.webRequest) return;
+        if (this.attachedSessions.has(targetSession)) return;
+        this.attachedSessions.add(targetSession);
 
         // 1. Request filtering: Tracking protection
         targetSession.webRequest.onBeforeRequest((details, callback) => {
             callback({ cancel: this.checkRequest(details) });
         });
 
-        // 2. Header filtering: DNT, GPC, and Third-Party Cookie blocking
+        // 2. Header filtering: Google Firefox UA / clean Client Hints, DNT, GPC, and Third-Party Cookie blocking (preserving SSO/OAuth)
         targetSession.webRequest.onBeforeSendHeaders((details, callback) => {
             const requestHeaders = { ...details.requestHeaders };
+            const isGoogleRequest = isGoogleDomainUrl(details.url) ||
+                (details.initiator && isGoogleDomainUrl(details.initiator) && (() => {
+                    try {
+                        const h = new URL(details.url).hostname.toLowerCase();
+                        return h === 'gstatic.com' || h.endsWith('.gstatic.com') || h === 'accounts.youtube.com';
+                    } catch (_) { return false; }
+                })());
 
-            if (this.settings.doNotTrackEnabled) {
-                requestHeaders['DNT'] = '1';
-            }
-            if (this.settings.globalPrivacyControlEnabled) {
-                requestHeaders['Sec-GPC'] = '1';
-            }
-
-            // Third-party cookie blocking
-            if (this.settings.thirdPartyCookiesBlocked && details.initiator) {
-                try {
-                    const reqHost = new URL(details.url).hostname.toLowerCase();
-                    const initHost = new URL(details.initiator).hostname.toLowerCase();
-                    if (reqHost && initHost && !reqHost.endsWith(initHost) && !initHost.endsWith(reqHost)) {
-                        delete requestHeaders['Cookie'];
-                        this.stats.totalCookiesBlocked++;
+            if (isGoogleRequest) {
+                for (const key of Object.keys(requestHeaders)) {
+                    const lower = key.toLowerCase();
+                    if (lower === 'user-agent' || lower.startsWith('sec-ch-ua') || lower === 'x-requested-with') {
+                        delete requestHeaders[key];
                     }
-                } catch (e) {}
+                }
+                requestHeaders['User-Agent'] = GOOGLE_AUTH_FIREFOX_UA;
+            } else {
+                const uaKey = Object.keys(requestHeaders).find(k => k.toLowerCase() === 'user-agent');
+                if (uaKey && typeof requestHeaders[uaKey] === 'string' && /Electron|NORA/i.test(requestHeaders[uaKey])) {
+                    requestHeaders[uaKey] = requestHeaders[uaKey]
+                        .replace(/\s*Electron\/[^\s]+/gi, '')
+                        .replace(/\s*nora(?:-browser)?\/[^\s]+/gi, '')
+                        .trim();
+                }
+                if (this.settings.doNotTrackEnabled) {
+                    requestHeaders['DNT'] = '1';
+                }
+                if (this.settings.globalPrivacyControlEnabled) {
+                    requestHeaders['Sec-GPC'] = '1';
+                }
+            }
+
+            // Third-party cookie blocking (exempt Google domain & OAuth/SSO/same-ecosystem requests)
+            if (this.settings.thirdPartyCookiesBlocked && details.initiator && !isGoogleDomainUrl(details.url) && !this.isAuthOrSameFamily(details.url, details.initiator)) {
+                delete requestHeaders['Cookie'];
+                delete requestHeaders['cookie'];
+                this.stats.totalCookiesBlocked++;
             }
 
             callback({ cancel: false, requestHeaders });
         });
 
-        // 3. Response headers: Strip third-party Set-Cookie if enabled
+        // 3. Response headers: Strip third-party Set-Cookie if enabled (preserving Google & SSO/OAuth)
         targetSession.webRequest.onHeadersReceived((details, callback) => {
             const responseHeaders = { ...details.responseHeaders };
 
-            if (this.settings.thirdPartyCookiesBlocked && details.initiator) {
-                try {
-                    const reqHost = new URL(details.url).hostname.toLowerCase();
-                    const initHost = new URL(details.initiator).hostname.toLowerCase();
-                    if (reqHost && initHost && !reqHost.endsWith(initHost) && !initHost.endsWith(reqHost)) {
-                        delete responseHeaders['Set-Cookie'];
-                        delete responseHeaders['set-cookie'];
-                    }
-                } catch (e) {}
+            if (this.settings.thirdPartyCookiesBlocked && details.initiator && !isGoogleDomainUrl(details.url) && !this.isAuthOrSameFamily(details.url, details.initiator)) {
+                delete responseHeaders['Set-Cookie'];
+                delete responseHeaders['set-cookie'];
             }
 
             callback({ cancel: false, responseHeaders });

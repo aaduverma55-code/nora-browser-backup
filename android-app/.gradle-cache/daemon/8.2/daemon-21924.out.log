@@ -1,0 +1,227 @@
+2026-12-01T20:05:33.971+0530 [DEBUG] [org.gradle.launcher.daemon.bootstrap.DaemonMain] Assuming the daemon was started with following jvm opts: [--add-opens=java.base/java.util=ALL-UNNAMED, --add-opens=java.base/java.lang=ALL-UNNAMED, --add-opens=java.base/java.lang.invoke=ALL-UNNAMED, --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED, --add-opens=java.base/java.nio.charset=ALL-UNNAMED, --add-opens=java.base/java.net=ALL-UNNAMED, --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED, -Xmx2048m, -Dfile.encoding=UTF-8, -Duser.country=US, -Duser.language=en, -Duser.variant]
+2026-12-01T20:05:34.289+0530 [DEBUG] [org.gradle.internal.nativeintegration.services.NativeServices] Native-platform posix files integration is not available. Continuing with fallback.
+2026-12-01T20:05:34.319+0530 [INFO] [org.gradle.launcher.daemon.server.Daemon] start() called on daemon - DefaultDaemonContext[uid=fa006aae-f26a-42a1-98bf-e328088b8c70,javaHome=E:\nora brower\jdk-17,daemonRegistryDir=E:\nora brower\android-app\.gradle-cache\daemon,pid=21924,idleTimeout=120000,priority=NORMAL,applyInstrumentationAgent=true,daemonOpts=--add-opens=java.base/java.util=ALL-UNNAMED,--add-opens=java.base/java.lang=ALL-UNNAMED,--add-opens=java.base/java.lang.invoke=ALL-UNNAMED,--add-opens=java.prefs/java.util.prefs=ALL-UNNAMED,--add-opens=java.base/java.nio.charset=ALL-UNNAMED,--add-opens=java.base/java.net=ALL-UNNAMED,--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED,-Xmx2048m,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]
+2026-12-01T20:05:34.487+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Software Loopback Interface 1
+2026-12-01T20:05:34.491+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? true
+2026-12-01T20:05:34.492+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding loopback address /127.0.0.1
+2026-12-01T20:05:34.492+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding loopback address /0:0:0:0:0:0:0:1
+2026-12-01T20:05:34.493+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft 6to4 Adapter
+2026-12-01T20:05:34.497+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.499+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IP)
+2026-12-01T20:05:34.503+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.503+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft IP-HTTPS Platform Adapter
+2026-12-01T20:05:34.507+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.507+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (SSTP)
+2026-12-01T20:05:34.510+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.510+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (PPTP)
+2026-12-01T20:05:34.513+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.513+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter #2
+2026-12-01T20:05:34.519+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.519+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /fe80:0:0:0:2d09:7c06:a513:ce6d%wlan0
+2026-12-01T20:05:34.519+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter
+2026-12-01T20:05:34.523+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.524+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /fe80:0:0:0:a694:d8be:7175:24b2%wlan1
+2026-12-01T20:05:34.524+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Teredo Tunneling Adapter
+2026-12-01T20:05:34.528+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.529+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (L2TP)
+2026-12-01T20:05:34.535+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.535+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IPv6)
+2026-12-01T20:05:34.539+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.539+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (PPPOE)
+2026-12-01T20:05:34.543+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.544+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Ethernet Connection (4) I219-LM
+2026-12-01T20:05:34.556+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.557+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /fe80:0:0:0:ef0c:5317:29c5:a73e%eth2
+2026-12-01T20:05:34.557+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Dual Band Wireless-AC 8265
+2026-12-01T20:05:34.560+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.560+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /10.90.242.151
+2026-12-01T20:05:34.560+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /2409:40d6:3d:7ebb:ae27:45fd:5f70:3e6
+2026-12-01T20:05:34.561+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /2409:40d6:3d:7ebb:39df:a218:7f99:9508
+2026-12-01T20:05:34.561+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding remote address /fe80:0:0:0:cfc3:f9d5:80a7:2d6f%wlan2
+2026-12-01T20:05:34.561+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IKEv2)
+2026-12-01T20:05:34.566+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.566+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Kernel Debug Network Adapter
+2026-12-01T20:05:34.570+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.570+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Bluetooth Device (Personal Area Network)
+2026-12-01T20:05:34.574+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.574+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (Network Monitor)
+2026-12-01T20:05:34.577+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.577+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Ethernet Connection (4) I219-LM-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.580+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.580+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Ethernet Connection (4) I219-LM-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.586+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.587+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Ethernet Connection (4) I219-LM-WFP 802.3 MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.589+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.590+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Dual Band Wireless-AC 8265-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.592+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.592+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Dual Band Wireless-AC 8265-Virtual WiFi Filter Driver-0000
+2026-12-01T20:05:34.595+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.595+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Dual Band Wireless-AC 8265-Native WiFi Filter Driver-0000
+2026-12-01T20:05:34.601+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.601+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Dual Band Wireless-AC 8265-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.604+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.605+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Intel(R) Dual Band Wireless-AC 8265-WFP 802.3 MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.609+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.609+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.613+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.613+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter-Native WiFi Filter Driver-0000
+2026-12-01T20:05:34.618+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.619+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.622+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.622+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter-WFP 802.3 MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.625+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.625+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IP)-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.628+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.628+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IP)-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.631+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.631+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IPv6)-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.636+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.636+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (IPv6)-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.640+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.640+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (Network Monitor)-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.644+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.644+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface WAN Miniport (Network Monitor)-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.647+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.648+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter #2-WFP Native MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.653+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.654+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter #2-Native WiFi Filter Driver-0000
+2026-12-01T20:05:34.657+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.658+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter #2-QoS Packet Scheduler-0000
+2026-12-01T20:05:34.661+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.661+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Adding IP addresses for network interface Microsoft Wi-Fi Direct Virtual Adapter #2-WFP 802.3 MAC Layer LightWeight Filter-0000
+2026-12-01T20:05:34.664+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.InetAddresses] Is this a loopback interface? false
+2026-12-01T20:05:34.677+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.TcpIncomingConnector] Listening on [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]].
+2026-12-01T20:05:34.704+0530 [DEBUG] [org.gradle.launcher.daemon.server.Daemon] Daemon starting at: Tue Dec 01 20:05:34 IST 2026, with address: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]]
+2026-12-01T20:05:34.704+0530 [INFO] [org.gradle.launcher.daemon.server.DaemonRegistryUpdater] Advertising the daemon address to the clients: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]]
+2026-12-01T20:05:34.705+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonRegistryUpdater] Advertised daemon context: DefaultDaemonContext[uid=fa006aae-f26a-42a1-98bf-e328088b8c70,javaHome=E:\nora brower\jdk-17,daemonRegistryDir=E:\nora brower\android-app\.gradle-cache\daemon,pid=21924,idleTimeout=120000,priority=NORMAL,applyInstrumentationAgent=true,daemonOpts=--add-opens=java.base/java.util=ALL-UNNAMED,--add-opens=java.base/java.lang=ALL-UNNAMED,--add-opens=java.base/java.lang.invoke=ALL-UNNAMED,--add-opens=java.prefs/java.util.prefs=ALL-UNNAMED,--add-opens=java.base/java.nio.charset=ALL-UNNAMED,--add-opens=java.base/java.net=ALL-UNNAMED,--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED,-Xmx2048m,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]
+2026-12-01T20:05:34.706+0530 [DEBUG] [org.gradle.launcher.daemon.registry.PersistentDaemonRegistry] Storing daemon address: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]], context: DefaultDaemonContext[uid=fa006aae-f26a-42a1-98bf-e328088b8c70,javaHome=E:\nora brower\jdk-17,daemonRegistryDir=E:\nora brower\android-app\.gradle-cache\daemon,pid=21924,idleTimeout=120000,priority=NORMAL,applyInstrumentationAgent=true,daemonOpts=--add-opens=java.base/java.util=ALL-UNNAMED,--add-opens=java.base/java.lang=ALL-UNNAMED,--add-opens=java.base/java.lang.invoke=ALL-UNNAMED,--add-opens=java.prefs/java.util.prefs=ALL-UNNAMED,--add-opens=java.base/java.nio.charset=ALL-UNNAMED,--add-opens=java.base/java.net=ALL-UNNAMED,--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED,-Xmx2048m,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]
+2026-12-01T20:05:34.751+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Waiting to acquire exclusive lock on daemon addresses registry.
+2026-12-01T20:05:34.763+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Lock acquired on daemon addresses registry.
+2026-12-01T20:05:34.803+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on daemon addresses registry.
+2026-12-01T20:05:34.809+0530 [LIFECYCLE] [org.gradle.launcher.daemon.server.Daemon] Daemon server started.
+2026-12-01T20:05:34.812+0530 [DEBUG] [org.gradle.launcher.daemon.bootstrap.DaemonStartupCommunication] Completed writing the daemon greeting. Closing streams...
+2026-12-01T20:05:34.827+0530 [DEBUG] [org.gradle.launcher.daemon.server.Daemon] stopOnExpiration() called on daemon
+2026-12-01T20:05:34.829+0530 [DEBUG] [org.gradle.launcher.daemon.server.Daemon] awaitExpiration() called on daemon
+2026-12-01T20:05:34.830+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon is running. Sleeping until state changes.
+2026-12-01T20:05:35.092+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.TcpIncomingConnector] Accepted connection from /127.0.0.1:52443 to /127.0.0.1:59284.
+2026-12-01T20:05:35.294+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 21: received class org.gradle.launcher.daemon.protocol.Build
+2026-12-01T20:05:35.294+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultDaemonConnection] thread 21: Received non-IO message from client: Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}
+2026-12-01T20:05:35.294+0530 [INFO] [org.gradle.launcher.daemon.server.DefaultIncomingConnectionHandler] Received command: Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}.
+2026-12-01T20:05:35.295+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultIncomingConnectionHandler] Starting executing command: Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app} with connection: socket connection from /127.0.0.1:59284 to /127.0.0.1:52443.
+2026-12-01T20:05:35.300+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Command execution: started DaemonCommandExecution[command = Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}, connection = DefaultDaemonConnection: socket connection from /127.0.0.1:59284 to /127.0.0.1:52443] after 0.0 minutes of idle
+2026-12-01T20:05:35.301+0530 [INFO] [org.gradle.launcher.daemon.server.DaemonRegistryUpdater] Marking the daemon as busy, address: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]]
+2026-12-01T20:05:35.301+0530 [DEBUG] [org.gradle.launcher.daemon.registry.PersistentDaemonRegistry] Marking busy by address: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]]
+2026-12-01T20:05:35.303+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Waiting to acquire exclusive lock on daemon addresses registry.
+2026-12-01T20:05:35.303+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Lock acquired on daemon addresses registry.
+2026-12-01T20:05:35.327+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on daemon addresses registry.
+2026-12-01T20:05:35.330+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] resetting idle timer
+2026-12-01T20:05:35.331+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon is running. Sleeping until state changes.
+2026-12-01T20:05:35.334+0530 [INFO] [org.gradle.launcher.daemon.server.exec.StartBuildOrRespondWithBusy] Daemon is about to start building Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}. Dispatching build started information...
+2026-12-01T20:05:35.335+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 23: dispatching org.gradle.launcher.daemon.protocol.BuildStarted@1a338f44
+2026-12-01T20:05:35.340+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.EstablishBuildEnvironment] Configuring env variables: [PATH, USERDOMAIN_ROAMINGPROFILE, ANTIGRAVITY_APP_DATA_DIR, PROCESSOR_LEVEL, ANTIGRAVITY_CONVERSATION_ID, ANTIGRAVITY_LS_ADDRESS, AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP, ANTIGRAVITY_CSRF_TOKEN, GIT_PAGER, SESSIONNAME, ALLUSERSPROFILE, PROCESSOR_ARCHITECTURE, ANTIGRAVITY_PROJECT_ID, ANDROID_HOME, PSModulePath, SystemDrive, =E:, DIRNAME, USERNAME, ANTIGRAVITY_LS_VERSION, ProgramFiles(x86), APP_HOME, DEFAULT_JVM_OPTS, PATHEXT, DriverData, OneDriveConsumer, PAGER, ProgramData, CHROME_DEVTOOLS_MCP_JS, ProgramW6432, HOMEPATH, PROCESSOR_IDENTIFIER, ProgramFiles, PUBLIC, windir, ZES_ENABLE_SYSMAN, ANTIGRAVITY_SOURCE_METADATA, LOCALAPPDATA, ChocolateyLastPathUpdate, CHROME_DEVTOOLS_MCP_NO_CONFIG_DISCOVERY, USERDOMAIN, LOGONSERVER, JAVA_HOME, PROMPT, ANTIGRAVITY_TRAJECTORY_ID, GIT_EDITOR, TERM, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS, PYTHONUTF8, OneDrive, APPDATA, GRADLE_USER_HOME, JAVA_TOOL_OPTIONS, JAVA_EXE, ChocolateyInstall, CommonProgramFiles, OS, ANTIGRAVITY_AGENTAPI_EXE, COMPUTERNAME, ANDROID_SDK_ROOT, ANDROID_USER_HOME, PROCESSOR_REVISION, CLASSPATH, CommonProgramW6432, ComSpec, APP_BASE_NAME, EFC_1240, SystemRoot, TEMP, HOMEDRIVE, USERPROFILE, TMP, CommonProgramFiles(x86), NUMBER_OF_PROCESSORS, CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS, ANTIGRAVITY_AGENT]
+2026-12-01T20:05:35.352+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.LogToClient] About to start relaying all logs to the client via the connection.
+2026-12-01T20:05:35.352+0530 [INFO] [org.gradle.launcher.daemon.server.exec.LogToClient] The client will now receive all logging from the daemon (pid: 21924). The daemon log file: E:\nora brower\android-app\.gradle-cache\daemon\8.2\daemon-21924.out.log
+2026-12-01T20:05:35.356+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.RequestStopIfSingleUsedDaemon] Requesting daemon stop after processing Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}
+2026-12-01T20:05:35.356+0530 [LIFECYCLE] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Daemon will be stopped at the end of the build 
+2026-12-01T20:05:35.356+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Stop as soon as idle requested. The daemon is busy: true
+2026-12-01T20:05:35.357+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon stop has been requested. Sleeping until state changes.
+2026-12-01T20:05:35.359+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] The daemon has started executing the build.
+2026-12-01T20:05:35.359+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] Executing build with daemon context: DefaultDaemonContext[uid=fa006aae-f26a-42a1-98bf-e328088b8c70,javaHome=E:\nora brower\jdk-17,daemonRegistryDir=E:\nora brower\android-app\.gradle-cache\daemon,pid=21924,idleTimeout=120000,priority=NORMAL,applyInstrumentationAgent=true,daemonOpts=--add-opens=java.base/java.util=ALL-UNNAMED,--add-opens=java.base/java.lang=ALL-UNNAMED,--add-opens=java.base/java.lang.invoke=ALL-UNNAMED,--add-opens=java.prefs/java.util.prefs=ALL-UNNAMED,--add-opens=java.base/java.nio.charset=ALL-UNNAMED,--add-opens=java.base/java.net=ALL-UNNAMED,--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED,-Xmx2048m,-Dfile.encoding=UTF-8,-Duser.country=US,-Duser.language=en,-Duser.variant]
+useNewCruncher has been deprecated. It will be removed in a future version of the gradle plugin. New cruncher is now always enabled.
+package="com.norabrowser" found in source AndroidManifest.xml: E:\nora brower\android-app\app\src\main\AndroidManifest.xml.
+Setting the namespace via the package attribute in the source AndroidManifest.xml is no longer supported, and the value is ignored.
+Recommendation: remove package="com.norabrowser" from the source AndroidManifest.xml: E:\nora brower\android-app\app\src\main\AndroidManifest.xml.
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:processDebugResources'.
+> A failure occurred while executing com.android.build.gradle.internal.res.LinkApplicationAndroidResourcesTask$TaskAction
+   > Android resource linking failed
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-mdpi\ic_launcher.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-mdpi\ic_launcher_round.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-hdpi\ic_launcher.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-hdpi\ic_launcher_round.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-xhdpi\ic_launcher.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-xhdpi\ic_launcher_round.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-xxhdpi\ic_launcher.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-xxhdpi\ic_launcher_round.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-xxxhdpi\ic_launcher.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+     ERROR: E:\nora brower\android-app\app\src\main\res\mipmap-xxxhdpi\ic_launcher_round.xml: AAPT: error: <adaptive-icon> elements require a sdk version of at least 26.
+         
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 10m 15s
+20 actionable tasks: 20 executed
+2026-12-01T20:15:49.075+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] The daemon has finished executing the build.
+2026-12-01T20:15:49.095+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon stop has been requested. Sleeping until state changes.
+2026-12-01T20:15:49.096+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Command execution: finished waiting for DaemonCommandExecution[command = Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}, connection = DefaultDaemonConnection: socket connection from /127.0.0.1:59284 to /127.0.0.1:52443]. Result org.gradle.launcher.daemon.server.DaemonStateCoordinator@1da876d4 with state StopRequested
+2026-12-01T20:15:49.097+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Command execution: completed DaemonCommandExecution[command = Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}, connection = DefaultDaemonConnection: socket connection from /127.0.0.1:59284 to /127.0.0.1:52443]
+2026-12-01T20:15:49.097+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] resetting idle timer
+2026-12-01T20:15:49.097+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Marking daemon stopped due to command completed and stop requested. The daemon is running a build: false
+2026-12-01T20:15:49.097+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon has stopped.
+2026-12-01T20:15:49.097+0530 [DEBUG] [org.gradle.launcher.daemon.server.Daemon] stop() called on daemon
+2026-12-01T20:15:49.097+0530 [DEBUG] [org.gradle.launcher.daemon.server.exec.ReturnResult] Daemon is dispatching the build result: Success[value=org.gradle.launcher.exec.BuildActionResult@1c7a9fb6]
+2026-12-01T20:15:49.098+0530 [INFO] [org.gradle.launcher.daemon.server.Daemon] Stop requested. Daemon is removing its presence from the registry...
+2026-12-01T20:15:49.098+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 20: dispatching Success[value=org.gradle.launcher.exec.BuildActionResult@1c7a9fb6]
+2026-12-01T20:15:49.098+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonRegistryUpdater] Removing our presence to clients, eg. removing this address from the registry: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]]
+2026-12-01T20:15:49.099+0530 [DEBUG] [org.gradle.launcher.daemon.registry.PersistentDaemonRegistry] Removing daemon address: [4adfc7b8-22a3-4a3e-aee1-9aefca19a8d8 port:59284, addresses:[localhost/127.0.0.1]]
+2026-12-01T20:15:49.100+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Waiting to acquire exclusive lock on daemon addresses registry.
+2026-12-01T20:15:49.101+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Lock acquired on daemon addresses registry.
+2026-12-01T20:15:49.132+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultIncomingConnectionHandler] Finishing executing command: Build{id=905a51d5-0ef4-4161-8edb-df9b5c69e7cb, currentDir=E:\nora brower\android-app}
+2026-12-01T20:15:49.207+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on daemon addresses registry.
+2026-12-01T20:15:49.251+0530 [DEBUG] [org.gradle.launcher.daemon.server.DaemonRegistryUpdater] Address removed from registry.
+2026-12-01T20:15:49.417+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 21: received class org.gradle.launcher.daemon.protocol.CloseInput
+2026-12-01T20:15:49.417+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultDaemonConnection] thread 21: Received IO message from client: org.gradle.launcher.daemon.protocol.CloseInput@76dfa50
+2026-12-01T20:15:49.417+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 21: received class org.gradle.launcher.daemon.protocol.Finished
+2026-12-01T20:15:49.417+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultDaemonConnection] thread 21: Received non-IO message from client: org.gradle.launcher.daemon.protocol.Finished@236c5d86
+2026-12-01T20:15:49.418+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultIncomingConnectionHandler] Received finished message: org.gradle.launcher.daemon.protocol.Finished@236c5d86
+2026-12-01T20:15:49.418+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 20: stopping connection
+2026-12-01T20:15:49.419+0530 [DEBUG] [org.gradle.internal.remote.internal.inet.SocketConnection] Discarding EOFException: java.io.EOFException
+2026-12-01T20:15:49.419+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 21: received null
+2026-12-01T20:15:49.419+0530 [DEBUG] [org.gradle.launcher.daemon.server.DefaultDaemonConnection] thread 21: Received end-of-input from client.
+2026-12-01T20:15:49.420+0530 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 20: stopping connection
+2026-12-01T20:15:49.421+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for jars (E:\nora brower\android-app\.gradle-cache\caches\jars-9)
+2026-12-01T20:15:49.421+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on jars (E:\nora brower\android-app\.gradle-cache\caches\jars-9).
+2026-12-01T20:15:49.460+0530 [DEBUG] [org.gradle.process.internal.health.memory.DefaultMemoryManager] 845895680 memory requested, 725508096 free
+2026-12-01T20:15:49.461+0530 [DEBUG] [org.gradle.workers.internal.WorkerDaemonExpiration] Will attempt to release 806 of memory
+2026-12-01T20:15:49.461+0530 [DEBUG] [org.gradle.process.internal.health.memory.DefaultMemoryManager] 845895680 memory requested, 0 released, 725508096 free
+2026-12-01T20:15:49.488+0530 [DEBUG] [org.gradle.cache.internal.DefaultPersistentDirectoryStore] jars (E:\nora brower\android-app\.gradle-cache\caches\jars-9) has last been fully cleaned up 0 hours ago
+2026-12-01T20:15:49.489+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for Artifact transforms cache (E:\nora brower\android-app\.gradle-cache\caches\transforms-3)
+2026-12-01T20:15:49.489+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on Artifact transforms cache (E:\nora brower\android-app\.gradle-cache\caches\transforms-3).
+2026-12-01T20:15:49.560+0530 [DEBUG] [org.gradle.cache.internal.DefaultPersistentDirectoryStore] Artifact transforms cache (E:\nora brower\android-app\.gradle-cache\caches\transforms-3) has last been fully cleaned up 0 hours ago
+2026-12-01T20:15:49.593+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for file content cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\fileContent)
+2026-12-01T20:15:49.593+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on file content cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\fileContent).
+2026-12-01T20:15:49.657+0530 [DEBUG] [org.gradle.internal.watch.vfs.impl.WatchingVirtualFileSystem] Closing VFS, dropping state
+2026-12-01T20:15:49.723+0530 [DEBUG] [org.gradle.cache.internal.DefaultCacheCoordinator] Cache Generated Gradle JARs cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\generated-gradle-jars) was closed 0 times.
+2026-12-01T20:15:49.727+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for artifact cache (E:\nora brower\android-app\.gradle-cache\caches\modules-2)
+2026-12-01T20:15:49.728+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache module-artifact.bin (E:\nora brower\android-app\.gradle-cache\caches\modules-2\metadata-2.106\module-artifact.bin)
+2026-12-01T20:15:49.729+0530 [DEBUG] [org.gradle.internal.watch.registry.impl.DefaultFileWatcherRegistry] Finished listening to file system change events
+2026-12-01T20:15:49.752+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache resource-at-url.bin (E:\nora brower\android-app\.gradle-cache\caches\modules-2\metadata-2.106\resource-at-url.bin)
+2026-12-01T20:15:49.776+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache module-metadata.bin (E:\nora brower\android-app\.gradle-cache\caches\modules-2\metadata-2.106\module-metadata.bin)
+2026-12-01T20:15:49.800+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on artifact cache (E:\nora brower\android-app\.gradle-cache\caches\modules-2).
+2026-12-01T20:15:49.865+0530 [DEBUG] [org.gradle.cache.internal.DefaultPersistentDirectoryStore] artifact cache (E:\nora brower\android-app\.gradle-cache\caches\modules-2) has last been fully cleaned up 0 hours ago
+2026-12-01T20:15:49.867+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for journal cache (E:\nora brower\android-app\.gradle-cache\caches\journal-1)
+2026-12-01T20:15:49.868+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache file-access.bin (E:\nora brower\android-app\.gradle-cache\caches\journal-1\file-access.bin)
+2026-12-01T20:15:49.892+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on journal cache (E:\nora brower\android-app\.gradle-cache\caches\journal-1).
+2026-12-01T20:15:49.960+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for file hash cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\fileHashes)
+2026-12-01T20:15:49.961+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache fileHashes.bin (E:\nora brower\android-app\.gradle-cache\caches\8.2\fileHashes\fileHashes.bin)
+2026-12-01T20:15:50.029+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache resourceHashesCache.bin (E:\nora brower\android-app\.gradle-cache\caches\8.2\fileHashes\resourceHashesCache.bin)
+2026-12-01T20:15:50.055+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on file hash cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\fileHashes).
+2026-12-01T20:15:50.122+0530 [DEBUG] [org.gradle.cache.internal.LockOnDemandCrossProcessCacheAccess] Releasing file lock for execution history cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\executionHistory)
+2026-12-01T20:15:50.123+0530 [DEBUG] [org.gradle.cache.internal.btree.BTreePersistentIndexedCache] Closing cache executionHistory.bin (E:\nora brower\android-app\.gradle-cache\caches\8.2\executionHistory\executionHistory.bin)
+2026-12-01T20:15:50.189+0530 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on execution history cache (E:\nora brower\android-app\.gradle-cache\caches\8.2\executionHistory).

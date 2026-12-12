@@ -2,6 +2,8 @@
 // NORA BROWSER - RENDERER CONTROLLER
 // ==========================================
 
+let voiceCallMuted = false;
+
 document.addEventListener('DOMContentLoaded', async () => {
     // Check if running in Electron environment with noraAPI
     if (!window.noraAPI) {
@@ -97,6 +99,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const toolbarZoomBadge = document.getElementById('toolbar-zoom-badge');
 
     let currentActiveTabId = null;
+    const tabMetaMap = new Map();
     let contextMenuTargetTabId = null;
     let isCurrentPageLoading = false;
     let currentSettings = null;
@@ -230,10 +233,53 @@ document.addEventListener('DOMContentLoaded', async () => {
         panel.style.width = '100%';
     }
 
+    function syncVaultSaveBannerPosition(rect, aiRightInset = 0) {
+        const banner = document.getElementById('vault-save-banner');
+        if (!banner || banner.style.display === 'none') return;
+        const winW = Math.max(320, window.innerWidth || 1280);
+        const safeLeft = Math.max(12, Math.round(rect.left) + 12);
+        const rawRightBound = Math.min(winW, Math.round(rect.right)) - aiRightInset - 12;
+        const effectiveRightEdge = Math.max(safeLeft + 200, rawRightBound);
+        const rightOffset = Math.max(12, Math.round(winW - effectiveRightEdge));
+        const maxBannerWidth = Math.max(200, Math.min(440, effectiveRightEdge - safeLeft));
+        let safeTop = Math.max(78, Math.round(rect.top) + 6);
+        const trBar = document.getElementById('translate-popup-bar');
+        if (trBar && trBar.classList.contains('visible')) {
+            const trRect = trBar.getBoundingClientRect();
+            if (trRect.height > 0) {
+                safeTop = Math.max(safeTop, Math.round(trRect.bottom) + 6);
+            }
+        }
+        banner.style.top = `${safeTop}px`;
+        banner.style.left = 'auto';
+        banner.style.right = `${rightOffset}px`;
+        banner.style.maxWidth = `${maxBannerWidth}px`;
+    }
+
+    let lastReportedRightPanelWidth = -1;
+
     function reportViewBounds() {
         if (!webViewContainer) return;
         syncAiFullscreenBounds();
         const rect = webViewContainer.getBoundingClientRect();
+        const aiPanel = document.getElementById('ai-assistant-panel');
+        const aiSideOpen = Boolean(aiPanel && aiPanel.classList.contains('active') && !aiPanel.classList.contains('fullscreen-mode'));
+        let desiredRightW = 0;
+        if (aiSideOpen && aiPanel) {
+            const safeTop = Math.max(0, Math.round(rect.top));
+            const winH = Math.max(240, window.innerHeight || Math.round(rect.bottom) || 800);
+            const safeBottom = Math.max(0, Math.round(winH - rect.bottom));
+            aiPanel.style.top = `${safeTop}px`;
+            aiPanel.style.bottom = `${safeBottom}px`;
+            aiPanel.style.height = 'auto';
+            desiredRightW = Math.max(200, Math.min(380, Math.round(aiPanel.getBoundingClientRect().width) || 380));
+        }
+        if (window.noraAPI && window.noraAPI.setRightPanelWidth && desiredRightW !== lastReportedRightPanelWidth) {
+            lastReportedRightPanelWidth = desiredRightW;
+            window.noraAPI.setRightPanelWidth(desiredRightW).catch(() => {});
+        }
+        syncVaultSaveBannerPosition(rect, desiredRightW);
+
         let topOffset = 0;
         const trBar = document.getElementById('translate-popup-bar');
         if (trBar && trBar.classList.contains('visible')) {
@@ -245,6 +291,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             const ddRect = omniDd.getBoundingClientRect();
             if (ddRect.height > 0) {
                 topOffset = Math.max(topOffset, Math.round(ddRect.bottom - rect.top + 6));
+            }
+        }
+        const vsBanner = document.getElementById('vault-save-banner');
+        if (vsBanner && vsBanner.style.display !== 'none') {
+            const vsRect = vsBanner.getBoundingClientRect();
+            if (vsRect.height > 0) {
+                topOffset = Math.max(topOffset, Math.round(vsRect.bottom - rect.top + 6));
             }
         }
         window.noraAPI.setViewBounds({
@@ -278,7 +331,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             ]);
             currentActiveTabId = active ? active.id : null;
             currentTabGroups = groups || [];
+            tabMetaMap.clear();
+            (tabs || []).forEach(t => { if (t && t.id != null) tabMetaMap.set(t.id, { ...t }); });
             renderTabs(tabs || []);
+            if (currentActiveTabId != null && typeof window.__noraActivateForTab === 'function') {
+                const activeMeta = tabMetaMap.get(currentActiveTabId) || active || null;
+                window.__noraActivateForTab(currentActiveTabId, activeMeta);
+            }
         } catch (e) {
             console.error('Failed to load tabs:', e);
         }
@@ -314,7 +373,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
 
-        // 3. Render Tab Groups with color chips and collapse state
+        // 3. Render Tab Groups with color chips and collapse state (only when Tab Groups toggle is ON)
+        if (!tabGroupsEnabled) {
+            currentTabGroups.forEach(group => {
+                const gTabs = groupsMap.get(group.id) || [];
+                gTabs.forEach(t => tabsListEl.appendChild(createTabElement(t)));
+            });
+            return;
+        }
         currentTabGroups.forEach(group => {
             const gTabs = groupsMap.get(group.id) || [];
             if (gTabs.length > 0) {
@@ -401,6 +467,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 await window.noraAPI.switchTab(tab.id);
                 currentActiveTabId = tab.id;
                 updateActiveTabUI();
+                if (typeof window.__noraActivateForTab === 'function') {
+                    window.__noraActivateForTab(tab.id, tabMetaMap.get(tab.id) || tab);
+                }
             }
         });
 
@@ -510,6 +579,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 await window.noraAPI.switchTab(tab.id);
                 currentActiveTabId = tab.id;
                 updateActiveTabUI();
+                reportViewBounds();
+                if (typeof window.__noraActivateForTab === 'function') {
+                    window.__noraActivateForTab(tab.id, tabMetaMap.get(tab.id) || tab);
+                }
             }
         });
 
@@ -553,6 +626,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         const active = await window.noraAPI.getActiveTab();
         currentActiveTabId = active ? active.id : null;
         updateActiveTabUI();
+        if (typeof window.__noraOnTabClosed === 'function') {
+            window.__noraOnTabClosed(id, currentActiveTabId, active || null);
+        }
     }
 
     newTabBtn.addEventListener('click', async () => {
@@ -568,11 +644,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             updateActiveTabUI();
             reportViewBounds();
             if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
+            if (typeof window.__noraActivateForTab === 'function') {
+                window.__noraActivateForTab(newTab.id, newTab);
+            }
         }
     });
 
     // Events from Main Process
     window.noraAPI.onTabCreated((tab) => {
+        if (tab && tab.id != null) tabMetaMap.set(tab.id, { ...tab });
         currentActiveTabId = tab.id;
         const exists = document.querySelector(`.tab[data-tab-id="${tab.id}"]`);
         if (!exists) {
@@ -581,6 +661,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateActiveTabUI();
         reportViewBounds();
         if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
+        if (typeof window.__noraActivateForTab === 'function') {
+            window.__noraActivateForTab(tab.id, tabMetaMap.get(tab.id) || tab);
+        }
     });
 
     // Failsafe: never stay stuck on "Loading NORA Web Engine..." at startup or on any new tab
@@ -596,6 +679,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }).catch(() => {});
 
     window.noraAPI.onTabUpdated((tab) => {
+        if (tab && tab.id != null) {
+            const prev = tabMetaMap.get(tab.id) || {};
+            tabMetaMap.set(tab.id, { ...prev, ...tab });
+        }
         if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
         const tabEl = document.querySelector(`.tab[data-tab-id="${tab.id}"]`);
         if (tabEl) {
@@ -615,12 +702,42 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
         }
+        if (typeof window.__noraOnTabUpdated === 'function') {
+            window.__noraOnTabUpdated(tab);
+        }
     });
 
-    window.noraAPI.onTabClosed((closedId) => {
+    window.noraAPI.onTabClosed(async (closedId) => {
+        tabMetaMap.delete(closedId);
         const el = document.querySelector(`.tab[data-tab-id="${closedId}"]`);
         if (el) el.remove();
+        let nextActive = null;
+        if (currentActiveTabId === closedId && window.noraAPI && window.noraAPI.getActiveTab) {
+            nextActive = await window.noraAPI.getActiveTab().catch(() => null);
+            currentActiveTabId = nextActive ? nextActive.id : null;
+            updateActiveTabUI();
+        } else if (currentActiveTabId != null) {
+            nextActive = tabMetaMap.get(currentActiveTabId) || null;
+        }
+        if (typeof window.__noraOnTabClosed === 'function') {
+            window.__noraOnTabClosed(closedId, currentActiveTabId, nextActive);
+        }
     });
+
+    if (window.noraAPI.onTabSwitched) {
+        window.noraAPI.onTabSwitched((tab) => {
+            if (!tab || tab.id == null) return;
+            tabMetaMap.set(tab.id, { ...(tabMetaMap.get(tab.id) || {}), ...tab });
+            if (currentActiveTabId !== tab.id) {
+                currentActiveTabId = tab.id;
+                updateActiveTabUI();
+            }
+            reportViewBounds();
+            if (typeof window.__noraActivateForTab === 'function') {
+                window.__noraActivateForTab(tab.id, tabMetaMap.get(tab.id));
+            }
+        });
+    }
 
     // ==========================================
     // 4. TAB CONTEXT MENU
@@ -674,16 +791,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     await window.noraAPI.togglePiP(contextMenuTargetTabId);
                 }
             } else if (action === 'add-group') {
-                const name = prompt('Enter Group Name:', 'Research');
-                if (name && name.trim()) {
-                    const colors = ['#38bdf8', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
-                    const randomColor = colors[Math.floor(Math.random() * colors.length)];
-                    const group = await window.noraAPI.createTabGroup(name.trim(), randomColor);
-                    if (group) {
-                        await window.noraAPI.addTabToGroup(contextMenuTargetTabId, group.id);
-                        await loadTabs();
-                    }
-                }
+                openTabGroupsMenu(contextMenuTargetTabId);
             } else if (action === 'remove-group') {
                 await window.noraAPI.removeTabFromGroup(contextMenuTargetTabId);
                 await loadTabs();
@@ -703,6 +811,137 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
         });
+    });
+
+    let tabGroupsEnabled = localStorage.getItem('nora_tab_groups_enabled_v1') !== 'false';
+    const tabGroupsMenu = document.getElementById('tab-groups-menu');
+    const inpTabGroupName = document.getElementById('inp-tab-group-name');
+    const btnCreateTabGroup = document.getElementById('btn-create-tab-group');
+    const btnCloseTabGroups = document.getElementById('btn-close-tab-groups');
+    const btnTabGroupsToggle = document.getElementById('btn-tab-groups-toggle');
+    const btnMenuTabGroupsToggle = document.getElementById('btn-menu-tab-groups-toggle');
+    const tabGroupsListEl = document.getElementById('tab-groups-list');
+    let selectedTabGroupColor = '#38bdf8';
+    let tabGroupTargetTabId = null;
+
+    function syncTabGroupsToggleUI() {
+        const applyBtn = (btn) => {
+            if (!btn) return;
+            btn.textContent = tabGroupsEnabled ? 'On' : 'Off';
+            btn.style.background = tabGroupsEnabled ? 'rgba(56,189,248,0.2)' : 'rgba(148,163,184,0.14)';
+            btn.style.color = tabGroupsEnabled ? '#38bdf8' : '#94a3b8';
+            btn.style.borderColor = tabGroupsEnabled ? 'rgba(56,189,248,0.45)' : 'rgba(148,163,184,0.28)';
+        };
+        applyBtn(btnTabGroupsToggle);
+        applyBtn(btnMenuTabGroupsToggle);
+        if (inpTabGroupName) inpTabGroupName.disabled = !tabGroupsEnabled;
+        if (btnCreateTabGroup) {
+            btnCreateTabGroup.disabled = !tabGroupsEnabled;
+            btnCreateTabGroup.style.opacity = tabGroupsEnabled ? '1' : '0.45';
+        }
+        document.querySelectorAll('#tab-context-menu [data-action="add-group"], #tab-context-menu [data-action="remove-group"]').forEach((el) => {
+            el.style.display = tabGroupsEnabled ? '' : 'none';
+        });
+    }
+
+    async function toggleTabGroupsEnabled(e) {
+        if (e) e.stopPropagation();
+        tabGroupsEnabled = !tabGroupsEnabled;
+        try { localStorage.setItem('nora_tab_groups_enabled_v1', String(tabGroupsEnabled)); } catch (_) {}
+        syncTabGroupsToggleUI();
+        if (!tabGroupsEnabled && tabGroupsMenu) tabGroupsMenu.classList.remove('visible');
+        await loadTabs();
+    }
+    if (btnTabGroupsToggle) btnTabGroupsToggle.addEventListener('click', toggleTabGroupsEnabled);
+    if (btnMenuTabGroupsToggle) btnMenuTabGroupsToggle.addEventListener('click', toggleTabGroupsEnabled);
+    syncTabGroupsToggleUI();
+
+    if (tabGroupsMenu) {
+        tabGroupsMenu.querySelectorAll('.tg-color-dot').forEach((dot) => {
+            dot.addEventListener('click', () => {
+                selectedTabGroupColor = dot.dataset.color || '#38bdf8';
+                tabGroupsMenu.querySelectorAll('.tg-color-dot').forEach((d) => {
+                    d.style.borderColor = d === dot ? '#ffffff' : 'transparent';
+                });
+            });
+        });
+    }
+
+    async function renderTabGroupsList() {
+        if (!tabGroupsListEl) return;
+        const groups = window.noraAPI && window.noraAPI.getTabGroups ? await window.noraAPI.getTabGroups().catch(() => []) : [];
+        currentTabGroups = groups || [];
+        tabGroupsListEl.innerHTML = '';
+        if (currentTabGroups.length === 0) {
+            const empty = document.createElement('div');
+            empty.style.cssText = 'padding:8px 10px;font-size:12px;color:#94a3b8;';
+            empty.textContent = 'No tab groups yet. Enter a name above.';
+            tabGroupsListEl.appendChild(empty);
+            return;
+        }
+        currentTabGroups.forEach((g) => {
+            const row = document.createElement('div');
+            row.className = 'workspace-item';
+            row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;';
+            const left = document.createElement('span');
+            left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;';
+            left.innerHTML = `<span style="width:10px;height:10px;border-radius:50%;background:${escapeHtml(g.color || '#38bdf8')};flex-shrink:0;"></span><span>${escapeHtml(g.name)}</span>`;
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.textContent = 'Add Tab';
+            addBtn.style.cssText = 'background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);border-radius:6px;padding:3px 7px;font-size:11px;cursor:pointer;';
+            addBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const tid = tabGroupTargetTabId || currentActiveTabId;
+                if (tid && window.noraAPI && window.noraAPI.addTabToGroup) {
+                    await window.noraAPI.addTabToGroup(tid, g.id);
+                    await loadTabs();
+                    tabGroupsMenu.classList.remove('visible');
+                }
+            });
+            row.appendChild(left);
+            row.appendChild(addBtn);
+            tabGroupsListEl.appendChild(row);
+        });
+    }
+
+    async function openTabGroupsMenu(targetTabId = null) {
+        if (!tabGroupsMenu) return;
+        syncTabGroupsToggleUI();
+        if (!tabGroupsEnabled) return;
+        tabGroupTargetTabId = targetTabId || currentActiveTabId;
+        await renderTabGroupsList();
+        tabGroupsMenu.classList.add('visible');
+        if (inpTabGroupName) inpTabGroupName.focus();
+    }
+
+    if (btnCloseTabGroups && tabGroupsMenu) {
+        btnCloseTabGroups.addEventListener('click', () => tabGroupsMenu.classList.remove('visible'));
+    }
+    if (btnCreateTabGroup && inpTabGroupName) {
+        btnCreateTabGroup.addEventListener('click', async () => {
+            const name = inpTabGroupName.value.trim() || 'Research';
+            if (!window.noraAPI || !window.noraAPI.createTabGroup) return;
+            const group = await window.noraAPI.createTabGroup(name, selectedTabGroupColor);
+            const tid = tabGroupTargetTabId || currentActiveTabId;
+            if (group && tid && window.noraAPI.addTabToGroup) {
+                await window.noraAPI.addTabToGroup(tid, group.id);
+            }
+            inpTabGroupName.value = '';
+            await loadTabs();
+            await renderTabGroupsList();
+            if (tabGroupsMenu) tabGroupsMenu.classList.remove('visible');
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'p') {
+            e.preventDefault();
+            if (tabGroupsMenu && tabGroupsMenu.classList.contains('visible')) {
+                tabGroupsMenu.classList.remove('visible');
+            } else {
+                openTabGroupsMenu(currentActiveTabId);
+            }
+        }
     });
 
     // ==========================================
@@ -776,11 +1015,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentTranslateLabel = 'Hindi';
 
     function positionTranslatePopup() {
-        if (!translatePopupBar || !btnGoogleTranslate) return;
-        const rect = btnGoogleTranslate.getBoundingClientRect();
-        const rightPx = Math.max(12, Math.round(window.innerWidth - rect.right));
-        translatePopupBar.style.top = `${Math.round(rect.bottom + 8)}px`;
-        translatePopupBar.style.right = `${rightPx}px`;
+        if (!translatePopupBar) return;
+        const anchor = (btnGoogleTranslate && btnGoogleTranslate.getBoundingClientRect().width > 0)
+            ? btnGoogleTranslate
+            : btnMainMenu;
+        if (anchor) {
+            const rect = anchor.getBoundingClientRect();
+            const rightPx = Math.max(12, Math.round(window.innerWidth - rect.right));
+            translatePopupBar.style.top = `${Math.round(rect.bottom + 8)}px`;
+            translatePopupBar.style.right = `${rightPx}px`;
+        } else {
+            translatePopupBar.style.top = '78px';
+            translatePopupBar.style.right = '16px';
+        }
     }
 
     function updateTranslatePopupTabs(activeLang, detectedLang = '') {
@@ -821,9 +1068,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    async function openGoogleTranslate() {
+    async function openGoogleTranslate(forceOpen = false) {
         if (!translatePopupBar) return;
-        const willOpen = !translatePopupBar.classList.contains('visible');
+        const isOpen = translatePopupBar.classList.contains('visible');
+        const willOpen = forceOpen ? true : !isOpen;
         if (willOpen) {
             positionTranslatePopup();
             if (translateLangMenu) translateLangMenu.style.display = 'none';
@@ -906,7 +1154,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!item) return;
         closeOmniboxDropdown();
         if (item.type === 'tab' && item.tabId && window.noraAPI.switchTab) {
-            window.noraAPI.switchTab(item.tabId);
+            window.noraAPI.switchTab(item.tabId).then(() => {
+                currentActiveTabId = item.tabId;
+                updateActiveTabUI();
+                if (typeof window.__noraActivateForTab === 'function') {
+                    window.__noraActivateForTab(item.tabId, tabMetaMap.get(item.tabId) || null);
+                }
+            }).catch(() => {});
             omniboxInput.blur();
             return;
         }
@@ -1200,7 +1454,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         mainAppMenu.querySelectorAll('.menu-item').forEach(item => {
-            item.addEventListener('click', async () => {
+            item.addEventListener('click', async (e) => {
+                e.stopPropagation();
                 const action = item.dataset.action;
                 mainAppMenu.classList.remove('visible');
 
@@ -1218,7 +1473,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     await toggleSplitScreen();
                 } else if (action === 'reading-list') {
                     const rlPanel = document.getElementById('reading-list-panel');
-                    if (rlPanel) rlPanel.classList.toggle('visible');
+                    if (rlPanel) {
+                        rlPanel.classList.toggle('visible');
+                        if (rlPanel.classList.contains('visible') && typeof loadReadingList === 'function') {
+                            loadReadingList();
+                        }
+                    }
                     reportViewBounds();
                 } else if (action === 'notes') {
                     const qnPanel = document.getElementById('quick-notes-panel');
@@ -1230,13 +1490,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                         reportViewBounds();
                     }
                 } else if (action === 'workspaces') {
-                    const wsMenu = document.getElementById('workspaces-menu');
-                    if (wsMenu) wsMenu.classList.toggle('visible');
+                    await openWorkspacesModal();
+                } else if (action === 'tab-groups') {
+                    await openTabGroupsMenu(currentActiveTabId);
                 } else if (action === 'password-vault') {
-                    const btnPwd = document.getElementById('btn-passwords');
-                    if (btnPwd) btnPwd.click();
+                    await openPasswordVault();
                 } else if (action === 'google-translate') {
-                    await openGoogleTranslate();
+                    await openGoogleTranslate(true);
                 } else if (action === 'search-tabs') {
                     if (typeof openTabSearch === 'function') openTabSearch();
                 } else if (action === 'history') {
@@ -1248,7 +1508,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 } else if (action === 'settings') {
                     window.noraAPI.navigate('nora://settings');
                 } else if (action === 'help-feedback') {
-                    window.noraAPI.navigate('nora://help');
+                    openHelpFeedbackModal('help');
                 }
             });
         });
@@ -1306,11 +1566,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     reportViewBounds();
                 }
             } else if (panelName === 'workspaces') {
-                const wsMenu = document.getElementById('workspaces-menu');
-                if (wsMenu) wsMenu.classList.add('visible');
+                openWorkspacesModal();
             } else if (panelName === 'password-vault') {
-                const btnPwd = document.getElementById('btn-passwords');
-                if (btnPwd) btnPwd.click();
+                openPasswordVault();
+            } else if (panelName === 'help' || panelName === 'help-feedback') {
+                openHelpFeedbackModal('help');
             }
         });
     }
@@ -1343,8 +1603,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     reportViewBounds();
                 }
             } else if (action === 'workspaces') {
-                const wsMenu = document.getElementById('workspaces-menu');
-                if (wsMenu) wsMenu.classList.toggle('visible');
+                openWorkspacesModal();
             } else {
                 statusText.textContent = `Sidebar: ${action.charAt(0).toUpperCase() + action.slice(1)}`;
             }
@@ -1362,55 +1621,146 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (e.shiftKey) parts.push('Shift');
         let k = e.key;
         if (['Control', 'Alt', 'Shift', 'Meta'].includes(k)) return null;
-        if (k.length === 1) k = k.toUpperCase();
+        if (k === ' ') k = 'Space';
+        else if (k === 'ArrowLeft') k = 'Left';
+        else if (k === 'ArrowRight') k = 'Right';
+        else if (k === 'ArrowUp') k = 'Up';
+        else if (k === 'ArrowDown') k = 'Down';
+        else if (/^F\d{1,2}$/i.test(k)) k = k.toUpperCase();
+        else if (k.length === 1) k = k.toUpperCase();
         parts.push(k);
         return parts.join('+');
     }
 
+    async function executeShortcutAction(actionId) {
+        if (!actionId) return false;
+        if (actionId === 'new-tab') {
+            if (newTabBtn) newTabBtn.click();
+            return true;
+        } else if (actionId === 'close-tab') {
+            if (currentActiveTabId) await closeTab(currentActiveTabId);
+            return true;
+        } else if (actionId === 'reopen-tab') {
+            if (window.noraAPI && window.noraAPI.restoreLastClosedTab) {
+                await window.noraAPI.restoreLastClosedTab();
+                await loadTabs();
+            }
+            return true;
+        } else if (actionId === 'history') {
+            window.noraAPI.navigate('nora://history');
+            return true;
+        } else if (actionId === 'downloads') {
+            window.noraAPI.navigate('nora://downloads');
+            return true;
+        } else if (actionId === 'bookmarks') {
+            window.noraAPI.navigate('nora://bookmarks');
+            return true;
+        } else if (actionId === 'settings') {
+            window.noraAPI.navigate('nora://settings');
+            return true;
+        } else if (actionId === 'bookmark-page') {
+            if (btnBookmark) btnBookmark.click();
+            return true;
+        } else if (actionId === 'reload') {
+            if (btnReload) btnReload.click();
+            return true;
+        } else if (actionId === 'hard-reload') {
+            if (window.noraAPI && window.noraAPI.hardReload) {
+                window.noraAPI.hardReload();
+            } else if (btnReload) {
+                btnReload.click();
+            }
+            return true;
+        } else if (actionId === 'focus-omnibox') {
+            if (omniboxInput) {
+                omniboxInput.focus();
+                omniboxInput.select();
+            }
+            return true;
+        } else if (actionId === 'back') {
+            if (btnBack) btnBack.click();
+            return true;
+        } else if (actionId === 'forward') {
+            if (btnForward) btnForward.click();
+            return true;
+        } else if (actionId === 'home') {
+            window.noraAPI.navigate('nora://newtab');
+            return true;
+        } else if (actionId === 'fullscreen') {
+            window.noraAPI.maximizeWindow();
+            return true;
+        } else if (actionId === 'help-feedback') {
+            openHelpFeedbackModal('help');
+            return true;
+        } else if (actionId === 'find') {
+            openFindBar();
+            return true;
+        } else if (actionId === 'new-nothing-window') {
+            if (window.noraAPI.openNothingWindow) window.noraAPI.openNothingWindow();
+            return true;
+        } else if (actionId === 'search-tabs') {
+            openTabSearch();
+            return true;
+        } else if (actionId === 'split-screen') {
+            await toggleSplitScreen();
+            return true;
+        } else if (actionId === 'zoom-in') {
+            handleZoomIn();
+            return true;
+        } else if (actionId === 'zoom-out') {
+            handleZoomOut();
+            return true;
+        } else if (actionId === 'zoom-reset') {
+            handleZoomReset();
+            return true;
+        }
+        return false;
+    }
+
+    if (window.noraAPI && window.noraAPI.onShortcutTriggered) {
+        window.noraAPI.onShortcutTriggered((payload) => {
+            if (payload && payload.actionId) {
+                executeShortcutAction(payload.actionId);
+            }
+        });
+    }
+
     document.addEventListener('keydown', async (e) => {
         const keyCombo = getKeyString(e);
+        if (!keyCombo) return;
         const bindings = currentSettings?.shortcuts?.bindings || {};
+        const norm = (s) => String(s || '').trim().toLowerCase();
+        const comboLower = keyCombo.toLowerCase();
 
-        if (keyCombo === bindings['new-tab'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't')) {
+        const effectiveBindings = {
+            'new-tab': bindings['new-tab'] || 'Ctrl+T',
+            'close-tab': bindings['close-tab'] || 'Ctrl+W',
+            'reopen-tab': bindings['reopen-tab'] || 'Ctrl+Shift+T',
+            'history': bindings['history'] || 'Ctrl+H',
+            'downloads': bindings['downloads'] || 'Ctrl+J',
+            'bookmarks': bindings['bookmarks'] || 'Ctrl+Shift+O',
+            'settings': bindings['settings'] || 'Ctrl+,',
+            'bookmark-page': bindings['bookmark-page'] || 'Ctrl+D',
+            'reload': bindings['reload'] || 'Ctrl+R',
+            'hard-reload': bindings['hard-reload'] || 'Ctrl+Shift+R',
+            'focus-omnibox': bindings['focus-omnibox'] || 'Ctrl+L',
+            'back': bindings['back'] || 'Alt+Left',
+            'forward': bindings['forward'] || 'Alt+Right',
+            'home': bindings['home'] || 'Alt+Home',
+            'fullscreen': bindings['fullscreen'] || 'F11'
+        };
+
+        for (const [actionId, assigned] of Object.entries(effectiveBindings)) {
+            if (norm(assigned) === comboLower) {
+                e.preventDefault();
+                await executeShortcutAction(actionId);
+                return;
+            }
+        }
+
+        if (e.key === 'F1') {
             e.preventDefault();
-            newTabBtn.click();
-        } else if (keyCombo === bindings['close-tab'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w')) {
-            e.preventDefault();
-            if (currentActiveTabId) await closeTab(currentActiveTabId);
-        } else if (keyCombo === bindings['history'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'h')) {
-            e.preventDefault();
-            window.noraAPI.navigate('nora://history');
-        } else if (keyCombo === bindings['downloads'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j')) {
-            e.preventDefault();
-            window.noraAPI.navigate('nora://downloads');
-        } else if (keyCombo === bindings['bookmarks'] || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o')) {
-            e.preventDefault();
-            window.noraAPI.navigate('nora://bookmarks');
-        } else if (keyCombo === bindings['settings'] || ((e.ctrlKey || e.metaKey) && e.key === ',')) {
-            e.preventDefault();
-            window.noraAPI.navigate('nora://settings');
-        } else if (keyCombo === bindings['bookmark-page'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd')) {
-            e.preventDefault();
-            btnBookmark.click();
-        } else if (keyCombo === bindings['reload'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r')) {
-            e.preventDefault();
-            btnReload.click();
-        } else if (keyCombo === bindings['focus-omnibox'] || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l')) {
-            e.preventDefault();
-            omniboxInput.focus();
-            omniboxInput.select();
-        } else if (keyCombo === bindings['back'] || (e.altKey && e.key === 'ArrowLeft')) {
-            e.preventDefault();
-            btnBack.click();
-        } else if (keyCombo === bindings['forward'] || (e.altKey && e.key === 'ArrowRight')) {
-            e.preventDefault();
-            btnForward.click();
-        } else if (keyCombo === bindings['fullscreen'] || e.key === 'F11') {
-            e.preventDefault();
-            window.noraAPI.maximizeWindow();
-        } else if (e.key === 'F1') {
-            e.preventDefault();
-            window.noraAPI.navigate('nora://help');
+            openHelpFeedbackModal('help');
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
             e.preventDefault();
             openFindBar();
@@ -1423,7 +1773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
             e.preventDefault();
             await toggleSplitScreen();
-        } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r') {
+        } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'r' && norm(effectiveBindings['hard-reload']) !== 'ctrl+shift+r') {
             e.preventDefault();
             if (btnReadingList) btnReadingList.click();
         } else if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
@@ -1600,6 +1950,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ==========================================
 
     // A. Workspaces Manager
+    const wsCreateInput = document.getElementById('ws-create-input');
+    const btnCloseWorkspaces = document.getElementById('btn-close-workspaces');
+    const wsStatusMsg = document.getElementById('ws-status-msg');
+    let editingWorkspaceId = null;
+
+    function setWsStatus(msg, isError = false) {
+        if (!wsStatusMsg) return;
+        wsStatusMsg.style.color = isError ? '#f87171' : '#6ee7b7';
+        wsStatusMsg.textContent = msg || '';
+        clearTimeout(setWsStatus._t);
+        if (msg) {
+            setWsStatus._t = setTimeout(() => {
+                if (wsStatusMsg) wsStatusMsg.textContent = '';
+            }, 2600);
+        }
+    }
+
     async function loadWorkspaces() {
         if (!window.noraAPI.getAllWorkspaces) return;
         try {
@@ -1608,45 +1975,191 @@ document.addEventListener('DOMContentLoaded', async () => {
             renderWorkspacesList();
         } catch (e) {
             console.error('Workspaces load error:', e);
+            setWsStatus('Could not load workspaces', true);
         }
+    }
+
+    async function openWorkspacesModal() {
+        if (!workspacesMenu) return;
+        editingWorkspaceId = null;
+        workspacesMenu.classList.add('visible');
+        setOverlay(true);
+        await loadWorkspaces();
+        if (wsCreateInput) {
+            wsCreateInput.value = '';
+            setTimeout(() => wsCreateInput.focus(), 40);
+        }
+    }
+
+    function closeWorkspacesModal() {
+        if (!workspacesMenu) return;
+        editingWorkspaceId = null;
+        workspacesMenu.classList.remove('visible');
+        setOverlay(false);
     }
 
     function renderWorkspacesList() {
         if (!workspacesList) return;
         workspacesList.innerHTML = '';
-        const wsSvg = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>`;
+        const wsSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>`;
+
+        if (!Array.isArray(currentWorkspaces) || currentWorkspaces.length === 0) {
+            workspacesList.innerHTML = '<div style="font-size:12px;color:var(--nora-text-muted);text-align:center;padding:16px 0;">No workspaces yet</div>';
+            return;
+        }
+
         currentWorkspaces.forEach(ws => {
+            const isActive = ws.id === currentActiveWorkspace?.id;
+            const isDefault = Boolean(ws.isDefault || ws.id === 'default');
             const item = document.createElement('div');
-            item.className = 'workspace-menu-item' + (ws.id === currentActiveWorkspace?.id ? ' active' : '');
-            item.innerHTML = `<span style="display:inline-flex;align-items:center;">${wsSvg}</span> <span style="margin-left:8px;">${escapeHtml(ws.name)}</span>`;
-            item.addEventListener('click', async () => {
-                workspacesMenu.classList.remove('visible');
+            item.className = 'workspace-menu-item' + (isActive ? ' active' : '');
+
+            if (editingWorkspaceId === ws.id) {
+                const leftWrap = document.createElement('div');
+                leftWrap.className = 'ws-item-left';
+                const inp = document.createElement('input');
+                inp.type = 'text';
+                inp.className = 'ws-rename-input';
+                inp.value = ws.name || '';
+
+                const saveRename = async () => {
+                    const nextName = inp.value.trim();
+                    if (!nextName) {
+                        setWsStatus('Workspace name cannot be empty', true);
+                        inp.focus();
+                        return;
+                    }
+                    try {
+                        await window.noraAPI.updateWorkspace(ws.id, { name: nextName });
+                        editingWorkspaceId = null;
+                        setWsStatus(`Renamed to "${nextName}"`);
+                        await loadWorkspaces();
+                    } catch (err) {
+                        setWsStatus(err.message || 'Rename failed', true);
+                    }
+                };
+
+                inp.addEventListener('click', (ev) => ev.stopPropagation());
+                inp.addEventListener('keydown', (ev) => {
+                    if (ev.key === 'Enter') saveRename();
+                    if (ev.key === 'Escape') {
+                        ev.stopPropagation();
+                        editingWorkspaceId = null;
+                        renderWorkspacesList();
+                    }
+                });
+                leftWrap.appendChild(inp);
+
+                const actions = document.createElement('div');
+                actions.className = 'ws-item-actions';
+                const btnSave = document.createElement('button');
+                btnSave.type = 'button';
+                btnSave.className = 'reading-item-btn';
+                btnSave.textContent = 'Save';
+                btnSave.addEventListener('click', (ev) => { ev.stopPropagation(); saveRename(); });
+
+                const btnCancel = document.createElement('button');
+                btnCancel.type = 'button';
+                btnCancel.className = 'reading-item-btn';
+                btnCancel.textContent = 'Cancel';
+                btnCancel.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    editingWorkspaceId = null;
+                    renderWorkspacesList();
+                });
+
+                actions.appendChild(btnSave);
+                actions.appendChild(btnCancel);
+                item.appendChild(leftWrap);
+                item.appendChild(actions);
+                workspacesList.appendChild(item);
+                setTimeout(() => { inp.focus(); inp.select(); }, 10);
+                return;
+            }
+
+            const tabLabel = `${Number(ws.tabCount || 0)} tab${Number(ws.tabCount || 0) === 1 ? '' : 's'}`;
+            item.innerHTML = `
+                <div class="ws-item-left">
+                    <span style="display:inline-flex;align-items:center;flex-shrink:0;">${wsSvg}</span>
+                    <span class="ws-item-name">${escapeHtml(ws.name)}</span>
+                    <span class="ws-item-badge">${escapeHtml(tabLabel)}</span>
+                    ${isActive ? '<span class="ws-item-badge">Active</span>' : ''}
+                </div>
+                <div class="ws-item-actions">
+                    <button type="button" class="reading-item-btn btn-ws-switch">${isActive ? 'Open' : 'Switch'}</button>
+                    <button type="button" class="reading-item-btn btn-ws-rename" title="Rename Workspace">Rename</button>
+                    ${isDefault ? '' : '<button type="button" class="reading-item-btn btn-ws-delete" title="Delete Workspace">×</button>'}
+                </div>
+            `;
+
+            const doSwitch = async () => {
+                closeWorkspacesModal();
                 await window.noraAPI.switchWorkspace(ws.id);
                 currentActiveWorkspace = ws;
                 await loadTabs();
+            };
+
+            item.addEventListener('click', doSwitch);
+            item.querySelector('.btn-ws-switch').addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                doSwitch();
             });
+            item.querySelector('.btn-ws-rename').addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                editingWorkspaceId = ws.id;
+                renderWorkspacesList();
+            });
+            const delBtn = item.querySelector('.btn-ws-delete');
+            if (delBtn) {
+                delBtn.addEventListener('click', async (ev) => {
+                    ev.stopPropagation();
+                    try {
+                        await window.noraAPI.deleteWorkspace(ws.id);
+                        setWsStatus(`Deleted workspace "${ws.name}"`);
+                        await loadWorkspaces();
+                        await loadTabs();
+                    } catch (err) {
+                        setWsStatus(err.message || 'Could not delete workspace', true);
+                    }
+                });
+            }
+
             workspacesList.appendChild(item);
         });
     }
 
-    if (workspacesMenu) {
-        document.addEventListener('click', (e) => {
-            if (!workspacesMenu.contains(e.target) && !e.target.closest('.sidebar-item[data-action="workspaces"]')) {
-                workspacesMenu.classList.remove('visible');
-            }
-        });
+    if (btnCloseWorkspaces) {
+        btnCloseWorkspaces.addEventListener('click', closeWorkspacesModal);
+    }
+
+    async function handleCreateWorkspace() {
+        const name = wsCreateInput ? wsCreateInput.value.trim() : '';
+        if (!name) {
+            setWsStatus('Enter a workspace name first', true);
+            if (wsCreateInput) wsCreateInput.focus();
+            return;
+        }
+        try {
+            const icons = ['🐺', '💼', '🚀', '🔬', '🎨', '📚'];
+            const icon = icons[Math.floor(Math.random() * icons.length)];
+            await window.noraAPI.createWorkspace({ name, icon });
+            if (wsCreateInput) wsCreateInput.value = '';
+            setWsStatus(`Workspace "${name}" created`);
+            await loadWorkspaces();
+        } catch (err) {
+            setWsStatus(err.message || 'Could not create workspace', true);
+        }
     }
 
     if (btnCreateWorkspace) {
-        btnCreateWorkspace.addEventListener('click', async (e) => {
+        btnCreateWorkspace.addEventListener('click', (e) => {
             e.stopPropagation();
-            const name = prompt('New Workspace Name:');
-            if (name && name.trim()) {
-                const icons = ['🐺', '💼', '🚀', '🔬', '🎨', '📚'];
-                const icon = icons[Math.floor(Math.random() * icons.length)];
-                await window.noraAPI.createWorkspace({ name: name.trim(), icon });
-                await loadWorkspaces();
-            }
+            handleCreateWorkspace();
+        });
+    }
+    if (wsCreateInput) {
+        wsCreateInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') handleCreateWorkspace();
         });
     }
 
@@ -1654,6 +2167,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.noraAPI.onWorkspaceSwitched(async (ws) => {
             currentActiveWorkspace = ws;
             await loadTabs();
+            if (workspacesMenu && workspacesMenu.classList.contains('visible')) {
+                await loadWorkspaces();
+            }
         });
     }
 
@@ -1794,6 +2310,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (data.tabId) {
                 currentActiveTabId = data.tabId;
                 updateActiveTabUI();
+                if (typeof window.__noraActivateForTab === 'function') {
+                    window.__noraActivateForTab(data.tabId, null);
+                }
             }
             updateSplitFocusIndicator(currentSplitState || { enabled: true, ratio: data.ratio || 50 }, activeSplitSide);
         });
@@ -2038,6 +2557,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 await window.noraAPI.switchTab(t.id);
                 currentActiveTabId = t.id;
                 updateActiveTabUI();
+                if (typeof window.__noraActivateForTab === 'function') {
+                    window.__noraActivateForTab(t.id, t);
+                }
             });
             tabSearchResults.appendChild(item);
         });
@@ -2504,6 +3026,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     let editingVaultAccountId = null;
     let pendingSaveCred = null;
 
+    const vaultLockDesc = document.getElementById('vault-lock-desc');
+    const btnVaultToggleMaster = document.getElementById('btn-vault-toggle-master');
+    const btnVaultToggleFormPass = document.getElementById('btn-vault-toggle-form-pass');
+    const vaultTransferBox = document.getElementById('vault-transfer-box');
+    const vaultTransferTitle = document.getElementById('vault-transfer-title');
+    const vaultTransferPass = document.getElementById('vault-transfer-pass');
+    const vaultTransferFileRow = document.getElementById('vault-transfer-file-row');
+    const vaultImportFile = document.getElementById('vault-import-file');
+    const btnVaultPickImportFile = document.getElementById('btn-vault-pick-import-file');
+    const vaultImportFileName = document.getElementById('vault-import-file-name');
+    const btnVaultTransferCancel = document.getElementById('btn-vault-transfer-cancel');
+    const btnVaultTransferConfirm = document.getElementById('btn-vault-transfer-confirm');
+    let vaultTransferMode = null;
+    let vaultImportJsonCache = '';
+
+    async function copyTextSafe(text) {
+        const val = String(text || '');
+        if (!val) return false;
+        try {
+            await navigator.clipboard.writeText(val);
+            return true;
+        } catch (_) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = val;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+            } catch (_) {
+                return false;
+            }
+        }
+    }
+
     function showVaultToast(msg) {
         if (!vaultToast) return;
         vaultToast.textContent = msg;
@@ -2514,13 +3074,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function openVaultInlineForm(acc = null) {
         if (!vaultForm) return;
+        if (vaultTransferBox) vaultTransferBox.style.display = 'none';
         editingVaultAccountId = acc ? acc.id : null;
         if (vaultFormUrl) {
             vaultFormUrl.value = acc ? (acc.url || acc.origin || '') : '';
             vaultFormUrl.disabled = Boolean(acc);
         }
         if (vaultFormUser) vaultFormUser.value = acc ? (acc.username || '') : '';
-        if (vaultFormPass) vaultFormPass.value = '';
+        if (vaultFormPass) {
+            vaultFormPass.value = '';
+            vaultFormPass.type = 'password';
+        }
         if (btnVaultFormSave) btnVaultFormSave.textContent = acc ? 'Update Credential' : 'Save Credential';
         vaultForm.style.display = 'flex';
         if (acc && vaultFormUser) vaultFormUser.focus();
@@ -2528,9 +3092,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function renderVaultAccountsList(accs) {
+        if (!vaultAccountsList) return;
         vaultAccountsList.innerHTML = '';
         if (!Array.isArray(accs) || accs.length === 0) {
-            vaultAccountsList.innerHTML = '<div style="font-size:12px;color:var(--nora-text-muted);text-align:center;padding:20px 0;">No accounts found</div>';
+            vaultAccountsList.innerHTML = '<div style="font-size:12px;color:var(--nora-text-muted);text-align:center;padding:20px 0;">No saved credentials yet. Click "+ Add Account" to save a login.</div>';
             return;
         }
         accs.forEach(a => {
@@ -2543,11 +3108,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <span class="vault-pass-preview">••••••••</span>
                 </div>
                 <div class="vault-acc-btns">
-                    <button class="reading-item-btn btn-toggle-pass" title="Show/Hide Password">👁</button>
-                    <button class="reading-item-btn btn-copy-user">User</button>
-                    <button class="reading-item-btn btn-copy-pass">Pass</button>
-                    <button class="reading-item-btn btn-edit-acc">Edit</button>
-                    <button class="reading-item-btn btn-del-acc">×</button>
+                    <button type="button" class="reading-item-btn btn-toggle-pass" title="Show/Hide Password">👁</button>
+                    <button type="button" class="reading-item-btn btn-copy-user">User</button>
+                    <button type="button" class="reading-item-btn btn-copy-pass">Pass</button>
+                    <button type="button" class="reading-item-btn btn-edit-acc">Edit</button>
+                    <button type="button" class="reading-item-btn btn-del-acc">×</button>
                 </div>
             `;
             const passPreview = item.querySelector('.vault-pass-preview');
@@ -2555,30 +3120,43 @@ document.addEventListener('DOMContentLoaded', async () => {
             item.querySelector('.btn-toggle-pass').addEventListener('click', async () => {
                 revealed = !revealed;
                 if (revealed) {
-                    const passObj = await window.noraAPI.getPasswordAccount(a.id);
-                    passPreview.textContent = (passObj && passObj.password) ? passObj.password : '••••••••';
+                    try {
+                        const passObj = await window.noraAPI.getPasswordAccount(a.id);
+                        passPreview.textContent = (passObj && passObj.password) ? passObj.password : '••••••••';
+                    } catch (err) {
+                        revealed = false;
+                        showVaultToast(err.message || 'Could not reveal password');
+                    }
                 } else {
                     passPreview.textContent = '••••••••';
                 }
             });
-            item.querySelector('.btn-copy-user').addEventListener('click', () => {
-                navigator.clipboard.writeText(a.username);
+            item.querySelector('.btn-copy-user').addEventListener('click', async () => {
+                await copyTextSafe(a.username);
                 showVaultToast('Username copied to clipboard');
             });
             item.querySelector('.btn-copy-pass').addEventListener('click', async () => {
-                const passObj = await window.noraAPI.getPasswordAccount(a.id);
-                if (passObj && passObj.password) {
-                    navigator.clipboard.writeText(passObj.password);
-                    showVaultToast('Password copied to clipboard');
+                try {
+                    const passObj = await window.noraAPI.getPasswordAccount(a.id);
+                    if (passObj && passObj.password) {
+                        await copyTextSafe(passObj.password);
+                        showVaultToast('Password copied to clipboard');
+                    }
+                } catch (err) {
+                    showVaultToast(err.message || 'Could not copy password');
                 }
             });
             item.querySelector('.btn-edit-acc').addEventListener('click', () => {
                 openVaultInlineForm(a);
             });
             item.querySelector('.btn-del-acc').addEventListener('click', async () => {
-                await window.noraAPI.deletePasswordAccount(a.id);
-                showVaultToast('Account deleted');
-                await loadVaultAccounts();
+                try {
+                    await window.noraAPI.deletePasswordAccount(a.id);
+                    showVaultToast('Account deleted');
+                    await loadVaultAccounts();
+                } catch (err) {
+                    showVaultToast(err.message || 'Could not delete account');
+                }
             });
             vaultAccountsList.appendChild(item);
         });
@@ -2616,23 +3194,42 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    if (btnPasswords && passwordModal) {
-        btnPasswords.addEventListener('click', async () => {
-            passwordModal.classList.add('visible');
-            setOverlay(true);
-            const status = window.noraAPI.getPasswordStatus ? await window.noraAPI.getPasswordStatus() : { unlocked: false };
-            if (status.unlocked) {
-                vaultLockView.style.display = 'none';
-                vaultAccountsView.style.display = 'block';
-                await loadVaultAccounts();
-            } else {
-                vaultLockView.style.display = 'block';
-                vaultAccountsView.style.display = 'none';
-                if (vaultMasterInput) vaultMasterInput.value = '';
-                if (vaultErrorMsg) vaultErrorMsg.textContent = '';
+    async function openPasswordVault() {
+        if (!passwordModal) return;
+        passwordModal.classList.add('visible');
+        setOverlay(true);
+        const status = window.noraAPI.getPasswordStatus
+            ? await window.noraAPI.getPasswordStatus().catch(() => ({ unlocked: false, configured: false }))
+            : { unlocked: false, configured: false };
+        if (status.unlocked) {
+            if (vaultLockView) vaultLockView.style.display = 'none';
+            if (vaultAccountsView) vaultAccountsView.style.display = 'block';
+            await loadVaultAccounts();
+        } else {
+            if (vaultLockView) vaultLockView.style.display = 'block';
+            if (vaultAccountsView) vaultAccountsView.style.display = 'none';
+            if (vaultLockDesc) {
+                vaultLockDesc.textContent = status.configured
+                    ? 'Enter your Master Password to decrypt and access your credentials.'
+                    : 'First-time setup: Create a Master Password (min 6 chars) to encrypt credentials inside E:\\nora brower\\data\\.';
             }
-        });
+            if (btnVaultUnlock) {
+                btnVaultUnlock.textContent = status.configured ? 'Unlock Vault' : 'Create & Unlock';
+            }
+            if (vaultMasterInput) {
+                vaultMasterInput.value = '';
+                vaultMasterInput.type = 'password';
+                setTimeout(() => vaultMasterInput.focus(), 40);
+            }
+            if (vaultErrorMsg) vaultErrorMsg.textContent = '';
+        }
+    }
 
+    if (btnPasswords) {
+        btnPasswords.addEventListener('click', openPasswordVault);
+    }
+
+    if (passwordModal) {
         if (btnCloseVault) {
             btnCloseVault.addEventListener('click', () => {
                 passwordModal.classList.remove('visible');
@@ -2640,10 +3237,25 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
+        if (btnVaultToggleMaster && vaultMasterInput) {
+            btnVaultToggleMaster.addEventListener('click', () => {
+                vaultMasterInput.type = vaultMasterInput.type === 'password' ? 'text' : 'password';
+            });
+        }
+
+        if (btnVaultToggleFormPass && vaultFormPass) {
+            btnVaultToggleFormPass.addEventListener('click', () => {
+                vaultFormPass.type = vaultFormPass.type === 'password' ? 'text' : 'password';
+            });
+        }
+
         if (btnVaultUnlock) {
             const handleUnlock = async () => {
-                const pass = vaultMasterInput.value;
-                if (!pass) return;
+                const pass = vaultMasterInput ? vaultMasterInput.value : '';
+                if (!pass) {
+                    if (vaultErrorMsg) vaultErrorMsg.textContent = 'Please enter a Master Password';
+                    return;
+                }
                 try {
                     const status = await window.noraAPI.getPasswordStatus();
                     if (!status.configured) {
@@ -2651,8 +3263,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     } else {
                         await window.noraAPI.unlockPasswordVault(pass);
                     }
-                    vaultLockView.style.display = 'none';
-                    vaultAccountsView.style.display = 'block';
+                    if (vaultErrorMsg) vaultErrorMsg.textContent = '';
+                    if (vaultLockView) vaultLockView.style.display = 'none';
+                    if (vaultAccountsView) vaultAccountsView.style.display = 'block';
                     await loadVaultAccounts();
                 } catch (err) {
                     if (vaultErrorMsg) vaultErrorMsg.textContent = err.message || 'Invalid Master Password';
@@ -2669,8 +3282,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnVaultLockNow) {
             btnVaultLockNow.addEventListener('click', async () => {
                 if (window.noraAPI.lockPasswordVault) await window.noraAPI.lockPasswordVault();
-                vaultAccountsView.style.display = 'none';
-                vaultLockView.style.display = 'block';
+                if (vaultAccountsView) vaultAccountsView.style.display = 'none';
+                if (vaultLockView) vaultLockView.style.display = 'block';
+                if (vaultMasterInput) {
+                    vaultMasterInput.value = '';
+                    vaultMasterInput.focus();
+                }
+                if (vaultLockDesc) vaultLockDesc.textContent = 'Enter your Master Password to decrypt and access your credentials.';
+                if (btnVaultUnlock) btnVaultUnlock.textContent = 'Unlock Vault';
             });
         }
 
@@ -2678,7 +3297,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             btnVaultGenerate.addEventListener('click', async () => {
                 if (window.noraAPI.generatePassword) {
                     const gen = await window.noraAPI.generatePassword({ length: 18 });
-                    navigator.clipboard.writeText(gen.password);
+                    await copyTextSafe(gen.password);
                     showVaultToast(`Generated & copied (${gen.entropyBits} bits): ${gen.password}`);
                 }
             });
@@ -2700,7 +3319,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnVaultFormGen && vaultFormPass && window.noraAPI.generatePassword) {
             btnVaultFormGen.addEventListener('click', async () => {
                 const gen = await window.noraAPI.generatePassword({ length: 18 });
-                if (gen && gen.password) vaultFormPass.value = gen.password;
+                if (gen && gen.password) {
+                    vaultFormPass.value = gen.password;
+                    vaultFormPass.type = 'text';
+                }
             });
         }
 
@@ -2722,7 +3344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     } else {
                         const normalizedUrl = /^https?:\/\//i.test(urlVal) ? urlVal : `https://${urlVal}`;
                         await window.noraAPI.addPasswordAccount({ url: normalizedUrl, username: userVal, password: passVal });
-                        showVaultToast('Account saved to pendrive vault');
+                        showVaultToast('Account saved securely in data/');
                     }
                     if (vaultForm) vaultForm.style.display = 'none';
                     editingVaultAccountId = null;
@@ -2741,6 +3363,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (vaultSaveText) vaultSaveText.textContent = `Save password for ${host} (${data.username})?`;
                 vaultSaveBanner.style.display = 'flex';
                 reportViewBounds();
+                requestAnimationFrame(() => reportViewBounds());
             });
         }
 
@@ -2761,7 +3384,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!cred) return;
                 const status = await window.noraAPI.getPasswordStatus().catch(() => ({ unlocked: false }));
                 if (!status.unlocked) {
-                    if (btnPasswords) btnPasswords.click();
+                    await openPasswordVault();
                     return;
                 }
                 if (window.noraAPI.upsertPasswordAccount) {
@@ -2770,38 +3393,240 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
+        const openTransferBox = (mode) => {
+            if (!vaultTransferBox) return;
+            if (vaultForm) vaultForm.style.display = 'none';
+            vaultTransferMode = mode;
+            vaultImportJsonCache = '';
+            if (vaultTransferPass) vaultTransferPass.value = '';
+            if (vaultImportFile) vaultImportFile.value = '';
+            if (vaultImportFileName) vaultImportFileName.textContent = 'No file selected';
+            if (vaultTransferTitle) {
+                vaultTransferTitle.textContent = mode === 'export'
+                    ? 'Authorize JSON Export'
+                    : 'Import Passwords from JSON';
+            }
+            if (vaultTransferFileRow) {
+                vaultTransferFileRow.style.display = mode === 'import' ? 'flex' : 'none';
+            }
+            vaultTransferBox.style.display = 'flex';
+            if (vaultTransferPass) vaultTransferPass.focus();
+        };
+
         if (btnVaultExport) {
-            btnVaultExport.addEventListener('click', async () => {
-                const pass = prompt('Enter Master Password to authorize export:');
-                if (!pass) return;
-                try {
-                    const data = await window.noraAPI.exportPasswords(pass, 'json');
-                    const blob = new Blob([data], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `nora-passwords-export-${Date.now()}.json`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                    alert('Password vault successfully exported!');
-                } catch (e) {
-                    alert('Export failed: ' + e.message);
+            btnVaultExport.addEventListener('click', () => openTransferBox('export'));
+        }
+        if (btnVaultImport) {
+            btnVaultImport.addEventListener('click', () => openTransferBox('import'));
+        }
+        if (btnVaultPickImportFile && vaultImportFile) {
+            btnVaultPickImportFile.addEventListener('click', () => vaultImportFile.click());
+            vaultImportFile.addEventListener('change', async () => {
+                const f = vaultImportFile.files && vaultImportFile.files[0];
+                if (!f) return;
+                vaultImportJsonCache = await f.text();
+                if (vaultImportFileName) vaultImportFileName.textContent = f.name;
+            });
+        }
+        if (btnVaultTransferCancel && vaultTransferBox) {
+            btnVaultTransferCancel.addEventListener('click', () => {
+                vaultTransferBox.style.display = 'none';
+                vaultTransferMode = null;
+            });
+        }
+        if (btnVaultTransferConfirm) {
+            btnVaultTransferConfirm.addEventListener('click', async () => {
+                const pass = vaultTransferPass ? vaultTransferPass.value : '';
+                if (!pass) {
+                    showVaultToast('Enter your Master Password first');
+                    return;
+                }
+                if (vaultTransferMode === 'export') {
+                    try {
+                        const data = await window.noraAPI.exportPasswords(pass, 'json');
+                        const blob = new Blob([data], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `nora-passwords-export-${Date.now()}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        if (vaultTransferBox) vaultTransferBox.style.display = 'none';
+                        showVaultToast('Password vault exported!');
+                    } catch (e) {
+                        showVaultToast('Export failed: ' + e.message);
+                    }
+                } else if (vaultTransferMode === 'import') {
+                    if (!vaultImportJsonCache) {
+                        showVaultToast('Choose a JSON file first');
+                        return;
+                    }
+                    try {
+                        const res = await window.noraAPI.importPasswords(pass, vaultImportJsonCache, 'json');
+                        if (vaultTransferBox) vaultTransferBox.style.display = 'none';
+                        showVaultToast(`Imported ${res.imported || 0} account(s)`);
+                        await loadVaultAccounts();
+                    } catch (e) {
+                        showVaultToast('Import failed: ' + e.message);
+                    }
                 }
             });
         }
+    }
 
-        if (btnVaultImport) {
-            btnVaultImport.addEventListener('click', async () => {
-                const pass = prompt('Enter Master Password to authorize import:');
-                if (!pass) return;
-                const jsonStr = prompt('Paste exported JSON data:');
-                if (!jsonStr) return;
-                try {
-                    const res = await window.noraAPI.importPasswords(jsonStr, pass);
-                    alert(`Import finished! Imported: ${res.imported}, Skipped: ${res.skipped}`);
-                    await loadVaultAccounts();
-                } catch (e) {
-                    alert('Import failed: ' + e.message);
+    // 5b. Help & Feedback Modal
+    const helpFeedbackModal = document.getElementById('help-feedback-modal');
+    const btnCloseHelpModal = document.getElementById('btn-close-help-modal');
+    const btnHelpTabGuide = document.getElementById('btn-help-tab-guide');
+    const btnHelpTabFeedback = document.getElementById('btn-help-tab-feedback');
+    const helpPanelGuide = document.getElementById('help-panel-guide');
+    const helpPanelFeedback = document.getElementById('help-panel-feedback');
+    const btnHelpGotoFeedback = document.getElementById('btn-help-goto-feedback');
+    const btnHelpClearCache = document.getElementById('btn-help-clear-cache');
+    const btnHelpOpenPage = document.getElementById('btn-help-open-page');
+    const helpGuideStatus = document.getElementById('help-guide-status');
+    const modalHfCategory = document.getElementById('modal-hf-category');
+    const modalHfContact = document.getElementById('modal-hf-contact');
+    const modalHfMessage = document.getElementById('modal-hf-message');
+    const linkHelpMailto = document.getElementById('link-help-mailto');
+    const btnModalHfMailto = document.getElementById('btn-modal-hf-mailto');
+    const btnModalHfGmail = document.getElementById('btn-modal-hf-gmail');
+    const btnModalHfSave = document.getElementById('btn-modal-hf-save');
+    const modalHfStatus = document.getElementById('modal-hf-status');
+
+    function switchHelpModalTab(tabName = 'help') {
+        const showFeedback = tabName === 'feedback';
+        if (btnHelpTabGuide) btnHelpTabGuide.classList.toggle('active', !showFeedback);
+        if (btnHelpTabFeedback) btnHelpTabFeedback.classList.toggle('active', showFeedback);
+        if (helpPanelGuide) helpPanelGuide.style.display = showFeedback ? 'none' : 'block';
+        if (helpPanelFeedback) helpPanelFeedback.style.display = showFeedback ? 'block' : 'none';
+    }
+
+    function openHelpFeedbackModal(defaultTab = 'help') {
+        if (!helpFeedbackModal) return;
+        switchHelpModalTab(defaultTab);
+        helpFeedbackModal.classList.add('visible');
+        setOverlay(true);
+        if (defaultTab === 'feedback' && modalHfMessage) {
+            setTimeout(() => modalHfMessage.focus(), 40);
+        }
+    }
+
+    function closeHelpFeedbackModal() {
+        if (!helpFeedbackModal) return;
+        helpFeedbackModal.classList.remove('visible');
+        setOverlay(false);
+    }
+
+    async function buildFeedbackReportText() {
+        const category = modalHfCategory ? modalHfCategory.value : 'Bug / Glitch';
+        const contact = modalHfContact ? modalHfContact.value.trim() : '';
+        const msg = modalHfMessage ? modalHfMessage.value.trim() : '';
+        const lines = [
+            'NORA Browser Feedback',
+            '=====================',
+            `Category: ${category}`,
+            contact ? `Contact: ${contact}` : null,
+            `Details:\n${msg || '(No details entered)'}`
+        ].filter(Boolean);
+        if (window.noraAPI && window.noraAPI.helpGetSystemInfo) {
+            const info = await window.noraAPI.helpGetSystemInfo().catch(() => null);
+            if (info) {
+                lines.push(
+                    `\nSystem Info: ${info.version || 'v1.0.0'} | ${info.platform || ''} ${info.release || ''} (${info.arch || ''})`,
+                    `Active URL: ${info.activeUrl || ''}`
+                );
+            }
+        }
+        return { category, body: lines.join('\n') };
+    }
+
+    if (helpFeedbackModal) {
+        if (btnCloseHelpModal) btnCloseHelpModal.addEventListener('click', closeHelpFeedbackModal);
+        if (btnHelpTabGuide) btnHelpTabGuide.addEventListener('click', () => switchHelpModalTab('help'));
+        if (btnHelpTabFeedback) btnHelpTabFeedback.addEventListener('click', () => switchHelpModalTab('feedback'));
+        if (btnHelpGotoFeedback) btnHelpGotoFeedback.addEventListener('click', () => switchHelpModalTab('feedback'));
+
+        if (btnHelpClearCache) {
+            btnHelpClearCache.addEventListener('click', async () => {
+                if (window.noraAPI && window.noraAPI.helpClearCache) {
+                    await window.noraAPI.helpClearCache().catch(() => {});
+                }
+                if (helpGuideStatus) helpGuideStatus.textContent = 'Browser HTTP cache cleared.';
+            });
+        }
+
+        if (btnHelpOpenPage) {
+            btnHelpOpenPage.addEventListener('click', () => {
+                closeHelpFeedbackModal();
+                window.noraAPI.navigate('nora://help');
+            });
+        }
+
+        if (linkHelpMailto) {
+            linkHelpMailto.addEventListener('click', async (e) => {
+                e.preventDefault();
+                const mailUrl = 'mailto:aaduverma55@gmail.com?subject=' + encodeURIComponent('[NORA Browser Feedback]');
+                if (window.noraAPI && window.noraAPI.helpOpenExternal) {
+                    await window.noraAPI.helpOpenExternal(mailUrl).catch(() => {});
+                } else if (window.noraAPI && window.noraAPI.openExternal) {
+                    await window.noraAPI.openExternal(mailUrl).catch(() => {});
+                }
+                if (modalHfStatus) modalHfStatus.textContent = 'Opened mail client for aaduverma55@gmail.com.';
+            });
+        }
+
+        if (btnModalHfMailto) {
+            btnModalHfMailto.addEventListener('click', async () => {
+                const { category, body } = await buildFeedbackReportText();
+                if (window.noraAPI && window.noraAPI.helpSaveReport) {
+                    await window.noraAPI.helpSaveReport(body).catch(() => {});
+                }
+                const mailUrl = `mailto:aaduverma55@gmail.com?subject=${encodeURIComponent(`[NORA Browser Feedback] ${category}`)}&body=${encodeURIComponent(body)}`;
+                if (window.noraAPI && window.noraAPI.helpOpenExternal) {
+                    await window.noraAPI.helpOpenExternal(mailUrl).catch(() => {});
+                } else if (window.noraAPI && window.noraAPI.openExternal) {
+                    await window.noraAPI.openExternal(mailUrl).catch(() => {});
+                }
+                if (modalHfStatus) modalHfStatus.textContent = 'Opened mail app & saved feedback report for aaduverma55@gmail.com.';
+            });
+        }
+
+        if (btnModalHfGmail) {
+            btnModalHfGmail.addEventListener('click', async () => {
+                const { category, body } = await buildFeedbackReportText();
+                if (window.noraAPI && window.noraAPI.helpSaveReport) {
+                    await window.noraAPI.helpSaveReport(body).catch(() => {});
+                }
+                const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=aaduverma55@gmail.com&su=${encodeURIComponent(`[NORA Browser Feedback] ${category}`)}&body=${encodeURIComponent(body)}`;
+                if (window.noraAPI && window.noraAPI.createTab) {
+                    closeHelpFeedbackModal();
+                    await window.noraAPI.createTab(gmailUrl);
+                } else if (window.noraAPI && window.noraAPI.helpOpenExternal) {
+                    await window.noraAPI.helpOpenExternal(gmailUrl).catch(() => {});
+                }
+                if (modalHfStatus) modalHfStatus.textContent = 'Opened Gmail compose for aaduverma55@gmail.com.';
+            });
+        }
+
+        if (btnModalHfSave) {
+            btnModalHfSave.addEventListener('click', async () => {
+                const { body } = await buildFeedbackReportText();
+                let savedRes = null;
+                if (window.noraAPI && window.noraAPI.helpSaveReport) {
+                    savedRes = await window.noraAPI.helpSaveReport(body).catch(() => null);
+                }
+                const copied = await copyTextSafe(body);
+                if (modalHfStatus) {
+                    if (savedRes && savedRes.ok) {
+                        modalHfStatus.textContent = copied
+                            ? `Saved report & copied to clipboard (${savedRes.filePath}).`
+                            : `Saved report (${savedRes.filePath}).`;
+                    } else {
+                        modalHfStatus.textContent = copied
+                            ? 'Feedback copied to clipboard!'
+                            : 'Could not save feedback.';
+                    }
                 }
             });
         }
@@ -3201,6 +4026,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnAiMic = document.getElementById('btn-ai-mic');
     const aiVoiceStatus = document.getElementById('ai-voice-status');
     const aiVoiceStatusText = document.getElementById('ai-voice-status-text');
+    const aiTtsStatus = document.getElementById('ai-tts-status');
+    const aiVoiceCallOverlay = document.getElementById('ai-voice-call-overlay');
+    const vcCanvas = document.getElementById('vc-particle-canvas');
+    const vcLivePill = document.getElementById('vc-live-pill');
+    const vcDebugLine = document.getElementById('vc-debug-line');
+    const aiVoiceDebugLine = document.getElementById('ai-voice-debug-line');
+    const vcMicMeterBar = document.getElementById('vc-mic-meter-bar');
+    const aiVoiceLevelBar = document.getElementById('ai-voice-level-bar');
+    const btnVcSendNow = document.getElementById('btn-vc-send-now');
+    const btnVcMute = document.getElementById('btn-vc-mute');
+    const btnVcEnd = document.getElementById('btn-vc-end');
+    const btnAiVoiceSend = document.getElementById('btn-ai-voice-send');
+    let vcSpeakLevel = 0;
     const btnAiVoiceCancel = document.getElementById('btn-ai-voice-cancel');
     const btnAiUserPill = document.getElementById('btn-ai-user-pill');
     const aiUserAvatar = document.getElementById('ai-user-avatar');
@@ -3236,21 +4074,100 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentNoraSessionId = null;
     let noraStateInitialized = false;
     let adminUnlocked = false;
-    let autoVoiceEnabled = false;
+    let autoVoiceEnabled = true;
+    try {
+        const savedAutoSpeak = localStorage.getItem('nora_ai_autospeak_v1');
+        if (savedAutoSpeak === 'false') autoVoiceEnabled = false;
+    } catch (_) {}
     let liveVoiceCallActive = false;
+    let setVoiceCallStatusUI = () => {};
+    let setVoiceDebugStep = () => {};
+    let setVcLivePill = () => {};
+    let startVoiceListening = () => {};
     let voiceCallPhase = 'IDLE';
     let voiceSessionSeq = 0;
     let voiceCallRearmTimer = null;
     let consecutiveMicErrors = 0;
-    let voiceSpeedRate = 1.0;
+    let voiceSpeedRate = 1.18;
+    let cachedSpeechVoices = [];
+    let speechKeepAliveTimer = null;
+    function refreshCachedSpeechVoices() {
+        try {
+            if (window.speechSynthesis && window.speechSynthesis.getVoices) {
+                const list = window.speechSynthesis.getVoices();
+                if (list && list.length > 0) cachedSpeechVoices = list;
+            }
+        } catch (_) {}
+        return cachedSpeechVoices;
+    }
+    try {
+        refreshCachedSpeechVoices();
+        if (window.speechSynthesis && window.speechSynthesis.addEventListener) {
+            window.speechSynthesis.addEventListener('voiceschanged', refreshCachedSpeechVoices);
+        }
+    } catch (_) {}
     const pendingAiAttachments = [];
     let voiceSettings = { mode: 'female', haryanviGender: 'male' };
+    try {
+        const savedVs = JSON.parse(localStorage.getItem('nora_ai_voice_settings') || 'null');
+        if (savedVs && savedVs.mode) voiceSettings = { ...voiceSettings, ...savedVs };
+    } catch (_) {}
+    const NORA_WEB_VOICE_PROFILES = {
+        voice1: { label: 'Voice 1', pitch: 1.20, rate: 1.02, index: 0, mode: 'female' },
+        voice2: { label: 'Voice 2', pitch: 0.82, rate: 0.96, index: 1, mode: 'male' },
+        voice3: { label: 'Voice 3', pitch: 0.78, rate: 0.92, index: 2, mode: 'haryanvi' },
+        voice4: { label: 'Voice 4', pitch: 1.12, rate: 1.04, index: 3, mode: 'female' }
+    };
+    let selectedWebVoice = localStorage.getItem('nora_ai_selected_voice') || 'voice1';
+    if (!NORA_WEB_VOICE_PROFILES[selectedWebVoice]) selectedWebVoice = 'voice1';
+
+    function updateWebVoiceUI() {
+        document.querySelectorAll('.nora-web-voice-btn').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.webVoice === selectedWebVoice);
+        });
+    }
+    updateWebVoiceUI();
+    document.querySelectorAll('.nora-web-voice-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const v = btn.dataset.webVoice;
+            if (!NORA_WEB_VOICE_PROFILES[v]) return;
+            selectedWebVoice = v;
+            localStorage.setItem('nora_ai_selected_voice', v);
+            const prof = NORA_WEB_VOICE_PROFILES[v];
+            if (prof && prof.mode) {
+                setVoiceSettings({ mode: prof.mode });
+            }
+            updateWebVoiceUI();
+        });
+    });
+    const btnNoraVoiceTest = document.getElementById('btn-nora-voice-test');
+    if (btnNoraVoiceTest) {
+        btnNoraVoiceTest.addEventListener('click', () => {
+            stopNoraSpeech();
+            const prof = NORA_WEB_VOICE_PROFILES[selectedWebVoice] || NORA_WEB_VOICE_PROFILES.voice1;
+            const lastAssistant = aiChatMessages
+                ? Array.from(aiChatMessages.querySelectorAll('.ai-msg-assistant .ai-msg-body')).pop()
+                : null;
+            const textToSpeak = (lastAssistant && lastAssistant.innerText && lastAssistant.innerText.trim())
+                ? cleanTextForSpeech(lastAssistant.innerText)
+                : `Hello, this is NORA AI speaking with ${prof.label}.`;
+            speakFallbackWebSpeech(textToSpeak, null, neuralQueueEpoch);
+        });
+    }
+    const btnNoraVoiceStop = document.getElementById('btn-nora-voice-stop');
+    if (btnNoraVoiceStop) {
+        btnNoraVoiceStop.addEventListener('click', () => stopNoraSpeech());
+    }
     let activeListenBtn = null;
     let activeVoiceSession = null;
     const activeNoraStreams = new Map();
     const neuralAudioQueue = [];
     let activeQueueEpoch = -1;
+    let isSpeaking = false;
+    let isProcessing = false;
     let activeNeuralAudio = null;
+    let currentPlayingAudio = null;
+    let activeAudioAbort = null;
     let activeNeuralBlobUrl = null;
     let neuralQueueEpoch = 0;
 
@@ -3269,6 +4186,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function setVoiceSettings(patch) {
         voiceSettings = { ...voiceSettings, ...(patch || {}) };
+        try { localStorage.setItem('nora_ai_voice_settings', JSON.stringify(voiceSettings)); } catch (_) {}
+        const modeToWebKey = { female: 'voice1', male: 'voice2', haryanvi: 'voice3' };
+        if (patch && patch.mode && modeToWebKey[patch.mode]) {
+            selectedWebVoice = modeToWebKey[patch.mode];
+            try { localStorage.setItem('nora_web_voice_v1', selectedWebVoice); } catch (_) {}
+            if (typeof syncWebVoiceUI === 'function') syncWebVoiceUI();
+        }
         updateVoiceModeUI();
         if (window.noraAPI && window.noraAPI.saveNoraVoiceSettings) {
             await window.noraAPI.saveNoraVoiceSettings(voiceSettings).catch(() => {});
@@ -3277,114 +4201,542 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function cleanTextForSpeech(raw) {
         let txt = String(raw || '');
+        txt = txt.replace(/!\[([^\]]*)\]\([^)\s]+\)/g, '$1 ');
+        txt = txt.replace(/【[^】]*】/g, ' ');
+        txt = txt.replace(/\[\d+\]/g, ' ');
         txt = txt.replace(/```[\s\S]*?```/g, ' code snippet provided. ');
         txt = txt.replace(/`([^`\n]+)`/g, '$1');
+        txt = txt.replace(/[^\n]*(?:Electron\s+Security\s+Warning|Insecure\s+Content-Security-Policy|Content-Security-Policy)[^\n]*/gi, ' ');
+        txt = txt.replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/gm, ' ');
+        txt = txt.replace(/^\s*\||\|\s*$/gm, ' ');
+        txt = txt.replace(/\s*\|\s*/g, ', ');
+        txt = txt.replace(/<br\s*\/?>/gi, '. ');
+        txt = txt.replace(/<[^>]+>/g, ' ');
+        txt = txt.replace(/&(nbsp|amp|lt|gt|quot|#39);/gi, ' ');
+        txt = txt.replace(/\bbr\b\s*\/?/gi, ' ');
         txt = txt.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1');
+        txt = txt.replace(/data:image\/[^\s)]+/gi, ' ');
         txt = txt.replace(/https?:\/\/\S+/g, ' link provided ');
-        txt = txt.replace(/[#*_~>|]+/g, ' ');
-        return txt.replace(/\s+/g, ' ').trim();
+        txt = txt.replace(/[—–]+/g, ', ');
+        txt = txt.replace(/[#*_~>|`^=+\\[\]{}]+/g, ' ');
+        txt = txt.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ');
+        txt = txt.replace(/\s*([.!?\u0964])\s*/g, '$1 ');
+        return txt.replace(/,\s*,+/g, ', ').replace(/\s+/g, ' ').trim();
     }
 
-    function stopNoraSpeech() {
-        neuralQueueEpoch++;
-        activeQueueEpoch = -1;
-        neuralAudioQueue.length = 0;
-        if (activeNeuralAudio) {
-            try { activeNeuralAudio.pause(); } catch (_) {}
-            activeNeuralAudio = null;
+    function detectSpeechLang(clean) {
+        if (/[\u0900-\u097F]/.test(clean)) return { lang: 'hi-IN', isHaryanviOrHindi: true };
+        if (/[\u0980-\u09FF]/.test(clean)) return { lang: 'bn-IN', isHaryanviOrHindi: false };
+        if (/[\u0B80-\u0BFF]/.test(clean)) return { lang: 'ta-IN', isHaryanviOrHindi: false };
+        if (/[\u0C00-\u0C7F]/.test(clean)) return { lang: 'te-IN', isHaryanviOrHindi: false };
+        if (/[\u0A80-\u0AFF]/.test(clean)) return { lang: 'gu-IN', isHaryanviOrHindi: false };
+        if (/[\u0A00-\u0A7F]/.test(clean)) return { lang: 'pa-IN', isHaryanviOrHindi: false };
+        if (/[\u0600-\u06FF]/.test(clean)) return { lang: 'ar-SA', isHaryanviOrHindi: false };
+        if (/[\u3040-\u30FF]/.test(clean)) return { lang: 'ja-JP', isHaryanviOrHindi: false };
+        if (/[\uAC00-\uD7AF]/.test(clean)) return { lang: 'ko-KR', isHaryanviOrHindi: false };
+        if (/[\u4E00-\u9FFF]/.test(clean)) return { lang: 'zh-CN', isHaryanviOrHindi: false };
+        if (/[\u0400-\u04FF]/.test(clean)) return { lang: 'ru-RU', isHaryanviOrHindi: false };
+        if (voiceSettings.mode === 'haryanvi' ||
+            /\b(kya|hai|hain|kaise|kaisa|bhai|yaar|acha|achha|theek|thik|haan|nahi|karo|batao|bata|samjhao|ke haal|ghana|mahra|tane|manna|chhora|chhori|ram ram|namaste|kripya|dhanyawad|mujhe|aap)\b/i.test(clean)) {
+            return { lang: 'hi-IN', isHaryanviOrHindi: true };
         }
-        if (activeNeuralBlobUrl) {
-            try { URL.revokeObjectURL(activeNeuralBlobUrl); } catch (_) {}
-            activeNeuralBlobUrl = null;
-        }
-        try {
-            if (window.speechSynthesis) {
-                window.speechSynthesis.cancel();
+        return { lang: 'en-IN', isHaryanviOrHindi: false };
+    }
+
+    function splitSpeechChunks(text, maxLen = 280) {
+        const clean = String(text || '').trim();
+        if (!clean) return [];
+        const sentences = clean.split(/(?<=[.!?\u0964\n])\s+/);
+        const chunks = [];
+        let current = '';
+        for (const s of sentences) {
+            if (!s) continue;
+            if ((current + ' ' + s).trim().length <= maxLen) {
+                current = (current ? current + ' ' : '') + s;
+            } else {
+                if (current) chunks.push(current);
+                if (s.length <= maxLen) {
+                    current = s;
+                } else {
+                    const words = s.split(/\s+/);
+                    let part = '';
+                    for (const w of words) {
+                        if ((part + ' ' + w).trim().length <= maxLen) {
+                            part = (part ? part + ' ' : '') + w;
+                        } else {
+                            if (part) chunks.push(part);
+                            part = w;
+                        }
+                    }
+                    current = part;
+                }
             }
-        } catch (_) {}
-        if (activeListenBtn) {
-            activeListenBtn.classList.remove('speaking');
-            activeListenBtn.innerHTML = SPEAKER_ICON_SVG;
-            activeListenBtn = null;
+        }
+        if (current) chunks.push(current);
+        return chunks;
+    }
+
+    function clearSpeechKeepAlive() {
+        if (speechKeepAliveTimer) {
+            clearInterval(speechKeepAliveTimer);
+            speechKeepAliveTimer = null;
         }
     }
 
-    function speakFallbackWebSpeech(clean, btnEl, epoch) {
+    function isSuppressedAudioErrorMsg(msg) {
+        return /MEDIA_ELEMENT_ERROR|Empty\s+src\s+attribute|TTS\s+cancelled/i.test(String(msg || ''));
+    }
+
+    function detachAndResetAudioElement(audio) {
+        if (!audio) return;
+        try {
+            audio.onended = null;
+            audio.onabort = null;
+            audio.onerror = null;
+            audio.onloadedmetadata = null;
+            audio.oncanplay = null;
+            if (typeof audio.pause === 'function') audio.pause();
+            if ('currentTime' in audio) audio.currentTime = 0;
+            if (typeof audio.removeAttribute === 'function') audio.removeAttribute('src');
+            else if ('src' in audio) audio.src = '';
+            if (typeof audio.load === 'function') audio.load();
+        } catch (_) {}
+    }
+
+    let ttsStatusHideTimer = null;
+    function setDesktopTtsStatus(label, autoHideMs = 0) {
+        clearTimeout(ttsStatusHideTimer);
+        const safeLabel = isSuppressedAudioErrorMsg(label) ? '' : label;
+        if (aiTtsStatus) {
+            if (!safeLabel) {
+                aiTtsStatus.style.display = 'none';
+                aiTtsStatus.textContent = '';
+            } else {
+                aiTtsStatus.textContent = safeLabel;
+                aiTtsStatus.style.display = 'block';
+            }
+        }
+        if (!liveVoiceCallActive && aiVoiceStatus && aiVoiceStatusText) {
+            if (!safeLabel) {
+                aiVoiceStatus.style.display = 'none';
+            } else {
+                aiVoiceStatusText.textContent = safeLabel;
+                aiVoiceStatus.style.display = 'flex';
+            }
+        }
+        if (autoHideMs > 0 && safeLabel) {
+            ttsStatusHideTimer = setTimeout(() => {
+                if (aiTtsStatus) {
+                    aiTtsStatus.style.display = 'none';
+                    aiTtsStatus.textContent = '';
+                }
+                if (!liveVoiceCallActive && aiVoiceStatus) aiVoiceStatus.style.display = 'none';
+            }, autoHideMs);
+        }
+    }
+
+    function resetListenBtnToIdle(btn) {
+        if (!btn) return;
+        btn.classList.remove('speaking');
+        btn.innerHTML = `${SPEAKER_ICON_SVG}<span>Listen</span>`;
+        btn.title = 'Listen';
+    }
+
+    function setListenBtnToSpeaking(btn) {
+        if (!btn) return;
+        btn.classList.add('speaking');
+        btn.innerHTML = `${STOP_SPEAK_ICON_SVG}<span>Stop</span>`;
+        btn.title = 'Stop audio';
+    }
+
+    const activeAudioController = {
+        currentAudio: null,
+        audioSources: new Set(),
+        blobUrls: new Set(),
+        registerAudio(audio, blobUrl = null, setCurrent = false) {
+            if (audio) this.audioSources.add(audio);
+            if (blobUrl) this.blobUrls.add(blobUrl);
+            if (setCurrent && audio) {
+                this.currentAudio = audio;
+                currentPlayingAudio = audio;
+                activeNeuralAudio = audio;
+            }
+        },
+        registerSource(srcNode) {
+            if (srcNode) this.audioSources.add(srcNode);
+        },
+        unregisterAudio(audio, blobUrl = null) {
+            if (audio) this.audioSources.delete(audio);
+            if (this.currentAudio === audio) this.currentAudio = null;
+            if (blobUrl) {
+                this.blobUrls.delete(blobUrl);
+                try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+            }
+        },
+        stopAll(muteActiveStreams = false) {
+            neuralQueueEpoch++;
+            activeQueueEpoch = -1;
+            isSpeaking = false;
+            if (muteActiveStreams) {
+                for (const streamEntry of activeNoraStreams.values()) {
+                    streamEntry.speechMuted = true;
+                }
+            }
+            while (neuralAudioQueue.length > 0) {
+                const qItem = neuralAudioQueue.shift();
+                if (qItem && qItem._preloaded && qItem._preloaded.blobUrl) {
+                    this.blobUrls.add(qItem._preloaded.blobUrl);
+                }
+                if (qItem && qItem._preloaded && qItem._preloaded.audio) {
+                    this.audioSources.add(qItem._preloaded.audio);
+                }
+            }
+            if (this.currentAudio) this.audioSources.add(this.currentAudio);
+            if (currentPlayingAudio) this.audioSources.add(currentPlayingAudio);
+            if (activeNeuralAudio) this.audioSources.add(activeNeuralAudio);
+            for (const src of Array.from(this.audioSources)) {
+                try {
+                    if (src && typeof src.pause === 'function') {
+                        detachAndResetAudioElement(src);
+                    } else {
+                        if (typeof src.stop === 'function') src.stop();
+                        if (typeof src.disconnect === 'function') src.disconnect();
+                    }
+                } catch (_) {}
+            }
+            this.audioSources.clear();
+            this.currentAudio = null;
+            currentPlayingAudio = null;
+            activeNeuralAudio = null;
+            if (activeNeuralBlobUrl) {
+                this.blobUrls.add(activeNeuralBlobUrl);
+                activeNeuralBlobUrl = null;
+            }
+            for (const u of Array.from(this.blobUrls)) {
+                try { URL.revokeObjectURL(u); } catch (_) {}
+            }
+            this.blobUrls.clear();
+            clearSpeechKeepAlive();
+            setDesktopTtsStatus('');
+            if (activeAudioAbort) {
+                const abortFn = activeAudioAbort;
+                activeAudioAbort = null;
+                try { abortFn(); } catch (_) {}
+            }
+            if (window.noraAPI) {
+                if (typeof window.noraAPI.stopNoraAudio === 'function') {
+                    window.noraAPI.stopNoraAudio().catch(() => {});
+                } else if (typeof window.noraAPI.cancelNoraTts === 'function') {
+                    window.noraAPI.cancelNoraTts().catch(() => {});
+                }
+            }
+            try {
+                if (window.speechSynthesis) {
+                    window.speechSynthesis.cancel();
+                }
+            } catch (_) {}
+            if (activeListenBtn) {
+                resetListenBtnToIdle(activeListenBtn);
+                activeListenBtn = null;
+            }
+            document.querySelectorAll('.ai-listen-btn.speaking').forEach((btn) => resetListenBtnToIdle(btn));
+        }
+    };
+
+    function stopNoraSpeech(muteActiveStreams = false) {
+        activeAudioController.stopAll(muteActiveStreams);
+    }
+
+    function ensureSpeechVoicesLoaded(timeoutMs = 350) {
         return new Promise((resolve) => {
-            if (!window.speechSynthesis || epoch !== neuralQueueEpoch) {
-                resolve(false);
+            if (cachedSpeechVoices && cachedSpeechVoices.length > 0) {
+                resolve(cachedSpeechVoices);
                 return;
             }
-            const hasHindi = /[\u0900-\u097F]/.test(clean);
-            const utter = new SpeechSynthesisUtterance(clean);
-            utter.lang = (voiceSettings.mode === 'haryanvi' || hasHindi) ? 'hi-IN' : 'en-IN';
-            const effectiveGender = voiceSettings.mode === 'haryanvi'
-                ? voiceSettings.haryanviGender
-                : (voiceSettings.mode === 'male' ? 'male' : 'female');
-            utter.pitch = voiceSettings.mode === 'haryanvi'
-                ? (effectiveGender === 'male' ? 0.86 : 1.06)
-                : (effectiveGender === 'male' ? 0.90 : 1.08);
-            utter.rate = voiceSettings.mode === 'haryanvi'
-                ? Math.max(0.85, voiceSpeedRate * 0.96)
-                : voiceSpeedRate;
-            if (btnEl) {
-                activeListenBtn = btnEl;
-                btnEl.classList.add('speaking');
-                btnEl.innerHTML = STOP_SPEAK_ICON_SVG;
+            if (!window.speechSynthesis || !window.speechSynthesis.getVoices) {
+                resolve([]);
+                return;
+            }
+            const existing = refreshCachedSpeechVoices();
+            if (existing && existing.length > 0) {
+                resolve(existing);
+                return;
             }
             let done = false;
-            const finish = (ok) => {
+            const finish = () => {
                 if (done) return;
                 done = true;
-                resolve(ok);
+                try { window.speechSynthesis.removeEventListener('voiceschanged', onVoices); } catch (_) {}
+                resolve(refreshCachedSpeechVoices());
             };
-            utter.onend = () => finish(true);
-            utter.onerror = () => finish(false);
-            try {
-                window.speechSynthesis.speak(utter);
-            } catch (_) {
-                finish(false);
-            }
+            const onVoices = () => finish();
+            try { window.speechSynthesis.addEventListener('voiceschanged', onVoices); } catch (_) {}
+            setTimeout(finish, timeoutMs);
         });
     }
 
-    function playBase64Audio(base64, mimeType, playbackRate, epoch) {
+    function pickBestSpeechVoice(allVoices, targetLang, wantFemale, fallbackIndex) {
+        if (!allVoices || allVoices.length === 0) return null;
+        const prefix = String(targetLang || 'en-IN').slice(0, 2).toLowerCase();
+        const femaleRe = /female|swara|heera|kalpana|zira|aria|jenny|neerja|priya|aditi|raveena|susan|hazel|samantha|lekha|veena/i;
+        const maleRe = /male|madhur|hemant|prabhat|david|mark|george|ravi|daniel|rishi/i;
+        const pool = allVoices.filter((v) => (v.lang || '').toLowerCase().startsWith(prefix));
+        // Return null when matching locale voice is missing so main-process IPC audio buffer handles it cleanly
+        if (pool.length === 0) return null;
+        const genderMatches = pool.filter((v) => wantFemale ? femaleRe.test(v.name) : maleRe.test(v.name));
+        if (genderMatches.length > 0) return genderMatches[0];
+        return wantFemale && pool.length > 1 ? pool[1] : pool[0];
+    }
+
+    async function speakFallbackWebSpeech(clean, btnEl, epoch) {
+        if (!window.speechSynthesis || epoch !== neuralQueueEpoch) {
+            return false;
+        }
+        const chunks = splitSpeechChunks(clean, 280);
+        if (chunks.length === 0) return false;
+
+        const mode = voiceSettings.mode || 'female';
+        const isHaryanviMode = mode === 'haryanvi';
+        const wantFemale = isHaryanviMode
+            ? (voiceSettings.haryanviGender === 'female')
+            : (mode === 'female');
+
+        const prof = NORA_WEB_VOICE_PROFILES[selectedWebVoice] || NORA_WEB_VOICE_PROFILES.voice1;
+        const allVoices = await ensureSpeechVoicesLoaded(350);
+
+        const effectivePitch = isHaryanviMode
+            ? (wantFemale ? 1.06 : 0.86)
+            : (wantFemale ? 1.08 : 0.90);
+        const baseRate = Math.max(0.95, Math.min(1.5, Number(voiceSpeedRate) || 1.18));
+        const effectiveRate = isHaryanviMode
+            ? Math.max(1.10, baseRate * 0.97)
+            : Math.max(1.12, Math.min(1.45, baseRate * (wantFemale ? 1.02 : 1.0)));
+
+        if (btnEl) {
+            activeListenBtn = btnEl;
+            setListenBtnToSpeaking(btnEl);
+        }
+        try {
+            if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        } catch (_) {}
+
+        clearSpeechKeepAlive();
+
+        try {
+            for (const chunk of chunks) {
+                if (epoch !== neuralQueueEpoch) return false;
+                const { lang: chunkLang } = detectSpeechLang(chunk);
+                const targetLang = isHaryanviMode ? 'hi-IN' : chunkLang;
+                const isHi = targetLang.startsWith('hi');
+                const chosenVoice = pickBestSpeechVoice(allVoices, targetLang, wantFemale, prof.index);
+                if (window.noraAPI && window.noraAPI.ttsSpeakLocal) {
+                    try {
+                        const localRes = await window.noraAPI.ttsSpeakLocal(chunk, {
+                            lang: targetLang,
+                            mode: voiceSettings.mode,
+                            haryanviGender: voiceSettings.haryanviGender,
+                            speedRate: voiceSpeedRate
+                        });
+                        if (epoch !== neuralQueueEpoch) return false;
+                        if (localRes && localRes.ok && localRes.base64) {
+                            const wavLabel = isHi ? 'Speaking Hindi (WAV)...' : 'Playing WAV...';
+                            if (btnEl) btnEl.title = wavLabel;
+                            setDesktopTtsStatus(wavLabel);
+                            const playedWav = await playBase64Audio(localRes.base64, localRes.mime || localRes.mimeType || 'audio/wav', 1.0, epoch);
+                            if (playedWav) continue;
+                        } else if (localRes && localRes.error) {
+                            setDesktopTtsStatus(`TTS Error: ${localRes.error}`, 3500);
+                        }
+                    } catch (err) {
+                        setDesktopTtsStatus(`TTS Error: ${err && err.message ? err.message : 'Local WAV failed'}`, 3500);
+                    }
+                }
+                const voiceLabel = isHi ? 'Hindi Voice' : 'English Voice';
+                if (btnEl) btnEl.title = voiceLabel;
+                if (liveVoiceCallActive) setVoiceCallStatusUI('speaking', voiceLabel);
+                const fallbackVoice = chosenVoice || (allVoices && allVoices.length > 0 ? allVoices[prof.index % allVoices.length] : null);
+                const ok = await new Promise((resolve) => {
+                    const utter = new SpeechSynthesisUtterance(chunk);
+                    utter.lang = targetLang;
+                    if (fallbackVoice) utter.voice = fallbackVoice;
+                    utter.pitch = effectivePitch;
+                    utter.rate = effectiveRate;
+
+                    let done = false;
+                    const timer = setTimeout(() => finish(true), Math.min(8000, Math.max(2500, chunk.length * 90)));
+                    const finish = (res) => {
+                        if (done) return;
+                        done = true;
+                        clearTimeout(timer);
+                        resolve(res);
+                    };
+                    utter.onend = () => finish(true);
+                    utter.onerror = () => finish(false);
+                    try {
+                        window.speechSynthesis.speak(utter);
+                    } catch (_) {
+                        finish(false);
+                    }
+                });
+                if (!ok) break;
+            }
+        } finally {
+            clearSpeechKeepAlive();
+        }
+        return true;
+    }
+
+    function preloadBase64AudioBuffer(base64, mimeType, playbackRate = 1.0) {
+        try {
+            if (!base64 || typeof base64 !== 'string' || base64.trim().length < 16) return null;
+            const mime = mimeType || 'audio/wav';
+            const binStr = atob(base64);
+            if (!binStr || binStr.length < 32) return null;
+            const bytes = new Uint8Array(binStr.length);
+            for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+            const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+            if (!blobUrl) return null;
+            const audio = new Audio(blobUrl);
+            audio.preload = 'auto';
+            audio.playbackRate = playbackRate || 1.0;
+            activeAudioController.registerAudio(audio, blobUrl, false);
+            try { audio.load(); } catch (_) {}
+            return { audio, blobUrl };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function playBase64Audio(base64, mimeType, playbackRate, epoch, preloaded = null) {
         return new Promise((resolve) => {
             if (epoch !== neuralQueueEpoch) {
+                if (preloaded) {
+                    activeAudioController.unregisterAudio(preloaded.audio, preloaded.blobUrl);
+                }
                 resolve(false);
                 return;
             }
             try {
-                const binStr = atob(base64);
-                const bytes = new Uint8Array(binStr.length);
-                for (let i = 0; i < binStr.length; i++) {
-                    bytes[i] = binStr.charCodeAt(i);
+                const prepared = (preloaded && preloaded.audio && preloaded.blobUrl)
+                    ? preloaded
+                    : preloadBase64AudioBuffer(base64, mimeType, playbackRate);
+                if (!prepared || !prepared.audio || !prepared.blobUrl) {
+                    resolve(false);
+                    return;
                 }
-                const blob = new Blob([bytes], { type: mimeType || 'audio/mpeg' });
-                const url = URL.createObjectURL(blob);
-                const audio = new Audio(url);
+                const { audio, blobUrl } = prepared;
                 audio.playbackRate = playbackRate || 1.0;
-                activeNeuralAudio = audio;
-                activeNeuralBlobUrl = url;
+                activeAudioController.registerAudio(audio, blobUrl, true);
+                activeNeuralBlobUrl = blobUrl;
+                let settled = false;
+                let vcPulseTimer = null;
+                let watchdogTimer = null;
+                let endedPollTimer = null;
 
                 const cleanup = (ok) => {
-                    if (activeNeuralAudio === audio) activeNeuralAudio = null;
-                    if (activeNeuralBlobUrl === url) {
-                        try { URL.revokeObjectURL(url); } catch (_) {}
-                        activeNeuralBlobUrl = null;
-                    } else {
-                        try { URL.revokeObjectURL(url); } catch (_) {}
+                    if (settled) return;
+                    settled = true;
+                    isSpeaking = false;
+                    if (watchdogTimer) { clearTimeout(watchdogTimer); watchdogTimer = null; }
+                    if (endedPollTimer) { clearInterval(endedPollTimer); endedPollTimer = null; }
+                    if (vcPulseTimer) { clearInterval(vcPulseTimer); vcPulseTimer = null; }
+                    vcSpeakLevel = 0;
+                    if (activeAudioAbort === abortHandler) activeAudioAbort = null;
+                    if (currentPlayingAudio === audio) {
+                        currentPlayingAudio = null;
                     }
+                    if (activeNeuralAudio === audio) {
+                        activeNeuralAudio = null;
+                    }
+                    if (activeNeuralBlobUrl === blobUrl) {
+                        activeNeuralBlobUrl = null;
+                    }
+                    detachAndResetAudioElement(audio);
+                    activeAudioController.unregisterAudio(audio, blobUrl);
                     resolve(ok);
                 };
 
+                const abortHandler = () => cleanup(false);
+                activeAudioAbort = abortHandler;
+
+                watchdogTimer = setTimeout(() => cleanup(false), 10000);
+                audio.onloadedmetadata = () => {
+                    if (settled) return;
+                    if (isFinite(audio.duration) && audio.duration > 0) {
+                        const rate = Math.max(0.5, audio.playbackRate || 1.0);
+                        const ms = Math.max(2000, Math.min(35000, Math.ceil((audio.duration / rate) * 1000) + 900));
+                        clearTimeout(watchdogTimer);
+                        watchdogTimer = setTimeout(() => cleanup(false), ms);
+                    }
+                };
+
+                endedPollTimer = setInterval(() => {
+                    if (settled) return;
+                    if (audio.ended || (isFinite(audio.duration) && audio.duration > 0 && audio.currentTime >= audio.duration - 0.015)) {
+                        cleanup(true);
+                    }
+                }, 40);
+
+                if (liveVoiceCallActive) {
+                    vcPulseTimer = setInterval(() => {
+                        if (!liveVoiceCallActive || activeNeuralAudio !== audio) return;
+                        vcSpeakLevel = 0.4 + Math.random() * 0.55;
+                    }, 80);
+                }
+
                 audio.onended = () => cleanup(true);
-                audio.onerror = () => cleanup(false);
-                audio.play().catch(() => cleanup(false));
+                audio.onabort = () => cleanup(false);
+                audio.onerror = () => {
+                    const msg = (audio.error && audio.error.message) || 'Audio decode/playback error';
+                    const hasValidSrc = Boolean(audio.getAttribute('src') || audio.currentSrc);
+                    if (!settled && hasValidSrc && !isSuppressedAudioErrorMsg(msg)) {
+                        setDesktopTtsStatus(`TTS Error: ${msg}`, 3500);
+                    }
+                    cleanup(false);
+                };
+                if (!audio.getAttribute('src') && !audio.src && !audio.currentSrc) {
+                    cleanup(false);
+                    return;
+                }
+                audio.play().then(() => {
+                    if (!settled && liveVoiceCallActive) {
+                        vcSpeakStartedAt = Date.now();
+                    }
+                }).catch((err) => {
+                    const errMsg = err && err.message ? err.message : 'play failed';
+                    if (!settled && !isSuppressedAudioErrorMsg(errMsg)) {
+                        setDesktopTtsStatus(`TTS Play Blocked: ${errMsg}`, 3500);
+                    }
+                    cleanup(false);
+                });
             } catch (_) {
                 resolve(false);
             }
         });
+    }
+
+    function startItemTtsSynthesis(item, myEpoch) {
+        if (!item || !item.clean || !window.noraAPI || !window.noraAPI.speakNoraNeural) return null;
+        if (item._synthPromise) return item._synthPromise;
+        item._synthPromise = window.noraAPI.speakNoraNeural(item.clean, {
+            mode: voiceSettings.mode,
+            haryanviGender: voiceSettings.haryanviGender,
+            speedRate: voiceSpeedRate
+        }).then((res) => {
+            if (myEpoch !== neuralQueueEpoch) return null;
+            if (res && res.ok && res.base64) {
+                const preloaded = preloadBase64AudioBuffer(res.base64, res.mimeType, res.playbackRate || 1.0);
+                if (myEpoch !== neuralQueueEpoch) {
+                    if (preloaded && preloaded.blobUrl) {
+                        try { URL.revokeObjectURL(preloaded.blobUrl); } catch (_) {}
+                    }
+                    return null;
+                }
+                item._preloaded = preloaded;
+            }
+            return res;
+        }).catch((err) => ({ ok: false, error: (err && err.message) || 'IPC TTS failed' }));
+        return item._synthPromise;
     }
 
     async function processNeuralAudioQueue() {
@@ -3392,96 +4744,167 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (activeQueueEpoch === myEpoch) return;
         activeQueueEpoch = myEpoch;
 
-        while (neuralAudioQueue.length > 0 && myEpoch === neuralQueueEpoch) {
-            const item = neuralAudioQueue.shift();
-            if (!item || !item.clean) continue;
+        try {
+            isSpeaking = true;
+            while (neuralAudioQueue.length > 0 && myEpoch === neuralQueueEpoch) {
+                const item = neuralAudioQueue.shift();
+                if (!item || !item.clean) continue;
 
-            if (liveVoiceCallActive) {
-                setVoiceCallStatusUI('speaking', 'Speaking...');
-            }
+                // Prefetch the very next queued sentence in parallel while current sentence prepares/plays
+                if (neuralAudioQueue.length > 0 && !neuralAudioQueue[0]._synthPromise) {
+                    startItemTtsSynthesis(neuralAudioQueue[0], myEpoch);
+                }
 
-            if (item.btnEl) {
-                activeListenBtn = item.btnEl;
-                item.btnEl.classList.add('speaking');
-                item.btnEl.innerHTML = STOP_SPEAK_ICON_SVG;
-            }
+                if (liveVoiceCallActive) {
+                    setVoiceCallStatusUI('speaking', 'Speaking...');
+                }
 
-            let played = false;
-            if (window.noraAPI && window.noraAPI.speakNoraNeural) {
-                try {
-                    const res = await window.noraAPI.speakNoraNeural(item.clean, {
-                        mode: voiceSettings.mode,
-                        haryanviGender: voiceSettings.haryanviGender,
-                        speedRate: voiceSpeedRate
-                    });
-                    if (myEpoch !== neuralQueueEpoch) break;
-                    if (res && res.ok && res.base64) {
-                        played = await playBase64Audio(res.base64, res.mimeType, res.playbackRate || 1.0, myEpoch);
+                if (item.btnEl) {
+                    activeListenBtn = item.btnEl;
+                    setListenBtnToSpeaking(item.btnEl);
+                }
+
+                let played = false;
+                let lastTtsError = '';
+
+                if (window.noraAPI && window.noraAPI.speakNoraNeural) {
+                    try {
+                        const res = await (item._synthPromise || startItemTtsSynthesis(item, myEpoch));
+                        if (myEpoch !== neuralQueueEpoch) {
+                            if (item._preloaded && item._preloaded.blobUrl) {
+                                try { URL.revokeObjectURL(item._preloaded.blobUrl); } catch (_) {}
+                                item._preloaded = null;
+                            }
+                            break;
+                        }
+                        if (res && res.ok && res.base64) {
+                            const isHiItem = /[\u0900-\u097F]/.test(item.clean) || voiceSettings.mode === 'haryanvi';
+                            const audioStatus = isHiItem ? 'Speaking Hindi...' : 'Playing Audio...';
+                            if (liveVoiceCallActive) {
+                                setVoiceCallStatusUI('speaking', 'Speaking...');
+                            } else setDesktopTtsStatus(audioStatus);
+                            const preloaded = item._preloaded || null;
+                            item._preloaded = null;
+                            played = await playBase64Audio(res.base64, res.mimeType, res.playbackRate || 1.0, myEpoch, preloaded);
+                        } else if (res && res.error && !res.cancelled && !isSuppressedAudioErrorMsg(res.error)) {
+                            lastTtsError = res.error;
+                            if (liveVoiceCallActive) setVoiceDebugStep(`TTS Error: ${res.error}`, true);
+                        }
+                    } catch (err) {
+                        const em = (err && err.message) || 'IPC TTS failed';
+                        if (!isSuppressedAudioErrorMsg(em)) lastTtsError = em;
                     }
-                } catch (_) {}
-            }
+                }
 
-            if (!played && myEpoch === neuralQueueEpoch) {
-                await speakFallbackWebSpeech(item.clean, item.btnEl, myEpoch);
+                if (!played && myEpoch === neuralQueueEpoch) {
+                    const wsOk = await speakFallbackWebSpeech(item.clean, item.btnEl, myEpoch);
+                    if (!wsOk && lastTtsError && !isSuppressedAudioErrorMsg(lastTtsError)) {
+                        setDesktopTtsStatus(`TTS Error: ${lastTtsError}`, 3500);
+                        if (liveVoiceCallActive) setVcLivePill(`TTS: ${String(lastTtsError).slice(0, 20)}`, true);
+                    }
+                }
             }
-        }
-
-        if (myEpoch === neuralQueueEpoch) {
-            activeQueueEpoch = -1;
-            if (activeListenBtn && (!window.speechSynthesis || !window.speechSynthesis.speaking)) {
-                activeListenBtn.classList.remove('speaking');
-                activeListenBtn.innerHTML = SPEAKER_ICON_SVG;
-                activeListenBtn = null;
+        } finally {
+            if (activeQueueEpoch === myEpoch) {
+                activeQueueEpoch = -1;
             }
-            if (liveVoiceCallActive && !activeVoiceSession && activeNoraStreams.size === 0) {
-                clearTimeout(voiceCallRearmTimer);
-                voiceCallRearmTimer = setTimeout(() => {
-                    if (liveVoiceCallActive && voiceCallPhase === 'SPEAKING' && !activeVoiceSession && activeNoraStreams.size === 0) {
+            if (myEpoch === neuralQueueEpoch) {
+                isSpeaking = false;
+                isProcessing = false;
+                setDesktopTtsStatus('');
+                if (activeListenBtn && (!window.speechSynthesis || !window.speechSynthesis.speaking)) {
+                    resetListenBtnToIdle(activeListenBtn);
+                    activeListenBtn = null;
+                }
+                document.querySelectorAll('.ai-listen-btn.speaking').forEach((btn) => resetListenBtnToIdle(btn));
+                if (liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession && activeNoraStreams.size === 0) {
+                    isSpeaking = false;
+                    isProcessing = false;
+                    setVoiceCallStatusUI('listening', 'Listening...');
+                    clearTimeout(voiceCallRearmTimer);
+                    if (typeof window.__noraResumeVoiceListening === 'function') {
+                        window.__noraResumeVoiceListening();
+                    } else {
                         startVoiceListening();
                     }
-                }, 180);
+                } else if (liveVoiceCallActive && !voiceCallMuted && activeNoraStreams.size > 0) {
+                    setVoiceCallStatusUI('thinking', 'Thinking...');
+                }
             }
         }
     }
 
     function queueSpeechChunk(raw, btnEl = null) {
         const clean = cleanTextForSpeech(raw);
-        if (!clean) return;
-        neuralAudioQueue.push({ clean, btnEl });
+        if (!clean) return false;
+        const myEpoch = neuralQueueEpoch;
+        if (clean.length > 560) {
+            const chunks = splitSpeechChunks(clean, 500);
+            for (const c of chunks) {
+                if (!c) continue;
+                const item = { clean: c, btnEl };
+                neuralAudioQueue.push(item);
+                if (neuralAudioQueue.length <= 2) {
+                    startItemTtsSynthesis(item, myEpoch);
+                }
+            }
+        } else {
+            const item = { clean, btnEl };
+            neuralAudioQueue.push(item);
+            if (neuralAudioQueue.length <= 2) {
+                startItemTtsSynthesis(item, myEpoch);
+            }
+        }
         processNeuralAudioQueue();
+        return true;
     }
 
     function flushStreamingSpeech(entry, isFinal = false) {
-        if (!autoVoiceEnabled || !entry) return;
-        const pending = entry.text.slice(entry.spokenOffset || 0);
-        if (!pending) return;
+        if (!autoVoiceEnabled || !entry || entry.speechMuted) return false;
+        const rawPending = entry.text.slice(entry.spokenOffset || 0);
+        if (!rawPending) return false;
 
         const listenBtn = entry.el ? entry.el.querySelector('.ai-listen-btn') : null;
         if (isFinal) {
+            let speechBody = (entry.spokenText && !entry.streamSpoken) ? entry.spokenText : rawPending;
+            speechBody = speechBody.replace(/\*\*Fresh Jobs \(Last 24 Hours\):\*\*[\s\S]*$/i, '').trim();
             entry.spokenOffset = entry.text.length;
-            queueSpeechChunk(pending, listenBtn);
-            return;
+            entry.streamSpoken = true;
+            return speechBody ? queueSpeechChunk(speechBody, listenBtn) : false;
         }
 
-        const match = pending.match(/^([\s\S]*?[।.?!\n])(?:\s+|$)/);
-        if (match && match[1]) {
-            let cutLen = match[1].length;
-            const rest = pending.slice(cutLen);
-            const lastBoundary = rest.match(/^([\s\S]*?[।.?!\n])(?:\s+|$)/);
-            if (lastBoundary && lastBoundary[1]) {
-                cutLen += lastBoundary[1].length;
-            }
-            const toSpeak = pending.slice(0, cutLen);
+        // Do not stream-speak raw job card markdown URLs appended at the end
+        const jobBannerIdx = rawPending.search(/\*\*Fresh Jobs \(Last 24 Hours\):\*\*/i);
+        const boundedPending = jobBannerIdx >= 0 ? rawPending.slice(0, jobBannerIdx) : rawPending;
+        if (!boundedPending) return false;
+
+        // Sentence-first fast TTS: start synthesizing as soon as the first completed sentence arrives
+        const baseOffset = entry.spokenOffset || 0;
+        let queuedAny = false;
+        let safety = 0;
+        while (safety++ < 4) {
+            const cur = boundedPending.slice((entry.spokenOffset || 0) - baseOffset);
+            if (!cur || cur.length < 12) break;
+            const match = cur.match(/^([\s\S]{10,}?(?:[।?!\n]|(?<!\b\d)(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e))\.))(?:\s+|$)/);
+            if (!match || !match[1]) break;
+            const candidate = match[1];
+            // Avoid splitting inside open markdown links or code blocks
+            const openBrackets = (candidate.match(/\[/g) || []).length - (candidate.match(/\]/g) || []).length;
+            const fences = (candidate.match(/```/g) || []).length;
+            if (openBrackets > 0 || fences % 2 === 1) break;
+            const cutLen = match[0].length;
             entry.spokenOffset = (entry.spokenOffset || 0) + cutLen;
-            queueSpeechChunk(toSpeak, listenBtn);
+            entry.streamSpoken = true;
+            if (queueSpeechChunk(candidate, listenBtn)) queuedAny = true;
         }
+        return queuedAny;
     }
 
     function speakNoraText(raw, btnEl = null) {
-        const wasSame = btnEl && activeListenBtn === btnEl && btnEl.classList.contains('speaking');
+        const wasSame = btnEl && (btnEl.classList.contains('speaking') || (activeListenBtn === btnEl && (isSpeaking || currentPlayingAudio || activeNeuralAudio)));
         stopNoraSpeech();
-        if (wasSame) return;
-        queueSpeechChunk(raw, btnEl);
+        if (wasSame) return false;
+        return queueSpeechChunk(raw, btnEl);
     }
 
     const SEND_ICON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
@@ -3527,6 +4950,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         text = text.replace(/`([^`\n]+)`/g, (_, code) =>
             hold(`<code>${escapeHtml(code)}</code>`)
         );
+
+        // Render Markdown images ![alt](url) as real visible <img> with Download + Open actions
+        text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (full, alt, url) => {
+            const rawUrl = String(url || '').trim();
+            const isDataImg = /^data:image\/(?:png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(rawUrl);
+            const safeUrl = isDataImg ? rawUrl : sanitizeSafeHttpUrl(rawUrl);
+            if (!safeUrl) return '';
+            const safeAttr = escapeHtml(safeUrl);
+            const safeAlt = escapeHtml((alt || 'Generated Image').trim());
+            return hold(
+                `<div class="ai-generated-image-card" style="margin:6px 0;padding:8px;border-radius:12px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.22);">` +
+                `<img src="${safeAttr}" alt="${safeAlt}" class="ai-generated-img" style="width:100%;max-height:360px;object-fit:contain;border-radius:8px;display:block;background:#ffffff;" />` +
+                `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:6px;flex-wrap:wrap;">` +
+                `<span style="font-size:11px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%;">${safeAlt}</span>` +
+                `<div style="display:flex;gap:6px;">` +
+                `<a href="${safeAttr}" download="nora-ai-image.png" style="font-size:11px;color:#38bdf8;text-decoration:none;padding:3px 8px;border-radius:6px;border:1px solid rgba(56,189,248,0.35);">Download</a>` +
+                `</div></div></div>`
+            );
+        });
 
         // Convert Markdown links [Label](url) safely
         text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (full, label, url) => {
@@ -3610,11 +5052,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             bodyEl.innerHTML = '';
             return;
         }
-        // Keep fenced code blocks intact; split normal prose lines for per-line copy
-        const segments = text.split(/(```[\s\S]*?```)/g);
+        // Keep fenced code blocks and markdown images intact; split normal prose lines for per-line copy
+        const segments = text.split(/(```[\s\S]*?```|!\[[^\]]*\]\([^)\s]+\))/g);
         const parts = [];
         for (const seg of segments) {
             if (!seg) continue;
+            if (/^!\[[^\]]*\]\([^)\s]+\)$/.test(seg)) {
+                parts.push(`<div class="ai-image-wrap">${formatNoraMarkdown(seg)}</div>`);
+                continue;
+            }
             if (seg.startsWith('```') && seg.endsWith('```')) {
                 const codeInner = seg.slice(3, -3).trim();
                 parts.push(
@@ -3663,9 +5109,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             const listenBtn = document.createElement('button');
             listenBtn.type = 'button';
             listenBtn.className = 'ai-listen-btn';
-            listenBtn.title = 'Listen / Stop';
-            listenBtn.innerHTML = SPEAKER_ICON_SVG;
+            listenBtn.title = 'Listen';
+            listenBtn.innerHTML = `${SPEAKER_ICON_SVG}<span>Listen</span>`;
             listenBtn.addEventListener('click', () => {
+                if (listenBtn.classList.contains('speaking') || (activeListenBtn === listenBtn && (isSpeaking || activeAudioController.currentAudio || currentPlayingAudio || activeNeuralAudio || neuralAudioQueue.length > 0))) {
+                    stopNoraSpeech(true);
+                    return;
+                }
                 const bodyEl = msg.querySelector('.ai-msg-body');
                 const plain = msg.dataset.rawText || (bodyEl ? bodyEl.innerText : '');
                 speakNoraText(plain, listenBtn);
@@ -3708,16 +5158,128 @@ document.addEventListener('DOMContentLoaded', async () => {
         return msg;
     }
 
-    function appendAIMessage(role, text, timestamp) {
-        if (!aiChatMessages) return null;
+    const tabNoraStates = new Map(); // tabId -> { tabId, sessionId, messages: [], lastDiagKey: '', title: '', url: '' }
+    const aiTabContextPill = document.getElementById('ai-tab-context-pill');
+    const aiTabDiagnosisBanner = document.getElementById('ai-tab-diagnosis-banner');
+
+    function getTabNoraState(tabId) {
+        const key = (tabId !== null && tabId !== undefined) ? tabId : 'default';
+        if (!tabNoraStates.has(key)) {
+            tabNoraStates.set(key, {
+                tabId: key,
+                sessionId: null,
+                messages: [],
+                lastDiagKey: '',
+                title: 'New Tab',
+                url: ''
+            });
+        }
+        return tabNoraStates.get(key);
+    }
+
+    function updateTabNoraPill(tabId, tabMeta = null) {
+        const st = getTabNoraState(tabId);
+        if (tabMeta && tabMeta.title) st.title = tabMeta.title;
+        if (tabMeta && tabMeta.url) st.url = tabMeta.url;
+        if (!aiTabContextPill) return;
+        const shortTitle = String(st.title || 'New Tab').replace(/\s+/g, ' ').trim().slice(0, 22);
+        const label = (tabId !== null && tabId !== undefined && tabId !== 'default')
+            ? `Tab #${tabId} • ${shortTitle}`
+            : `NORA • ${shortTitle}`;
+        aiTabContextPill.textContent = label;
+        aiTabContextPill.title = st.url ? `${st.title} (${st.url})` : label;
+    }
+
+    function renderTabDiagnosisBanner(tabId, ctx) {
+        if (!aiTabDiagnosisBanner || tabId !== currentActiveTabId) return;
+        const hasIssues = Boolean(ctx && (ctx.problemSummary || (ctx.diagnostics && ctx.diagnostics.hasIssues)));
+        if (!ctx || (!hasIssues && (!ctx.url || ctx.url.startsWith('nora://') || ctx.url.startsWith('about:')))) {
+            aiTabDiagnosisBanner.style.display = 'none';
+            aiTabDiagnosisBanner.innerHTML = '';
+            return;
+        }
+        const st = getTabNoraState(tabId);
+        if (ctx.title) st.title = ctx.title;
+        if (ctx.url) st.url = ctx.url;
+        updateTabNoraPill(tabId, st);
+
+        if (hasIssues) {
+            const summary = ctx.problemSummary || 'Page issue detected on this tab.';
+            const failedUrl = ctx.diagnostics && ctx.diagnostics.loadError && ctx.diagnostics.loadError.url;
+            const targetLabel = failedUrl || ctx.title || ctx.url || `Tab #${tabId}`;
+            aiTabDiagnosisBanner.style.display = 'flex';
+            aiTabDiagnosisBanner.style.background = 'rgba(239, 68, 68, 0.14)';
+            aiTabDiagnosisBanner.style.borderColor = 'rgba(248, 113, 113, 0.45)';
+            aiTabDiagnosisBanner.style.color = '#fecaca';
+            aiTabDiagnosisBanner.innerHTML = '';
+            const span = document.createElement('span');
+            span.style.flex = '1';
+            span.textContent = `Tab #${tabId} Issue: ${summary.slice(0, 115)}`;
+            const fixBtn = document.createElement('button');
+            fixBtn.type = 'button';
+            fixBtn.textContent = 'Explain Fix';
+            fixBtn.style.cssText = 'flex-shrink:0;padding:3px 8px;border-radius:6px;border:1px solid rgba(248,113,113,0.5);background:rgba(239,68,68,0.22);color:#fff;font-size:11px;cursor:pointer;';
+            fixBtn.addEventListener('click', () => {
+                sendAIPrompt('What is the exact problem on this tab right now and how do I fix it?', {
+                    includeScreenContext: true,
+                    pageContext: ctx,
+                    displayText: 'Diagnose & Fix Tab Issue',
+                    skipCommands: true
+                });
+            });
+            aiTabDiagnosisBanner.appendChild(span);
+            aiTabDiagnosisBanner.appendChild(fixBtn);
+
+            const diagKey = `${targetLabel}::${summary}`;
+            if (st.lastDiagKey !== diagKey) {
+                st.lastDiagKey = diagKey;
+                appendAIMessage(
+                    'assistant',
+                    `Is tab (**${targetLabel}**) mein ye problem detect hui hai:\n- ${summary}\n\nPoochho ya **Explain Fix** dabao — main step-by-step fix bata dungi.`,
+                    new Date().toISOString(),
+                    tabId
+                );
+            }
+        } else {
+            let host = '';
+            try { host = new URL(ctx.url).hostname; } catch (_) {}
+            aiTabDiagnosisBanner.style.display = 'flex';
+            aiTabDiagnosisBanner.style.background = 'rgba(15, 23, 42, 0.65)';
+            aiTabDiagnosisBanner.style.borderColor = 'rgba(56, 189, 248, 0.28)';
+            aiTabDiagnosisBanner.style.color = '#94a3b8';
+            aiTabDiagnosisBanner.textContent = `Tab #${tabId} Active • ${host || ctx.title || 'Ready'}`;
+        }
+    }
+
+    async function inspectAndReportTabProblems(tabId) {
+        if (tabId === null || tabId === undefined || !window.noraAPI || !window.noraAPI.getActiveTabContext) return;
+        try {
+            const ctx = await window.noraAPI.getActiveTabContext({ includeScreenshot: false, tabId }).catch(() => null);
+            if (ctx && tabId === currentActiveTabId) {
+                renderTabDiagnosisBanner(tabId, ctx);
+            }
+        } catch (_) {}
+    }
+
+    function appendAIMessage(role, text, timestamp, targetTabId = currentActiveTabId, options = {}) {
+        const st = getTabNoraState(targetTabId);
+        if (!options.skipStore) {
+            st.messages.push({ role, text: String(text || ''), timestamp: timestamp || new Date().toISOString() });
+            if (st.messages.length > 60) st.messages.shift();
+        }
+        if (!aiChatMessages || (targetTabId !== currentActiveTabId && targetTabId !== undefined)) return null;
         const msg = createAIMessageElement(role, text, timestamp);
         aiChatMessages.appendChild(msg);
         aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
         return msg;
     }
 
-    function renderWelcomeGreeting() {
+    function renderWelcomeGreeting(tabId = currentActiveTabId) {
         if (!aiChatMessages) return;
+        const st = getTabNoraState(tabId);
+        const tabSubtitle = (tabId !== null && tabId !== undefined && tabId !== 'default')
+            ? `Tab #${tabId} (${st.title || 'New Tab'}) — Independent NORA for this tab.`
+            : 'Ask anything — Maths, Reasoning, Coding, or general help.';
         aiChatMessages.innerHTML = `
             <div class="ai-welcome-banner" id="ai-welcome-banner">
                 <div class="ai-welcome-crest">
@@ -3728,11 +5290,67 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div class="ai-welcome-text">
                     <h3>Welcome to NORA</h3>
-                    <p>Ask anything — Maths, Reasoning, Coding, or general help.</p>
+                    <p>${escapeHtml(tabSubtitle)}</p>
                 </div>
             </div>
         `;
     }
+
+    function activateNoraForTab(tabId, tabMeta = null) {
+        if (tabId === null || tabId === undefined) return;
+        const freshMeta = tabMeta || tabMetaMap.get(tabId) || null;
+        const st = getTabNoraState(tabId);
+        if (freshMeta) {
+            if (freshMeta.title) st.title = freshMeta.title;
+            if (freshMeta.url) st.url = freshMeta.url;
+        }
+        currentNoraSessionId = st.sessionId || null;
+        updateTabNoraPill(tabId, freshMeta);
+        if (aiChatMessages) {
+            aiChatMessages.innerHTML = '';
+            if (st.messages.length > 0) {
+                st.messages.forEach((m) => appendAIMessage(m.role, m.text, m.timestamp, tabId, { skipStore: true }));
+            } else {
+                renderWelcomeGreeting(tabId);
+            }
+            for (const entry of activeNoraStreams.values()) {
+                if (entry && entry.tabId === tabId && entry.el) {
+                    aiChatMessages.appendChild(entry.el);
+                }
+            }
+            aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+        }
+        if (aiAssistantPanel && aiAssistantPanel.classList.contains('active')) {
+            inspectAndReportTabProblems(tabId);
+        } else if (aiTabDiagnosisBanner) {
+            aiTabDiagnosisBanner.style.display = 'none';
+        }
+    }
+    window.__noraActivateForTab = activateNoraForTab;
+    window.__noraOnTabUpdated = (tab) => {
+        if (!tab || tab.id == null) return;
+        const st = getTabNoraState(tab.id);
+        if (tab.title) st.title = tab.title;
+        if (tab.url) st.url = tab.url;
+        if (tab.id === currentActiveTabId) {
+            updateTabNoraPill(tab.id, tab);
+            if (!tab.isLoading && aiAssistantPanel && aiAssistantPanel.classList.contains('active')) {
+                inspectAndReportTabProblems(tab.id);
+            }
+        }
+    };
+    window.__noraOnTabClosed = (closedId, nextActiveId = null, nextMeta = null) => {
+        if (closedId != null) {
+            tabNoraStates.delete(closedId);
+            const uid = currentNoraUser ? currentNoraUser.id : 'default';
+            if (window.noraAPI && window.noraAPI.clearNoraChat) {
+                window.noraAPI.clearNoraChat(uid, closedId).catch(() => {});
+            }
+        }
+        if (nextActiveId != null) {
+            activateNoraForTab(nextActiveId, nextMeta);
+        }
+    };
 
     function updateUserPillUI(state) {
         currentNoraUser = state && state.activeUser ? state.activeUser : null;
@@ -3748,38 +5366,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function loadSessionMessages(sessionId) {
         if (!currentNoraUser || !window.noraAPI.getNoraSession) return;
-        const session = await window.noraAPI.getNoraSession(currentNoraUser.id, sessionId);
+        const tabId = currentActiveTabId;
+        const session = await window.noraAPI.getNoraSession(currentNoraUser.id, sessionId, tabId);
         if (!session) return;
+        const st = getTabNoraState(tabId);
+        st.sessionId = session.id;
+        st.messages = [];
         currentNoraSessionId = session.id;
         if (aiChatMessages) {
             aiChatMessages.innerHTML = '';
             if (Array.isArray(session.messages) && session.messages.length > 0) {
-                session.messages.forEach((m) => appendAIMessage(m.role, m.text, m.timestamp));
+                session.messages.forEach((m) => appendAIMessage(m.role, m.text, m.timestamp, tabId));
             } else {
-                renderWelcomeGreeting();
+                renderWelcomeGreeting(tabId);
             }
         }
     }
 
     async function applyNoraState(state) {
         updateUserPillUI(state);
-        if (!currentNoraUser) {
-            currentNoraSessionId = null;
-            renderWelcomeGreeting();
-            return;
-        }
-
-        if (window.noraAPI.listNoraSessions) {
-            const sessions = await window.noraAPI.listNoraSessions(currentNoraUser.id);
-            if (Array.isArray(sessions) && sessions.length > 0) {
-                await loadSessionMessages(sessions[0].id);
-            } else {
-                currentNoraSessionId = null;
-                renderWelcomeGreeting();
-            }
-        } else {
-            renderWelcomeGreeting();
-        }
+        activateNoraForTab(currentActiveTabId);
     }
 
     async function initNoraPanelState() {
@@ -4018,14 +5624,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             aiAssistantPanel.style.width = '';
         }
         if (window.noraAPI.setRightPanelWidth) {
-            await window.noraAPI.setRightPanelWidth(next && !isFullscreen ? 380 : 0);
+            const sidePanelW = next && !isFullscreen
+                ? Math.max(200, Math.min(380, Math.round(aiAssistantPanel.getBoundingClientRect().width) || 380))
+                : 0;
+            lastReportedRightPanelWidth = sidePanelW;
+            await window.noraAPI.setRightPanelWidth(sidePanelW);
         }
         syncOverlayState();
         if (!isFullscreen) {
             reportViewBounds();
         }
         if (next) {
+            const wasInit = noraStateInitialized;
             await initNoraPanelState();
+            if (wasInit) {
+                activateNoraForTab(currentActiveTabId);
+            }
             if (aiPromptInput) {
                 setTimeout(() => aiPromptInput.focus(), 40);
             }
@@ -4044,8 +5658,32 @@ document.addEventListener('DOMContentLoaded', async () => {
                 bodyEl.innerHTML = formatNoraMarkdown(entry.text);
                 entry.el.dataset.rawText = entry.text;
             }
-            if (aiChatMessages) {
+            if (aiChatMessages && entry.tabId === currentActiveTabId) {
                 aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+            }
+        });
+    }
+
+    if (window.noraAPI.onNoraSearchStatus) {
+        window.noraAPI.onNoraSearchStatus((data) => {
+            if (!data || !data.requestId) return;
+            const entry = activeNoraStreams.get(data.requestId);
+            if (!entry) return;
+            const phrase = data.phrase || 'बस 1 sec';
+            if (entry.el && !entry.text) {
+                const bodyEl = entry.el.querySelector('.ai-msg-body');
+                if (bodyEl) {
+                    bodyEl.textContent = `${phrase}...`;
+                }
+            }
+            if (liveVoiceCallActive) {
+                setVoiceCallStatusUI('thinking', phrase);
+                setVcLivePill(phrase);
+            } else {
+                setDesktopTtsStatus(phrase, 2500);
+            }
+            if (liveVoiceCallActive || autoVoiceEnabled) {
+                queueSpeechChunk(phrase);
             }
         });
     }
@@ -4068,24 +5706,53 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!data || !data.requestId) return;
             const entry = activeNoraStreams.get(data.requestId);
             if (!entry) return;
+            const entryTabId = entry.tabId !== undefined ? entry.tabId : data.tabId;
+            const tabState = getTabNoraState(entryTabId);
             const finalText = data.text || entry.text || 'No response generated.';
             entry.text = finalText;
-            if (data.sessionId) currentNoraSessionId = data.sessionId;
-            entry.el.classList.remove('streaming');
-            const bodyEl = entry.el.querySelector('.ai-msg-body');
-            if (bodyEl) {
-                bodyEl.innerHTML = formatNoraMarkdown(finalText);
-                entry.el.dataset.rawText = finalText;
+            if (data.spokenText) {
+                entry.spokenText = data.spokenText;
             }
-            if (aiChatMessages) {
-                aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+            if (data.sessionId) {
+                tabState.sessionId = data.sessionId;
+                if (entryTabId === currentActiveTabId) currentNoraSessionId = data.sessionId;
             }
-            if (autoVoiceEnabled) {
-                flushStreamingSpeech(entry, true);
+            tabState.messages.push({ role: 'assistant', text: finalText, timestamp: new Date().toISOString() });
+            if (tabState.messages.length > 60) tabState.messages.shift();
+            if (entry.el) {
+                entry.el.classList.remove('streaming');
+                const bodyEl = entry.el.querySelector('.ai-msg-body');
+                if (bodyEl) {
+                    bodyEl.innerHTML = formatNoraMarkdown(finalText);
+                    entry.el.dataset.rawText = finalText;
+                }
+                if (aiChatMessages && entryTabId === currentActiveTabId) {
+                    aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+                }
             }
             activeNoraStreams.delete(data.requestId);
             updateSendButtonState();
+            const spokenQueued = autoVoiceEnabled ? flushStreamingSpeech(entry, true) : false;
+            if (!spokenQueued && liveVoiceCallActive && !voiceCallMuted && !isSpeaking && !activeVoiceSession && activeNoraStreams.size === 0) {
+                isProcessing = false;
+                setVoiceCallStatusUI('listening', 'Listening...');
+                clearTimeout(voiceCallRearmTimer);
+                if (liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession && activeNoraStreams.size === 0) {
+                    if (typeof window.__noraResumeVoiceListening === 'function') {
+                        window.__noraResumeVoiceListening();
+                    } else {
+                        startVoiceListening();
+                    }
+                }
+            }
         });
+    }
+
+    function sanitizeAiUiError(msg) {
+        const raw = String(msg || 'NORA could not respond.');
+        return /tool.?choice|called a tool|tool_use_failed|function.?call/i.test(raw)
+            ? 'NORA could not complete that response cleanly. Please try again.'
+            : raw;
     }
 
     if (window.noraAPI.onNoraStreamError) {
@@ -4093,21 +5760,39 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!data || !data.requestId) return;
             const entry = activeNoraStreams.get(data.requestId);
             if (!entry) return;
-            entry.el.classList.remove('streaming');
-            const errText = data.error || 'NORA could not respond.';
-            const bodyEl = entry.el.querySelector('.ai-msg-body');
-            if (bodyEl) {
-                bodyEl.innerHTML = formatNoraMarkdown(errText);
-                entry.el.dataset.rawText = errText;
-            }
-            if (aiChatMessages) {
-                aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+            const entryTabId = entry.tabId !== undefined ? entry.tabId : data.tabId;
+            const tabState = getTabNoraState(entryTabId);
+            const errText = sanitizeAiUiError(data.error);
+            if (liveVoiceCallActive) setVoiceDebugStep(errText, true);
+            tabState.messages.push({ role: 'assistant', text: errText, timestamp: new Date().toISOString() });
+            if (entry.el) {
+                entry.el.classList.remove('streaming');
+                const bodyEl = entry.el.querySelector('.ai-msg-body');
+                if (bodyEl) {
+                    bodyEl.innerHTML = formatNoraMarkdown(errText);
+                    entry.el.dataset.rawText = errText;
+                }
+                if (aiChatMessages && entryTabId === currentActiveTabId) {
+                    aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+                }
             }
             activeNoraStreams.delete(data.requestId);
             updateSendButtonState();
+            let errSpoken = false;
             if (autoVoiceEnabled) {
                 const listenBtn = entry.el ? entry.el.querySelector('.ai-listen-btn') : null;
-                speakNoraText(errText, listenBtn);
+                errSpoken = speakNoraText(errText, listenBtn);
+            }
+            if (liveVoiceCallActive && !voiceCallMuted && !isSpeaking && !activeVoiceSession && !errSpoken) {
+                setVoiceCallStatusUI('listening', 'Listening...');
+                clearTimeout(voiceCallRearmTimer);
+                if (activeNoraStreams.size === 0) {
+                    if (typeof window.__noraResumeVoiceListening === 'function') {
+                        window.__noraResumeVoiceListening();
+                    } else {
+                        startVoiceListening();
+                    }
+                }
             }
         });
     }
@@ -4127,6 +5812,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             updateActiveTabUI();
             reportViewBounds();
             if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
+            activateNoraForTab(privTab.id, privTab);
             return true;
         }
         return false;
@@ -4146,6 +5832,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             updateActiveTabUI();
             reportViewBounds();
             if (webViewPlaceholder) webViewPlaceholder.style.display = 'none';
+            activateNoraForTab(privTab.id, privTab);
             return true;
         }
         return false;
@@ -4179,6 +5866,46 @@ document.addEventListener('DOMContentLoaded', async () => {
         return `https://www.google.com/search?q=${encodeURIComponent(clean)}`;
     }
 
+    async function openOrNavigateSearchUrl(url) {
+        if (!url) return false;
+        try {
+            const activeTab = (window.noraAPI && window.noraAPI.getActiveTab)
+                ? await window.noraAPI.getActiveTab().catch(() => null)
+                : null;
+            if (activeTab && (!activeTab.url || /^nora:\/\/newtab/i.test(activeTab.url) || activeTab.url === 'about:blank') && window.noraAPI && window.noraAPI.navigate) {
+                await window.noraAPI.navigate(url);
+                return true;
+            }
+        } catch (_) {}
+        return await openUrlInNoraTab(url);
+    }
+
+    function buildSiteSearchUrl(siteRaw, query) {
+        const site = String(siteRaw || '').toLowerCase().replace(/\s*website\s*/gi, ' ').trim();
+        const q = String(query || '').trim();
+        if (!q) return null;
+        const enc = encodeURIComponent(q);
+        if (/^(?:youtube|yt|यूट्यूब|योटुब)$/i.test(site)) return { label: 'YouTube', url: `https://www.youtube.com/results?search_query=${enc}` };
+        if (/^(?:google|गूगल|गुगल)$/i.test(site)) return { label: 'Google', url: `https://www.google.com/search?q=${enc}` };
+        if (/^(?:amazon|अमेज़न)$/i.test(site)) return { label: 'Amazon', url: `https://www.amazon.in/s?k=${enc}` };
+        if (/^(?:flipkart|फ्लिपकार्ट)$/i.test(site)) return { label: 'Flipkart', url: `https://www.flipkart.com/search?q=${enc}` };
+        if (/^(?:github|गिटहब)$/i.test(site)) return { label: 'GitHub', url: `https://github.com/search?q=${enc}` };
+        if (/^(?:wikipedia|wiki|विकिपीडिया)$/i.test(site)) return { label: 'Wikipedia', url: `https://en.wikipedia.org/w/index.php?search=${enc}` };
+        if (/^(?:reddit)$/i.test(site)) return { label: 'Reddit', url: `https://www.reddit.com/search/?q=${enc}` };
+        if (/^(?:linkedin|लिंक्डइन)$/i.test(site)) return { label: 'LinkedIn', url: `https://www.linkedin.com/jobs/search/?keywords=${enc}` };
+        if (/^(?:naukri|नौकरी)$/i.test(site)) return { label: 'Naukri', url: `https://www.naukri.com/jobs-in-india?k=${enc}` };
+        if (/^(?:indeed)$/i.test(site)) return { label: 'Indeed', url: `https://in.indeed.com/jobs?q=${enc}` };
+        if (/^(?:internshala)$/i.test(site)) return { label: 'Internshala', url: `https://internshala.com/internships/keywords-${enc}/` };
+        if (/^(?:bing)$/i.test(site)) return { label: 'Bing', url: `https://www.bing.com/search?q=${enc}` };
+        if (/^(?:duckduckgo|ddg)$/i.test(site)) return { label: 'DuckDuckGo', url: `https://duckduckgo.com/?q=${enc}` };
+        if (/^(?:x|twitter)$/i.test(site)) return { label: 'X', url: `https://x.com/search?q=${enc}` };
+        if (/^(?:web|internet|browser|नेट|वेब|इंटरनेट)$/i.test(site)) return { label: 'Google', url: `https://www.google.com/search?q=${enc}` };
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(site)) {
+            return { label: site, url: `https://www.google.com/search?q=${encodeURIComponent(`site:${site} ${q}`)}` };
+        }
+        return { label: siteRaw.trim() || 'Web', url: `https://www.google.com/search?q=${encodeURIComponent(`${siteRaw.trim()} ${q}`)}` };
+    }
+
     async function tryHandleBrowserCommand(rawText) {
         const rawTrimmed = String(rawText || '').trim();
         if (!rawTrimmed) return false;
@@ -4187,26 +5914,91 @@ document.addEventListener('DOMContentLoaded', async () => {
         const text = rawTrimmed.replace(/[।.!]+$/, '');
         if (!text) return false;
 
-        // Do not hijack explanatory / how-to questions
-        const isQuestionLike =
-            /\b(what|why|how|when|where|who|which|explain|define|difference|meaning|tutorial|guide|kya\s+hai|kaise|kyu|kyon|tarika|batao|samjhao)\b/i.test(text) ||
-            /^open\s+(source|ai|ended|market|heart|book|mind)\b/i.test(text);
-        if (isQuestionLike) return false;
-
         const isHaryanvi = voiceSettings.mode === 'haryanvi';
+        const cmdTabId = currentActiveTabId;
         const confirmAction = (msg, spokenMsg = null) => {
-            appendAIMessage('assistant', msg);
+            if (!liveVoiceCallActive) appendAIMessage('assistant', msg, new Date().toISOString(), cmdTabId);
             if (window.noraAPI && window.noraAPI.recordNoraExchange) {
                 const uid = currentNoraUser ? currentNoraUser.id : 'default';
-                window.noraAPI.recordNoraExchange(uid, currentNoraSessionId, rawTrimmed, msg)
+                const cmdSt = getTabNoraState(cmdTabId);
+                window.noraAPI.recordNoraExchange(uid, cmdSt.sessionId || currentNoraSessionId, rawTrimmed, msg)
                     .then((res) => {
-                        if (res && res.sessionId) currentNoraSessionId = res.sessionId;
+                        if (res && res.sessionId) {
+                            cmdSt.sessionId = res.sessionId;
+                            if (cmdTabId === currentActiveTabId) currentNoraSessionId = res.sessionId;
+                        }
                     })
                     .catch(() => {});
             }
             if (autoVoiceEnabled) speakNoraText(spokenMsg || msg);
             return true;
         };
+
+        // 0. Direct Website / Web Search Commands (run before isQuestionLike so queries containing "tutorial/guide" still navigate cleanly)
+        const isJobReq = /\b(jobs?|hiring|vacancy|vacancies|post\s+hui|24h)\b/i.test(text) && !/\b(linkedin|naukri|indeed|internshala)\s+(?:website\s+)?(?:pe|par)\b/i.test(text);
+        if (!isJobReq) {
+            const activeSiteSearch = text.match(/^(?:(?:is|this|current|active)\s+(?:website|site|page)\s+(?:pe|par|mein|me)\s+(.+?)\s+(?:search|khojo|dhundo)(?:\s+karo|\s+do)?|search\s+(.+?)\s+on\s+(?:this|current|active)\s+(?:website|site|page))$/i);
+            if (activeSiteSearch) {
+                const q = (activeSiteSearch[1] || activeSiteSearch[2] || '').trim();
+                if (q) {
+                    const activeTab = (window.noraAPI && window.noraAPI.getActiveTab) ? await window.noraAPI.getActiveTab().catch(() => null) : null;
+                    let activeHost = '';
+                    try { activeHost = activeTab && activeTab.url ? new URL(activeTab.url).hostname.replace(/^www\./i, '') : ''; } catch (_) {}
+                    let target = null;
+                    if (activeHost && !/^nora/i.test(activeHost)) {
+                        const baseSite = activeHost.split('.')[0];
+                        target = buildSiteSearchUrl(baseSite, q);
+                        if (!target || target.url.includes(`google.com/search?q=${encodeURIComponent(baseSite)}`)) {
+                            target = { label: activeHost, url: `https://www.google.com/search?q=${encodeURIComponent(`site:${activeHost} ${q}`)}` };
+                        }
+                    } else {
+                        target = buildSiteSearchUrl('google', q);
+                    }
+                    if (target && await openOrNavigateSearchUrl(target.url)) {
+                        return confirmAction(
+                            `${target.label} पर **[${q}](${target.url})** सर्च कर दिया है — ${target.url}`,
+                            isHaryanvi ? `${target.label} पे ${q} सर्च कर दिया भाई।` : `${target.label} पर ${q} सर्च कर दिया है।`
+                        );
+                    }
+                }
+            }
+
+            const siteSearchHi = text.match(/^(.+?)\s+(?:website|site)?\s*(?:pe|par|mein|me|पर|पे|में)\s+(.+?)\s+(?:search|khojo|dhundo|सर्च|खोजो|ढूंढो)(?:\s+karo|\s+krdo|\s+kar\s+do|\s+do|\s+करो|\s+कर\s*दो)?$/i);
+            const siteSearchEn = text.match(/^search\s+(?:for\s+)?(.+?)\s+(?:on|in)\s+(.+?)(?:\s+website)?$/i);
+            if (siteSearchHi || siteSearchEn) {
+                const siteName = (siteSearchHi ? siteSearchHi[1] : siteSearchEn[2] || '').trim();
+                const q = (siteSearchHi ? siteSearchHi[2] : siteSearchEn[1] || '').trim();
+                if (siteName && q) {
+                    const built = buildSiteSearchUrl(siteName, q);
+                    if (built && await openOrNavigateSearchUrl(built.url)) {
+                        return confirmAction(
+                            `${built.label} पर **[${q}](${built.url})** सर्च कर दिया है — ${built.url}`,
+                            isHaryanvi ? `${built.label} पे ${q} सर्च कर दिया भाई।` : `${built.label} पर ${q} सर्च कर दिया है।`
+                        );
+                    }
+                }
+            }
+
+            const webOnlySearch = text.match(/^(?:(?:google|web|internet)\s+(?:pe|par|पर)\s+)?(.+?)\s+(?:search\s+karo|search\s+krdo|search\s+kar\s+do|सर्च\s+करो|सर्च\s+कर\s*दो)$|^search\s+(?:for\s+)?(.+?)(?:\s+on\s+(?:web|the\s+web|google))?$/i);
+            if (webOnlySearch) {
+                const q = (webOnlySearch[1] || webOnlySearch[2] || '').replace(/^(?:web|internet|google)\s+(?:pe|par|पर)\s+/i, '').trim();
+                if (q && !/^(what|who|why|when|where|how|kya|kaun|kab|kaha)\b/i.test(q)) {
+                    const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+                    if (await openOrNavigateSearchUrl(url)) {
+                        return confirmAction(
+                            `Web पर **[${q}](${url})** सर्च कर दिया है — ${url}`,
+                            isHaryanvi ? `ले भाई, ${q} सर्च कर दिया।` : `${q} वेब पर सर्च कर दिया है।`
+                        );
+                    }
+                }
+            }
+        }
+
+        // Do not hijack explanatory / how-to / detail questions
+        const isQuestionLike =
+            /\b(what|why|how|when|where|who|which|explain|define|difference|meaning|tutorial|guide|kya\s+hai|kaise|kyu|kyon|tarika|batao|samjhao|poori\s+jankari|puri\s+jankari|detail\s+me|detail\s+mein|full\s+details?|in\s+detail|vistar\s+se)\b|(पूरी\s+जानकारी|डिटेल\s+में|विस्तार\s+से|समझाओ)/i.test(text) ||
+            /^open\s+(source|ai|ended|market|heart|book|mind)\b/i.test(text);
+        if (isQuestionLike) return false;
 
         // 1. Nothing Tab / New Tab / Close Tab / Reload / Back / Forward / Scroll
         if (/^(?:(?:new|open)\s+)?(?:nothing\s+tabs?|incognito(?:\s+tab)?|nothing\s+tab\s+kholo)$/i.test(text)) {
@@ -4350,11 +6142,36 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         }
 
-        // 5. Open Site Commands (English + Hindi/Hinglish)
+        // 5. Open Site Commands (English + Hindi/Hinglish + ASR typo tolerant)
+        const siteAliases = [
+            { re: /\b(?:youtube|yt)\b|यूट्यूब|योटुब|यूटूब|यौतुबे/i, name: 'YouTube', url: 'https://www.youtube.com' },
+            { re: /\bgoogle\b|गूगल|गुगल/i, name: 'Google', url: 'https://www.google.com' },
+            { re: /\bgithub\b|गिटहब/i, name: 'GitHub', url: 'https://github.com' },
+            { re: /\b(?:instagram|insta)\b|इंस्टाग्राम|इंस्टा/i, name: 'Instagram', url: 'https://www.instagram.com' },
+            { re: /\bfacebook\b|फेसबुक/i, name: 'Facebook', url: 'https://www.facebook.com' },
+            { re: /\bwhatsapp\b|व्हाट्सएप/i, name: 'WhatsApp', url: 'https://web.whatsapp.com' },
+            { re: /\bwikipedia\b|विकिपीडिया/i, name: 'Wikipedia', url: 'https://en.wikipedia.org' },
+            { re: /\bgmail\b|जीमेल/i, name: 'Gmail', url: 'https://mail.google.com' },
+            { re: /\bchatgpt\b|चैटजीपीटी/i, name: 'ChatGPT', url: 'https://chatgpt.com' },
+            { re: /\bamazon\b|अमेज़न/i, name: 'Amazon', url: 'https://www.amazon.in' },
+            { re: /\bflipkart\b|फ्लिपकार्ट/i, name: 'Flipkart', url: 'https://www.flipkart.com' }
+        ];
+        const hasOpenVerb = /\b(open|launch|go\s+to|kholo|open\s+karo|chalu|chalao|lagao)\b|खोलो|अपन\s*करो|ओपन\s*करो|चलाओ|लगाओ/i.test(text);
+        if (hasOpenVerb) {
+            const matchedSite = siteAliases.find((s) => s.re.test(text));
+            if (matchedSite && await openUrlInNoraTab(matchedSite.url)) {
+                const isHi = /[\u0900-\u097F]/.test(text) || /\b(kholo|karo|mujhe|chalao)\b/i.test(text);
+                return confirmAction(
+                    isHi ? `${matchedSite.name} खोल दिया दोस्त — ${matchedSite.url}` : `Opening **${matchedSite.name}** — ${matchedSite.url}`,
+                    isHi ? `${matchedSite.name} खोल दिया है।` : `Opening ${matchedSite.name}.`
+                );
+            }
+        }
+
         let navTarget = null;
         const mEn = text.match(/^(?:open|launch|go\s+to)\s+(.+?)(?:\s+in\s+(?:a\s+)?new\s+tab)?$/i);
         const mHi1 = text.match(/^new\s+tab\s+mein\s+(.+?)\s+(?:kholo|open\s+karo|open)$/i);
-        const mHi2 = text.match(/^(.+?)\s+(?:open\s+karo|kholo)$/i);
+        const mHi2 = text.match(/^(.+?)\s+(?:open\s+karo|kholo|खोलो|ओपन\s*करो|अपन\s*करो)$/i);
 
         if (mHi1 && mHi1[1]) navTarget = mHi1[1];
         else if (mHi2 && mHi2[1] && text.split(/\s+/).length <= 6) navTarget = mHi2[1];
@@ -4505,6 +6322,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderAttachmentStrip();
     }
 
+    function isLiveScreenQuestion(rawText) {
+        const text = String(rawText || '').trim();
+        if (!text) return false;
+        return /\b(screen|skreen|scren|kya\s+chal|kya\s+chla|chal\s+rha|chal\s+raha|chla\s+rha|dekho|dekh|batao\s+kya\s+hai|ye\s+kya\s+hai|yeh\s+kya\s+hai|kya\s+hai\s+ye|is\s+reel|reels?|shorts?|video|page\s+(?:par|pe)|ispe|is\s+pe|samne|saamne|visible|playing|what\s+is\s+on|this\s+page|current\s+page|open\s+tab|this\s+tab|active\s+tab|this\s+screen|on\s+(?:the\s+)?screen|on\s+this\s+(?:page|tab)|what(?:'s|\s+is)\s+this|who\s+is\s+(?:this|in\s+(?:this|the))|summarize\s+(?:this|the)\s+(?:page|tab|article|video)|solve\s+(?:this|screen)\s+quiz|read\s+(?:this|the)\s+(?:page|screen)|explain\s+this(?:\s+(?:page|screen|video|reel))?|describe\s+this|look\s+at\s+this|see\s+this|ye\s+page|ye\s+screen|is\s+page|is\s+tab|tab\s+pe|kya\s+dikh|dikh\s+raha|kya\s+likha|tab\s+mein\s+kya|batao\s+isme|isme\s+kya|page\s+(?:error|problem|issue|not\s+loading))\b|स्क्रीन|ये\s+क्या\s+है|यह\s+क्या\s+है|क्या\s+है\s+ये|इस\s+रील|रील|शॉर्ट्स|वीडियो|कौन\s+है|क्या\s+चल|देखो|सामने|पेज\s+पर|इसपे|बताओ\s+इसमें|इस\s+पेज|इस\s+टैब|क्या\s+दिख|क्या\s+लिखा/i.test(text);
+    }
+
     async function sendAIPrompt(customText, options = {}) {
         if (activeNoraStreams.size > 0 && !customText) {
             if (window.noraAPI.cancelNoraChat) {
@@ -4522,12 +6345,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!rawInputText && attachmentsCopy.length === 0) return;
         const text = rawInputText || 'Analyze the attached photo or file.';
 
+        if (currentActiveTabId == null && window.noraAPI && window.noraAPI.getActiveTab) {
+            const fallbackTab = await window.noraAPI.getActiveTab().catch(() => null);
+            if (fallbackTab && fallbackTab.id != null) {
+                currentActiveTabId = fallbackTab.id;
+                tabMetaMap.set(fallbackTab.id, { ...(tabMetaMap.get(fallbackTab.id) || {}), ...fallbackTab });
+            }
+        }
+        const targetTabId = currentActiveTabId;
+        const targetTabState = getTabNoraState(targetTabId);
+
         stopNoraSpeech();
         if (!options.skipUserAppend) {
             const attachLabel = attachmentsCopy.length > 0
                 ? `\n[Attached: ${attachmentsCopy.map(a => a.fileName).join(', ')}]`
                 : '';
-            appendAIMessage('user', (options.displayText || rawInputText || 'Attached file') + attachLabel);
+            appendAIMessage('user', (options.displayText || rawInputText || 'Attached file') + attachLabel, new Date().toISOString(), targetTabId);
         }
         if (aiPromptInput && !customText) {
             aiPromptInput.value = '';
@@ -4543,83 +6376,124 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (!window.noraAPI.askNora && !window.noraAPI.askAI) {
-            appendAIMessage('assistant', 'Ask NORA service is not available in this environment.');
+            appendAIMessage('assistant', 'Ask NORA service is not available in this environment.', new Date().toISOString(), targetTabId);
             return;
         }
 
         const replyEl = createAIMessageElement('assistant', '', new Date().toISOString());
-        replyEl.classList.add('streaming');
-        const bodyEl = replyEl.querySelector('.ai-msg-body');
-        if (bodyEl) {
-            bodyEl.innerHTML = '<div class="ai-thinking-wave" aria-label="NORA is thinking"><span></span><span></span><span></span></div>';
+        const bodyEl = replyEl ? replyEl.querySelector('.ai-msg-body') : null;
+        if (replyEl) {
+            replyEl.classList.add('streaming');
+            if (bodyEl) {
+                bodyEl.innerHTML = '<div class="ai-thinking-wave" aria-label="NORA is thinking"><span></span><span></span><span></span></div>';
+            }
+            if (targetTabId === currentActiveTabId && aiChatMessages) {
+                aiChatMessages.appendChild(replyEl);
+                aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+            }
         }
-        aiChatMessages.appendChild(replyEl);
-        aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
 
         if (liveVoiceCallActive) {
             setVoiceCallStatusUI('thinking', 'Thinking...');
         }
 
         const requestId = `nora_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        activeNoraStreams.set(requestId, { el: replyEl, text: '', spokenOffset: 0, rafPending: false });
+        activeNoraStreams.set(requestId, { el: replyEl, text: '', spokenOffset: 0, rafPending: false, tabId: targetTabId });
         updateSendButtonState();
 
         try {
+            if (!noraStateInitialized) {
+                await initNoraPanelState().catch(() => {});
+            }
             let context = options.pageContext || null;
-            const wantsScreen = Boolean(options.includeScreenContext)
-                || /\b(screen|this\s+page|current\s+page|open\s+tab|this\s+tab|is\s+page|is\s+tab|ye\s+page|ye\s+screen|quiz|mcq|solve\s+this|summarize\s+this)\b|स्क्रीन|इस\s+पेज|इस\s+टैब/i.test(text);
+            const wantsScreen = Boolean(options.includeScreenContext) || isLiveScreenQuestion(text);
 
-            if (!context && wantsScreen && window.noraAPI.getActiveTabContext) {
-                context = await window.noraAPI.getActiveTabContext().catch(() => null);
+            if ((!context || (wantsScreen && !context.screenshotDataUrl)) && window.noraAPI.getActiveTabContext && wantsScreen) {
+                const captured = await window.noraAPI.getActiveTabContext({ includeScreenshot: true, tabId: targetTabId }).catch(() => null);
+                if (captured) context = captured;
             }
             if (!context) {
                 context = {};
             }
+            if (context && targetTabId === currentActiveTabId) {
+                renderTabDiagnosisBanner(targetTabId, context);
+            }
             context = {
                 ...context,
+                tabId: targetTabId,
                 voiceMode: voiceSettings.mode,
                 haryanviGender: voiceSettings.haryanviGender,
                 voiceCall: Boolean(liveVoiceCallActive),
+                includeScreenContext: Boolean(wantsScreen || context.screenshotDataUrl || context.activeMedia),
                 attachments: attachmentsCopy
             };
 
             const uid = currentNoraUser ? currentNoraUser.id : 'default';
             const response = window.noraAPI.askNora
-                ? await window.noraAPI.askNora(text, context, requestId, uid, currentNoraSessionId)
+                ? await window.noraAPI.askNora(text, context, requestId, uid, targetTabState.sessionId, targetTabId)
                 : await window.noraAPI.askAI(text, context);
 
             if (response && response.sessionId) {
-                currentNoraSessionId = response.sessionId;
+                targetTabState.sessionId = response.sessionId;
+                if (targetTabId === currentActiveTabId) currentNoraSessionId = response.sessionId;
             }
 
             if (activeNoraStreams.has(requestId)) {
+                const streamEntry = activeNoraStreams.get(requestId);
                 activeNoraStreams.delete(requestId);
                 updateSendButtonState();
-                replyEl.classList.remove('streaming');
+                if (replyEl) replyEl.classList.remove('streaming');
                 const finalMsg = (response && response.ok === false)
-                    ? (response.error || 'NORA could not respond.')
-                    : (response?.text || response?.error || 'No response generated.');
-                if (bodyEl) {
+                    ? sanitizeAiUiError(response.error || 'NORA could not respond.')
+                    : (response?.text || sanitizeAiUiError(response?.error) || 'No response generated.');
+                targetTabState.messages.push({ role: 'assistant', text: finalMsg, timestamp: new Date().toISOString() });
+                if (targetTabState.messages.length > 60) targetTabState.messages.shift();
+                if (bodyEl && replyEl) {
                     renderAssistantBodyWithLineCopy(bodyEl, finalMsg);
                     replyEl.dataset.rawText = finalMsg;
                 }
-                if (aiChatMessages) aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
-                if (autoVoiceEnabled && response && response.ok !== false) {
-                    const listenBtn = replyEl.querySelector('.ai-listen-btn');
-                    speakNoraText(finalMsg, listenBtn);
-                } else if (liveVoiceCallActive && (!response || response.ok === false)) {
-                    endLiveVoiceCall();
+                if (aiChatMessages && targetTabId === currentActiveTabId) aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+                let spoke = false;
+                if ((autoVoiceEnabled || liveVoiceCallActive) && response && response.ok !== false) {
+                    const listenBtn = replyEl ? replyEl.querySelector('.ai-listen-btn') : null;
+                    if (streamEntry && streamEntry.streamSpoken) {
+                        spoke = flushStreamingSpeech(streamEntry, true);
+                    } else {
+                        spoke = speakNoraText((response && response.spokenText) ? response.spokenText : finalMsg, listenBtn);
+                    }
                 }
+                if (!spoke && liveVoiceCallActive && !voiceCallMuted && !isSpeaking && !activeVoiceSession) {
+                    setVoiceCallStatusUI('listening', 'Listening...');
+                    clearTimeout(voiceCallRearmTimer);
+                    if (activeNoraStreams.size === 0) {
+                        if (typeof window.__noraResumeVoiceListening === 'function') {
+                            window.__noraResumeVoiceListening();
+                        } else {
+                            startVoiceListening();
+                        }
+                    }
+                }
+            } else if (liveVoiceCallActive && !voiceCallMuted && !isSpeaking && neuralAudioQueue.length === 0 && !activeVoiceSession && activeNoraStreams.size === 0 && voiceCallPhase === 'THINKING') {
+                setVoiceCallStatusUI('listening', 'Listening...');
+                startVoiceListening();
             }
         } catch (err) {
             activeNoraStreams.delete(requestId);
             updateSendButtonState();
-            replyEl.classList.remove('streaming');
-            if (liveVoiceCallActive) endLiveVoiceCall();
-            const errMsg = err && err.message ? `Request error: ${err.message}` : 'Request error: Unknown failure';
-            if (bodyEl) {
+            if (replyEl) replyEl.classList.remove('streaming');
+            const errMsg = sanitizeAiUiError(err && err.message ? `Request error: ${err.message}` : 'Request error: Unknown failure');
+            if (bodyEl && replyEl) {
                 bodyEl.innerHTML = formatNoraMarkdown(errMsg);
                 replyEl.dataset.rawText = errMsg;
+            }
+            if (liveVoiceCallActive && !voiceCallMuted) {
+                setVoiceCallStatusUI('listening', 'Listening...');
+                clearTimeout(voiceCallRearmTimer);
+                voiceCallRearmTimer = setTimeout(() => {
+                    if (liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession && activeNoraStreams.size === 0) {
+                        startVoiceListening();
+                    }
+                }, 400);
             }
         }
     }
@@ -4693,6 +6567,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
+        const btnClearAllHistory = document.getElementById('btn-clear-all-history');
+        if (btnClearAllHistory) {
+            btnClearAllHistory.addEventListener('click', async () => {
+                if (!currentNoraUser || !window.noraAPI || !window.noraAPI.listNoraSessions || !window.noraAPI.deleteNoraSession) return;
+                const sessions = await window.noraAPI.listNoraSessions(currentNoraUser.id).catch(() => []);
+                if (Array.isArray(sessions)) {
+                    for (const s of sessions) {
+                        if (s && s.id) await window.noraAPI.deleteNoraSession(currentNoraUser.id, s.id).catch(() => {});
+                    }
+                }
+                currentNoraSessionId = null;
+                renderWelcomeGreeting();
+                await refreshHistoryDrawer();
+            });
+        }
+
         if (btnAiAdmin && aiAdminDrawer) {
             btnAiAdmin.addEventListener('click', async () => {
                 const opening = aiAdminDrawer.style.display === 'none';
@@ -4731,42 +6621,654 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnClearAi) {
             btnClearAi.addEventListener('click', async () => {
                 stopNoraSpeech();
+                const tabId = currentActiveTabId;
+                const tabState = getTabNoraState(tabId);
                 if (window.noraAPI.cancelNoraChat) {
-                    for (const reqId of activeNoraStreams.keys()) {
-                        await window.noraAPI.cancelNoraChat(reqId).catch(() => {});
+                    for (const [reqId, entry] of activeNoraStreams.entries()) {
+                        if (!entry || entry.tabId === tabId) {
+                            await window.noraAPI.cancelNoraChat(reqId).catch(() => {});
+                            activeNoraStreams.delete(reqId);
+                        }
                     }
                 }
-                activeNoraStreams.clear();
                 updateSendButtonState();
                 const uid = currentNoraUser ? currentNoraUser.id : 'default';
+                tabState.messages = [];
+                tabState.lastDiagKey = '';
                 if (window.noraAPI.newNoraSession && currentNoraUser) {
-                    const session = await window.noraAPI.newNoraSession(uid, 'New Chat');
-                    currentNoraSessionId = session ? session.id : null;
+                    const session = await window.noraAPI.newNoraSession(uid, `Tab ${tabId || ''} Chat`.trim(), tabId);
+                    tabState.sessionId = session ? session.id : null;
+                    currentNoraSessionId = tabState.sessionId;
                 } else if (window.noraAPI.clearNoraChat) {
-                    await window.noraAPI.clearNoraChat(uid);
+                    await window.noraAPI.clearNoraChat(uid, tabId);
+                    tabState.sessionId = null;
                     currentNoraSessionId = null;
                 }
                 if (aiHistoryDrawer) aiHistoryDrawer.style.display = 'none';
                 if (aiMoreDropdown) aiMoreDropdown.style.display = 'none';
                 if (btnAiHistory) btnAiHistory.classList.remove('active');
-                renderWelcomeGreeting();
+                renderWelcomeGreeting(tabId);
             });
         }
 
-        function setVoiceCallStatusUI(phase, label) {
+        let vcMicStream = null;
+        let vcAudioCtx = null;
+        let vcHighpassFilter = null;
+        let vcLowpassFilter = null;
+        let vcGainNode = null;
+        let vcDestNode = null;
+        let vcAnalyser = null;
+        let vcRafId = null;
+        let vcBargeInHits = 0;
+        let vcSpeakStartedAt = 0;
+        let vcIdlePromptTimer = null;
+        let vcIdlePrompted = false;
+
+        function clearVcIdlePromptTimer() {
+            if (vcIdlePromptTimer) {
+                clearTimeout(vcIdlePromptTimer);
+                vcIdlePromptTimer = null;
+            }
+        }
+
+        function scheduleVcIdlePrompt() {
+            clearVcIdlePromptTimer();
+            // Stay silent when user is quiet; never speak unprompted
+        }
+
+        function isGarbledWhisperNoise(rawText) {
+            const t = String(rawText || '').replace(/<\|[^|>]+\|>/g, '').trim();
+            if (!t) return true;
+            // Reject Hangul (Korean), Arabic/Urdu, CJK, Japanese, Cyrillic scripts
+            if (/[\uAC00-\uD7AF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\u0400-\u04FF]/.test(t)) return true;
+            const cleaned = t.replace(/[.!?,;:'"\s]+/g, ' ').trim().toLowerCase();
+            if (!cleaned) return true;
+            // Reject repeated single-syllable echoes like "hai hai hai"
+            if (/\b([a-z]{1,4})(?:\s+\1){2,}\b/i.test(cleaned)) return true;
+            if (false /* relaxed: keep real Hindi/Hinglish/English speech */ && /^(oh|ah|uh|um|hm|hmm|eh|you|bye|e aí|e ai|entendi|obrigado|terima kasih|merci|thank you|thanks for watching|subtitles by|amara\.org|mbc)$/i.test(cleaned)) {
+                return true;
+            }
+            if (/[öøåäüãõñçčšžðþæœ]/i.test(t)) return true;
+            return false;
+        }
+
+        // Pixel/particle circle state (blue-green/cyan-violet dots that scatter & re-assemble)
+        const VC_PARTICLE_COLORS = ['#38bdf8', '#22d3ee', '#34d399', '#818cf8', '#a78bfa'];
+        const vcParticles = Array.from({ length: 200 }, (_, idx) => {
+            const angle = (idx / 200) * Math.PI * 2 + (idx % 7) * 0.13;
+            const r = Math.sqrt(((idx * 37) % 100) / 100) * 44;
+            const hx = 68 + Math.cos(angle) * r;
+            const hy = 68 + Math.sin(angle) * r;
+            return {
+                hx, hy, x: hx, y: hy,
+                dx: Math.cos(angle) * (12 + (idx % 15)),
+                dy: Math.sin(angle) * (12 + (idx % 15)),
+                size: (idx % 3 === 0) ? 3 : 2,
+                color: VC_PARTICLE_COLORS[idx % VC_PARTICLE_COLORS.length],
+                phase: idx * 0.31
+            };
+        });
+
+        function renderVcParticles(level) {
+            if (!vcCanvas || !liveVoiceCallActive) return;
+            const ctx = vcCanvas.getContext('2d');
+            if (!ctx) return;
+            ctx.clearRect(0, 0, vcCanvas.width, vcCanvas.height);
+            const t = performance.now() * 0.003;
+            const scatter = voiceCallMuted ? 0 : Math.min(1, level);
+            for (const p of vcParticles) {
+                const wave = Math.sin(t + p.phase) * (1.2 + scatter * 4);
+                const tx = p.hx + p.dx * scatter + wave * 0.6;
+                const ty = p.hy + p.dy * scatter + Math.cos(t + p.phase) * (1.2 + scatter * 4) * 0.6;
+                p.x += (tx - p.x) * 0.22;
+                p.y += (ty - p.y) * 0.22;
+                ctx.fillStyle = voiceCallMuted ? 'rgba(148,163,184,0.45)' : p.color;
+                ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+            }
+        }
+
+        function clampVcOverlayPosition() {
+            if (!aiVoiceCallOverlay || aiVoiceCallOverlay.style.display === 'none') return;
+            const vw = document.documentElement.clientWidth || window.innerWidth;
+            const vh = document.documentElement.clientHeight || window.innerHeight;
+            const w = aiVoiceCallOverlay.offsetWidth || 140;
+            const h = aiVoiceCallOverlay.offsetHeight || 140;
+            const pad = 12;
+            const rect = aiVoiceCallOverlay.getBoundingClientRect();
+            const left = Math.max(pad, Math.min(vw - w - pad, rect.left));
+            const top = Math.max(pad, Math.min(vh - h - pad, rect.top));
+            aiVoiceCallOverlay.style.left = `${left}px`;
+            aiVoiceCallOverlay.style.top = `${top}px`;
+            aiVoiceCallOverlay.style.right = 'auto';
+            aiVoiceCallOverlay.style.bottom = 'auto';
+        }
+
+        // Make particle circle draggable to any corner/spot strictly inside viewport bounds
+        if (aiVoiceCallOverlay) {
+            let dragState = null;
+            aiVoiceCallOverlay.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                if (e.target && e.target.closest('button')) return;
+                const rect = aiVoiceCallOverlay.getBoundingClientRect();
+                dragState = {
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    dx: e.clientX - rect.left,
+                    dy: e.clientY - rect.top,
+                    moved: false
+                };
+                try { aiVoiceCallOverlay.setPointerCapture(e.pointerId); } catch (_) {}
+            });
+            aiVoiceCallOverlay.addEventListener('pointermove', (e) => {
+                if (!dragState) return;
+                if (!dragState.moved && Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) < 6) {
+                    return;
+                }
+                dragState.moved = true;
+                const vw = document.documentElement.clientWidth || window.innerWidth;
+                const vh = document.documentElement.clientHeight || window.innerHeight;
+                const w = aiVoiceCallOverlay.offsetWidth || 140;
+                const h = aiVoiceCallOverlay.offsetHeight || 140;
+                const pad = 12;
+                const x = Math.max(pad, Math.min(vw - w - pad, e.clientX - dragState.dx));
+                const y = Math.max(pad, Math.min(vh - h - pad, e.clientY - dragState.dy));
+                aiVoiceCallOverlay.style.left = `${x}px`;
+                aiVoiceCallOverlay.style.top = `${y}px`;
+                aiVoiceCallOverlay.style.right = 'auto';
+                aiVoiceCallOverlay.style.bottom = 'auto';
+            });
+            const endDrag = (e) => {
+                if (e) e.stopPropagation();
+                const wasClick = dragState && !dragState.moved;
+                dragState = null;
+                if (wasClick && liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession && activeNoraStreams.size === 0) {
+                    if (voiceCallPhase === 'SPEAKING') {
+                        stopNoraSpeech();
+                        setVoiceCallStatusUI('listening', 'Listening...');
+                    }
+                    startVoiceListening();
+                }
+            };
+            aiVoiceCallOverlay.addEventListener('pointerup', endDrag);
+            aiVoiceCallOverlay.addEventListener('pointercancel', () => { dragState = null; });
+            aiVoiceCallOverlay.addEventListener('click', (e) => e.stopPropagation());
+            aiVoiceCallOverlay.addEventListener('dblclick', (e) => {
+                e.stopPropagation();
+                if (liveVoiceCallActive) endLiveVoiceCall();
+            });
+            window.addEventListener('resize', clampVcOverlayPosition);
+        }
+
+        function stopVoiceCallMicMeter() {
+            if (vcRafId) {
+                cancelAnimationFrame(vcRafId);
+                vcRafId = null;
+            }
+            if (vcVadInterval) {
+                clearInterval(vcVadInterval);
+                vcVadInterval = null;
+            }
+            if (vcMicStream) {
+                try { vcMicStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+                vcMicStream = null;
+            }
+            if (vcAudioCtx) {
+                try { vcAudioCtx.close(); } catch (_) {}
+                vcAudioCtx = null;
+            }
+            vcHighpassFilter = null;
+            vcLowpassFilter = null;
+            vcGainNode = null;
+            vcDestNode = null;
+            vcAnalyser = null;
+            vcSilentGain = null;
+            vcBargeInHits = 0;
+            vcSpeakLevel = 0;
+        }
+
+        let vcVadInterval = null;
+        let vcSilentGain = null;
+        let vcMicBlocked = false;
+        let vcMicInitInProgress = false;
+        let vcRecorder = null;
+        let vcRecordingCancelled = false;
+        let vcRecorderFailCount = 0;
+
+        function hasLiveMicStream() {
+            return Boolean(vcMicStream && vcMicStream.active && vcMicStream.getAudioTracks().some(t => t.readyState === 'live'));
+        }
+
+        function resumeListeningAfterSpeech(fromBargeIn = false) {
+            if (!liveVoiceCallActive || voiceCallMuted || activeVoiceSession) return;
+            isSpeaking = false;
+            isProcessing = false;
+            if (vcRecorder && vcRecorder.state === 'inactive') {
+                vcRecorder = null;
+            }
+            if (vcMicBlocked) {
+                setVoiceCallStatusUI('muted', 'Mic Blocked');
+                return;
+            }
+            if (!hasLiveMicStream()) {
+                setVoiceCallStatusUI('listening', 'Listening...');
+                if (!vcMicInitInProgress) startVoiceCallMicMeter();
+                return;
+            }
+            setVoiceCallStatusUI('listening', 'Listening...');
+            startVcUtteranceRecorder(fromBargeIn);
+        }
+        window.__noraResumeVoiceListening = resumeListeningAfterSpeech;
+
+        function interruptNoraForBargeIn() {
+            vcBargeInHits = 0;
+            clearTimeout(voiceCallRearmTimer);
+            voiceCallRearmTimer = null;
+            if (activeNoraStreams.size > 0 && window.noraAPI && window.noraAPI.cancelNoraChat) {
+                for (const reqId of activeNoraStreams.keys()) {
+                    window.noraAPI.cancelNoraChat(reqId).catch(() => {});
+                }
+                activeNoraStreams.clear();
+                updateSendButtonState();
+            }
+            stopNoraSpeech();
+            if (vcRecorder) {
+                if (vcRecorder.state !== 'inactive') stopActiveVcRecorder(true);
+                vcRecorder = null;
+            }
+            isSpeaking = false;
+            isProcessing = false;
+            setVoiceDebugStep('');
+            resumeListeningAfterSpeech(true);
+            setVcLivePill('Listening...');
+        }
+
+        setVoiceDebugStep = function setVoiceDebugStepImpl(msg, isError = false) {
+            const rawTxt = isError ? String(msg || '').trim() : '';
+            const txt = isSuppressedAudioErrorMsg(rawTxt) ? '' : rawTxt;
+            if (vcDebugLine) {
+                vcDebugLine.textContent = txt;
+                vcDebugLine.style.display = txt ? 'block' : 'none';
+                vcDebugLine.style.color = '#fca5a5';
+            }
+            if (aiVoiceDebugLine) {
+                if (!txt) {
+                    aiVoiceDebugLine.style.display = 'none';
+                    aiVoiceDebugLine.textContent = '';
+                } else {
+                    aiVoiceDebugLine.style.display = 'block';
+                    aiVoiceDebugLine.textContent = txt;
+                    aiVoiceDebugLine.style.color = '#fca5a5';
+                }
+            }
+        }
+
+        setVcLivePill = function setVcLivePillImpl(text, isError = false) {
+            const suppressed = Boolean(isError && isSuppressedAudioErrorMsg(text));
+            const cleanText = suppressed ? '' : (text || '');
+            if (vcLivePill) {
+                vcLivePill.textContent = cleanText;
+                vcLivePill.title = cleanText;
+                vcLivePill.classList.toggle('is-error', Boolean(isError && !suppressed));
+            }
+            if (isError && cleanText) {
+                setDesktopTtsStatus(cleanText, 4500);
+            }
+        }
+
+        function updateMicLevelMeters(rms) {
+            const pct = voiceCallMuted ? 0 : Math.min(100, Math.max(2, Math.round((rms || 0) * 1100)));
+            if (vcMicMeterBar) vcMicMeterBar.style.width = `${pct}%`;
+            if (aiVoiceLevelBar) aiVoiceLevelBar.style.width = `${pct}%`;
+        }
+
+        function stopActiveVcRecorder(cancel = false) {
+            vcRecordingCancelled = cancel;
+            const rec = vcRecorder;
+            if (!rec) return;
+            rec._stopping = true;
+            try {
+                if (rec.state !== 'inactive') {
+                    rec.stop();
+                } else if (vcRecorder === rec) {
+                    vcRecorder = null;
+                }
+            } catch (_) {
+                if (vcRecorder === rec) vcRecorder = null;
+            }
+        }
+
+        function startVcUtteranceRecorder(fromBargeIn = false) {
+            if (vcRecorder && vcRecorder.state === 'inactive') {
+                vcRecorder = null;
+            }
+            const hasFilteredStream = Boolean(vcDestNode && vcDestNode.stream && vcAudioCtx && vcAudioCtx.state === 'running' && vcDestNode.stream.getAudioTracks().some(t => t.readyState === 'live'));
+            const recStream = hasFilteredStream ? vcDestNode.stream : (hasLiveMicStream() ? vcMicStream : (vcDestNode && vcDestNode.stream));
+            if (!liveVoiceCallActive || voiceCallMuted || vcMicBlocked || !recStream || vcRecorder || voiceCallPhase === 'SPEAKING' || isSpeaking || isProcessing || vcRecorderFailCount >= 3) return;
+            try {
+                const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+                    ? 'audio/webm;codecs=opus'
+                    : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+                let rec = null;
+                try {
+                    const recOpts = mimeType ? { mimeType, audioBitsPerSecond: 16000 } : { audioBitsPerSecond: 16000 };
+                    rec = new MediaRecorder(recStream, recOpts);
+                } catch (_) {
+                    rec = new MediaRecorder(recStream);
+                }
+                const chunks = [];
+                vcRecordingCancelled = false;
+                vcRecorder = rec;
+                const startedAt = Date.now();
+                rec._startedAt = startedAt;
+                rec._stopping = false;
+                rec._forceSend = false;
+                rec._maxRms = 0;
+                rec._speechDetected = Boolean(fromBargeIn);
+                rec._speechStartMs = fromBargeIn ? startedAt : 0;
+                rec._lastLoudMs = startedAt;
+
+                rec.ondataavailable = (ev) => {
+                    if (ev.data && ev.data.size > 0) {
+                        chunks.push(ev.data);
+                    }
+                };
+                rec.onerror = (ev) => {
+                    if (vcRecorder === rec) vcRecorder = null;
+                    const errName = (ev && ev.error && (ev.error.message || ev.error.name)) || 'Recorder error';
+                    setVcLivePill(`Mic error: ${errName}`, true);
+                    if (liveVoiceCallActive && !voiceCallMuted && !isSpeaking && !isProcessing) {
+                        resumeListeningAfterSpeech();
+                    }
+                };
+                rec.onstop = async () => {
+                    const wasCancelled = vcRecordingCancelled;
+                    const wasForced = Boolean(rec._forceSend || rec._manualHold);
+                    const hadSpeech = Boolean(rec._speechDetected) || (rec._maxRms || 0) >= 0.004;
+                    const analyserFallback = (!vcAnalyser || !vcAudioCtx || vcAudioCtx.state !== 'running');
+                    if (vcRecorder === rec) vcRecorder = null;
+                    if (wasCancelled || !liveVoiceCallActive || voiceCallMuted) return;
+                    const blob = chunks.length > 0 ? new Blob(chunks, { type: rec.mimeType || 'audio/webm;codecs=opus' }) : null;
+                    if ((!wasForced && !hadSpeech && !(analyserFallback && blob && blob.size >= 1200)) || !blob || blob.size < 200) {
+                        if (wasForced) {
+                            const msg = 'No audio captured. Check Windows mic input.';
+                            setVcLivePill(msg, true);
+                            setDesktopTtsStatus(msg, 4500);
+                        }
+                        if (voiceCallPhase === 'LISTENING' && !isSpeaking && !isProcessing) startVcUtteranceRecorder();
+                        return;
+                    }
+                    isProcessing = true;
+                    try {
+                        setVoiceDebugStep('');
+                        setVoiceCallStatusUI('thinking', 'Thinking...');
+                        const arrBuf = await blob.arrayBuffer();
+                        const uint8 = new Uint8Array(arrBuf);
+                        const res = (window.noraAPI && window.noraAPI.transcribeNoraAudio)
+                            ? await window.noraAPI.transcribeNoraAudio(uint8, blob.type || 'audio/webm;codecs=opus', 'auto')
+                            : { ok: false, error: 'transcribeNoraAudio IPC missing' };
+                        if (!liveVoiceCallActive || voiceCallMuted) return;
+                        if (res && res.ok && res.text && !isGarbledWhisperNoise(res.text)) {
+                            vcIdlePrompted = false;
+                            vcRecorderFailCount = 0;
+                            await sendAIPrompt(res.text);
+                        } else if (res && res.error) {
+                            const errMsg = `Voice error: ${res.error}`;
+                            setVoiceDebugStep(errMsg, true);
+                            setVcLivePill(errMsg, true);
+                            setDesktopTtsStatus(errMsg, 5500);
+                            appendAIMessage('assistant', errMsg);
+                            await new Promise(r => setTimeout(r, 900));
+                        }
+                    } catch (err) {
+                        const errMsg = `Voice error: ${(err && err.message) || err}`;
+                        setVoiceDebugStep(errMsg, true);
+                        setVcLivePill(errMsg, true);
+                        setDesktopTtsStatus(errMsg, 5500);
+                        appendAIMessage('assistant', errMsg);
+                        await new Promise(r => setTimeout(r, 900));
+                    } finally {
+                        isProcessing = false;
+                        if (liveVoiceCallActive && !voiceCallMuted && !isSpeaking && neuralAudioQueue.length === 0 && activeNoraStreams.size === 0 && voiceCallPhase !== 'SPEAKING') {
+                            resumeListeningAfterSpeech();
+                        }
+                    }
+                };
+                rec.start(50);
+                vcRecorderFailCount = 0;
+            } catch (err) {
+                vcRecorder = null;
+                vcRecorderFailCount++;
+                const recErr = `Recorder error: ${(err && err.message) || err}`;
+                setVcLivePill(recErr, true);
+                setDesktopTtsStatus(recErr, 5000);
+            }
+        }
+
+        async function startVoiceCallMicMeter() {
+            if (vcMicInitInProgress) return;
+            vcMicInitInProgress = true;
+            stopVoiceCallMicMeter();
+            if (!liveVoiceCallActive) {
+                vcMicInitInProgress = false;
+                return;
+            }
+            vcMicBlocked = false;
+            vcRecorderFailCount = 0;
+            setVcLivePill(voiceCallPhase === 'SPEAKING' ? 'नोरा ब्राउज़र में आपका स्वागत है' : 'Mic Ready');
+            if (!voiceCallMuted && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    const Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (Ctx && !vcAudioCtx) {
+                        try {
+                            vcAudioCtx = new Ctx({ sampleRate: 16000, latencyHint: 'interactive' });
+                        } catch (_) {
+                            vcAudioCtx = new Ctx();
+                        }
+                        if (vcAudioCtx.state === 'suspended') {
+                            vcAudioCtx.resume().catch(() => {});
+                        }
+                    }
+                    try {
+                        vcMicStream = await navigator.mediaDevices.getUserMedia({
+                            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 16000, sampleSize: 16 }
+                        });
+                    } catch (_) {
+                        try {
+                            vcMicStream = await navigator.mediaDevices.getUserMedia({
+                                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+                            });
+                        } catch (__) {
+                            vcMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        }
+                    }
+                    if (!liveVoiceCallActive || voiceCallMuted) {
+                        stopVoiceCallMicMeter();
+                        vcMicInitInProgress = false;
+                        return;
+                    }
+                    const micTrack = vcMicStream && vcMicStream.getAudioTracks ? vcMicStream.getAudioTracks()[0] : null;
+                    if (micTrack && micTrack.muted) {
+                        const mWarn = 'Mic muted in Windows';
+                        setVoiceDebugStep(mWarn, true);
+                        setVcLivePill(mWarn, true);
+                        setDesktopTtsStatus(mWarn, 5000);
+                    } else {
+                        setVoiceDebugStep('');
+                    }
+                    if (Ctx) {
+                        if (!vcAudioCtx) vcAudioCtx = new Ctx();
+                        if (vcAudioCtx.state === 'suspended') {
+                            await vcAudioCtx.resume().catch(() => {});
+                        }
+                        const src = vcAudioCtx.createMediaStreamSource(vcMicStream);
+                        vcHighpassFilter = vcAudioCtx.createBiquadFilter();
+                        vcHighpassFilter.type = 'highpass';
+                        vcHighpassFilter.frequency.value = 100;
+                        vcHighpassFilter.Q.value = 0.7;
+                        vcLowpassFilter = vcAudioCtx.createBiquadFilter();
+                        vcLowpassFilter.type = 'lowpass';
+                        vcLowpassFilter.frequency.value = 3800;
+                        vcLowpassFilter.Q.value = 0.7;
+                        vcGainNode = vcAudioCtx.createGain();
+                        vcGainNode.gain.value = 1.45;
+                        vcAnalyser = vcAudioCtx.createAnalyser();
+                        vcAnalyser.fftSize = 512;
+                        vcDestNode = vcAudioCtx.createMediaStreamDestination();
+                        vcSilentGain = vcAudioCtx.createGain();
+                        vcSilentGain.gain.value = 0;
+                        src.connect(vcHighpassFilter);
+                        vcHighpassFilter.connect(vcLowpassFilter);
+                        vcLowpassFilter.connect(vcGainNode);
+                        vcGainNode.connect(vcAnalyser);
+                        vcGainNode.connect(vcDestNode);
+                        vcAnalyser.connect(vcSilentGain);
+                        vcSilentGain.connect(vcAudioCtx.destination);
+                    }
+                } catch (err) {
+                    vcMicBlocked = true;
+                    const errTxt = `Mic error: ${(err && err.message) || err || 'permission denied'}`;
+                    setVoiceDebugStep(errTxt, true);
+                    setVcLivePill(errTxt, true);
+                    setDesktopTtsStatus(errTxt, 6000);
+                    appendAIMessage('assistant', errTxt);
+                }
+            } else if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                vcMicBlocked = true;
+                setVoiceDebugStep('Mic unavailable', true);
+                setVcLivePill('Mic unavailable', true);
+            }
+            vcMicInitInProgress = false;
+            const timeData = vcAnalyser ? new Uint8Array(vcAnalyser.fftSize) : null;
+            let speechOnsetFrames = 0;
+            let noiseFloor = 0.0015;
+            let lastMicLevel = 0;
+            const runVadStep = () => {
+                if (!liveVoiceCallActive) return;
+                if (vcAudioCtx && vcAudioCtx.state === 'suspended') {
+                    vcAudioCtx.resume().catch(() => {});
+                }
+                let rms = 0;
+                let peak = 0;
+                if (vcAnalyser && timeData && !voiceCallMuted) {
+                    vcAnalyser.getByteTimeDomainData(timeData);
+                    let sumSq = 0;
+                    for (let i = 0; i < timeData.length; i++) {
+                        const v = Math.abs((timeData[i] - 128) / 128);
+                        if (v > peak) peak = v;
+                        sumSq += v * v;
+                    }
+                    rms = Math.sqrt(sumSq / timeData.length);
+                }
+                lastMicLevel = Math.min(1, rms * 16);
+                updateMicLevelMeters(rms);
+
+                // Instant ChatGPT-style barge-in (~100ms = 4x25ms): raised threshold ignores ambient noise
+                const isNoraActiveOutput = (voiceCallPhase === 'SPEAKING' || isSpeaking || Boolean(activeNeuralAudio) || (window.speechSynthesis && window.speechSynthesis.speaking));
+                const bargeThresh = Math.max(0.028, Math.min(0.07, noiseFloor * 7.0));
+                if (isNoraActiveOutput && !voiceCallMuted && !vcMicBlocked && hasLiveMicStream() && (Date.now() - vcSpeakStartedAt >= 180) && (rms > bargeThresh || peak > 0.09)) {
+                    vcBargeInHits++;
+                    if (vcBargeInHits >= 4) {
+                        speechOnsetFrames = 0;
+                        interruptNoraForBargeIn();
+                        return;
+                    }
+                } else {
+                    vcBargeInHits = 0;
+                }
+
+                // Voice-band isolated VAD during LISTENING (ignores ambient hum, ~250ms end-of-speech cutoff)
+                if (voiceCallPhase === 'LISTENING' && !voiceCallMuted && !vcMicBlocked && hasLiveMicStream() && !isSpeaking && !isProcessing) {
+                    if (!vcRecorder || vcRecorder.state === 'inactive') {
+                        vcRecorder = null;
+                        startVcUtteranceRecorder();
+                    } else if (!vcRecorder._stopping) {
+                        vcRecorder._maxRms = Math.max(vcRecorder._maxRms || 0, rms);
+                        const speechThresh = Math.max(0.0032, Math.min(0.012, noiseFloor * 2.2));
+                        const holdThresh = Math.max(0.0022, speechThresh * 0.72);
+                        if (!vcRecorder._speechDetected) {
+                            const strongOnset = (rms > speechThresh * 1.6 || peak > 0.028);
+                            if (strongOnset || rms > speechThresh || peak > 0.018) {
+                                speechOnsetFrames++;
+                                if (strongOnset || speechOnsetFrames >= 2) {
+                                    speechOnsetFrames = 0;
+                                    vcRecorder._speechDetected = true;
+                                    vcRecorder._speechStartMs = Date.now();
+                                    vcRecorder._lastLoudMs = Date.now();
+                                }
+                            } else {
+                                speechOnsetFrames = 0;
+                                noiseFloor = noiseFloor * 0.96 + rms * 0.04;
+                                // Refresh rolling pre-roll buffer every 3.8s if pure silence
+                                if (Date.now() - vcRecorder._startedAt >= 3800) {
+                                    stopActiveVcRecorder(false);
+                                }
+                            }
+                        } else {
+                            if (rms >= holdThresh || peak >= 0.016) {
+                                vcRecorder._lastLoudMs = Date.now();
+                            }
+                            const silenceElapsed = Date.now() - vcRecorder._lastLoudMs;
+                            const speechElapsed = Date.now() - vcRecorder._speechStartMs;
+                            if (!vcRecorder._manualHold && ((silenceElapsed >= 250 && speechElapsed >= 90) || speechElapsed >= 14000)) {
+                                stopActiveVcRecorder(false);
+                            }
+                        }
+                    }
+                } else {
+                    speechOnsetFrames = 0;
+                }
+            };
+            vcVadInterval = setInterval(runVadStep, 25);
+            const tick = () => {
+                if (!liveVoiceCallActive) return;
+                const speechPulse = (voiceCallPhase === 'SPEAKING')
+                    ? (vcSpeakLevel > 0 ? vcSpeakLevel : ((window.speechSynthesis && window.speechSynthesis.speaking) ? (0.35 + Math.random() * 0.45) : 0.2))
+                    : 0;
+                const activeLevel = Math.max(lastMicLevel, speechPulse, voiceCallPhase === 'THINKING' ? 0.22 : 0);
+                renderVcParticles(activeLevel);
+                vcRafId = requestAnimationFrame(tick);
+            };
+            vcRafId = requestAnimationFrame(tick);
+            if (liveVoiceCallActive && !voiceCallMuted && !vcMicBlocked && !isSpeaking && !isProcessing && voiceCallPhase === 'LISTENING') {
+                startVcUtteranceRecorder();
+            }
+        }
+
+        setVoiceCallStatusUI = function setVoiceCallStatusUIImpl(phase, label) {
             voiceCallPhase = String(phase || 'idle').toUpperCase();
+            if (voiceCallPhase === 'SPEAKING') {
+                vcSpeakStartedAt = Date.now();
+                stopActiveVcRecorder(true);
+            }
             if (btnAiMic) btnAiMic.classList.toggle('is-listening', phase === 'listening');
             if (aiVoiceStatus) {
-                aiVoiceStatus.style.display = phase === 'idle' ? 'none' : 'flex';
-                aiVoiceStatus.classList.toggle('is-thinking', phase === 'thinking');
-                aiVoiceStatus.classList.toggle('is-speaking', phase === 'speaking');
+                if (!liveVoiceCallActive && phase !== 'idle') {
+                    aiVoiceStatus.style.display = 'flex';
+                    aiVoiceStatus.classList.toggle('is-thinking', phase === 'thinking');
+                    aiVoiceStatus.classList.toggle('is-speaking', phase === 'speaking');
+                    if (aiVoiceStatusText && label) aiVoiceStatusText.textContent = label;
+                } else {
+                    aiVoiceStatus.style.display = 'none';
+                }
             }
-            if (aiVoiceStatusText && label) aiVoiceStatusText.textContent = label;
+            if (aiVoiceCallOverlay) {
+                const show = liveVoiceCallActive && phase !== 'idle';
+                aiVoiceCallOverlay.style.display = show ? 'flex' : 'none';
+                aiVoiceCallOverlay.classList.toggle('is-thinking', phase === 'thinking');
+                aiVoiceCallOverlay.classList.toggle('is-speaking', phase === 'speaking');
+                aiVoiceCallOverlay.classList.toggle('is-muted', voiceCallMuted || phase === 'muted');
+                if (label) {
+                    aiVoiceCallOverlay.title = `${label} — Drag to move • Double-click to end`;
+                    setVcLivePill(label, false);
+                }
+                if (show) clampVcOverlayPosition();
+            }
+            clearVcIdlePromptTimer();
         }
 
         function setVoiceListeningUI(listening, label = 'Listening...') {
             if (listening) {
-                setVoiceCallStatusUI('listening', label);
+                setVoiceCallStatusUI(voiceCallMuted ? 'muted' : 'listening', voiceCallMuted ? 'Muted' : label);
             } else if (!liveVoiceCallActive) {
                 setVoiceCallStatusUI('idle', '');
             }
@@ -4774,15 +7276,33 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         function endLiveVoiceCall() {
             liveVoiceCallActive = false;
+            voiceCallMuted = false;
+            isSpeaking = false;
+            isProcessing = false;
+            vcMicBlocked = false;
+            vcRecorderFailCount = 0;
             voiceCallPhase = 'IDLE';
             voiceSessionSeq++;
             consecutiveMicErrors = 0;
             clearTimeout(voiceCallRearmTimer);
             voiceCallRearmTimer = null;
+            clearVcIdlePromptTimer();
+            vcIdlePrompted = false;
+            stopActiveVcRecorder(true);
+            stopVoiceCallMicMeter();
             stopNoraSpeech();
             stopVoiceInput(true);
+            setVcLivePill('Mic Ready');
+            setVoiceDebugStep('');
+            if (btnVcMute) {
+                btnVcMute.classList.remove('is-muted');
+                btnVcMute.textContent = 'Mute';
+            }
             setVoiceCallStatusUI('idle', '');
             syncAutoVoiceUI();
+            if (window.noraAgoraAudioCall && typeof window.noraAgoraAudioCall.leave === 'function') {
+                try { window.noraAgoraAudioCall.leave(); } catch (_) {}
+            }
         }
         window.__noraEndLiveVoiceCall = endLiveVoiceCall;
 
@@ -4802,13 +7322,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnAiVoiceToggle) {
             btnAiVoiceToggle.addEventListener('click', () => {
                 autoVoiceEnabled = !autoVoiceEnabled;
+                try { localStorage.setItem('nora_ai_autospeak_v1', String(autoVoiceEnabled)); } catch (_) {}
                 if (!autoVoiceEnabled) {
-                    liveVoiceCallActive = false;
-                    stopNoraSpeech();
+                    if (liveVoiceCallActive) endLiveVoiceCall();
+                    else stopNoraSpeech();
                 }
                 syncAutoVoiceUI();
             });
         }
+        syncAutoVoiceUI();
 
         if (btnNoraVoiceMode) {
             btnNoraVoiceMode.addEventListener('click', () => {
@@ -4817,18 +7339,131 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
                 liveVoiceCallActive = true;
+                voiceCallMuted = false;
                 autoVoiceEnabled = true;
+                isSpeaking = false;
+                isProcessing = false;
+                vcMicBlocked = false;
+                vcRecorderFailCount = 0;
                 consecutiveMicErrors = 0;
+                if (btnVcMute) {
+                    btnVcMute.classList.remove('is-muted');
+                    btnVcMute.textContent = 'Mute';
+                }
                 syncAutoVoiceUI();
                 stopNoraSpeech();
-                if (!activeVoiceSession) {
+                const greetHindi = 'नोरा ब्राउज़र में आपका स्वागत है';
+                setVoiceCallStatusUI('speaking', greetHindi);
+                startVoiceCallMicMeter();
+                // Welcome the user in Hindi right away while mic arms; listening starts cleanly after greeting ends
+                const welcomeQueued = speakNoraText(greetHindi);
+                if (!welcomeQueued) {
+                    setVoiceCallStatusUI('listening', 'Listening...');
                     startVoiceListening();
+                } else {
+                    // Safety fallback only if greeting TTS stalls completely
+                    clearTimeout(voiceCallRearmTimer);
+                    voiceCallRearmTimer = setTimeout(() => {
+                        if (liveVoiceCallActive && !voiceCallMuted && !activeNeuralAudio && activeNoraStreams.size === 0 && !vcRecorder) {
+                            isSpeaking = false;
+                            isProcessing = false;
+                            resumeListeningAfterSpeech();
+                        }
+                    }, 6500);
+                }
+                // Optional audio-only Agora RTC hook (Communication profile, zero video) if configured
+                try {
+                    const agoraAppId = localStorage.getItem('nora_agora_app_id');
+                    const agoraChannel = localStorage.getItem('nora_agora_channel');
+                    if (agoraAppId && agoraChannel && window.noraAgoraAudioCall && typeof window.noraAgoraAudioCall.joinAudioOnly === 'function') {
+                        window.noraAgoraAudioCall.joinAudioOnly({ appId: agoraAppId, channel: agoraChannel, token: localStorage.getItem('nora_agora_token') || null });
+                    }
+                } catch (_) {}
+            });
+        }
+
+        if (btnVcSendNow) {
+            let talkDownAt = 0;
+            btnVcSendNow.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                if (!liveVoiceCallActive || voiceCallMuted) return;
+                talkDownAt = Date.now();
+                if (isSpeaking) {
+                    stopNoraSpeech();
+                    isSpeaking = false;
+                    isProcessing = false;
+                    resumeListeningAfterSpeech();
+                }
+                if (vcRecorder && vcRecorder.state === 'recording') {
+                    vcRecorder._manualHold = true;
+                    vcRecorder._forceSend = true;
+                    vcRecorder._speechDetected = true;
+                }
+            });
+            btnVcSendNow.addEventListener('pointerup', (e) => {
+                e.stopPropagation();
+                if (!liveVoiceCallActive || voiceCallMuted) return;
+                const heldMs = talkDownAt ? (Date.now() - talkDownAt) : 0;
+                talkDownAt = 0;
+                if (heldMs >= 320 && vcRecorder && vcRecorder.state !== 'inactive') {
+                    vcRecorder._manualHold = false;
+                    vcRecorder._forceSend = true;
+                    vcRecorder._speechDetected = true;
+                    stopActiveVcRecorder(false);
+                }
+            });
+            btnVcSendNow.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!liveVoiceCallActive || voiceCallMuted) return;
+                if (isSpeaking) {
+                    stopNoraSpeech();
+                    isSpeaking = false;
+                    isProcessing = false;
+                    resumeListeningAfterSpeech();
+                    return;
+                }
+                if (vcRecorder && vcRecorder.state !== 'inactive') {
+                    vcRecorder._manualHold = false;
+                    vcRecorder._forceSend = true;
+                    vcRecorder._speechDetected = true;
+                    stopActiveVcRecorder(false);
+                } else {
+                    isSpeaking = false;
+                    isProcessing = false;
+                    resumeListeningAfterSpeech();
                 }
             });
         }
 
+        if (btnVcMute) {
+            btnVcMute.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!liveVoiceCallActive) return;
+                voiceCallMuted = !voiceCallMuted;
+                btnVcMute.classList.toggle('is-muted', voiceCallMuted);
+                btnVcMute.textContent = voiceCallMuted ? 'Unmute' : 'Mute';
+                if (voiceCallMuted) {
+                    stopVoiceInput(true);
+                    stopVoiceCallMicMeter();
+                    setVoiceCallStatusUI('muted', 'Muted');
+                } else {
+                    setVoiceCallStatusUI('listening', 'Listening...');
+                    startVoiceCallMicMeter();
+                    if (!activeVoiceSession) startVoiceListening();
+                }
+            });
+        }
+
+        if (btnVcEnd) {
+            btnVcEnd.addEventListener('click', (e) => {
+                e.stopPropagation();
+                endLiveVoiceCall();
+            });
+        }
+
         if (btnAiVoiceSpeed) {
-            const speeds = [1.0, 1.2, 1.4];
+            const speeds = [1.0, 1.18, 1.32];
+            btnAiVoiceSpeed.textContent = `${voiceSpeedRate.toFixed(1)}x`;
             btnAiVoiceSpeed.addEventListener('click', () => {
                 const idx = speeds.indexOf(voiceSpeedRate);
                 voiceSpeedRate = speeds[(idx + 1) % speeds.length];
@@ -4905,9 +7540,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-                const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+                let stream = null;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 16000, sampleSize: 16 }
+                    });
+                } catch (_) {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+                    });
+                }
+                const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+                    ? 'audio/webm;codecs=opus'
+                    : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+                let recorder = null;
+                try {
+                    recorder = mimeType
+                        ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 16000 })
+                        : new MediaRecorder(stream, { audioBitsPerSecond: 16000 });
+                } catch (_) {
+                    recorder = new MediaRecorder(stream);
+                }
                 const chunks = [];
                 const session = { type: 'recorder', recorder, stream, cancelled: false, vadInterval: null, audioCtx: null };
                 activeVoiceSession = session;
@@ -4916,7 +7569,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 try {
                     const AudioCtx = window.AudioContext || window.webkitAudioContext;
                     if (AudioCtx) {
-                        const audioCtx = new AudioCtx();
+                        let audioCtx = null;
+                        try { audioCtx = new AudioCtx({ sampleRate: 16000, latencyHint: 'interactive' }); }
+                        catch (_) { audioCtx = new AudioCtx(); }
                         const source = audioCtx.createMediaStreamSource(stream);
                         const analyser = audioCtx.createAnalyser();
                         analyser.fftSize = 512;
@@ -4924,6 +7579,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         session.audioCtx = audioCtx;
                         const dataArr = new Uint8Array(analyser.fftSize);
                         let heardSpeech = false;
+                        let speechFrames = 0;
                         let silentSince = null;
                         session.vadInterval = setInterval(() => {
                             if (activeVoiceSession !== session || session.cancelled) return;
@@ -4934,16 +7590,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 sumSq += v * v;
                             }
                             const rms = Math.sqrt(sumSq / dataArr.length);
-                            if (rms > 0.015) {
-                                heardSpeech = true;
+                            updateMicLevelMeters(rms);
+                            if (rms > 0.012) {
+                                speechFrames++;
+                                if (speechFrames >= 2) {
+                                    heardSpeech = true;
+                                    vcIdlePrompted = false;
+                                    clearVcIdlePromptTimer();
+                                }
                                 silentSince = null;
                             } else if (heardSpeech) {
                                 if (!silentSince) silentSince = Date.now();
-                                else if (Date.now() - silentSince >= 1200) {
+                                else if (Date.now() - silentSince >= 250) {
+                                    session.hasRealSpeech = true;
                                     stopVoiceInput(false);
                                 }
                             }
-                        }, 120);
+                        }, 25);
                     }
                 } catch (_) {}
 
@@ -4957,30 +7620,67 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     stream.getTracks().forEach(t => t.stop());
                     activeVoiceSession = null;
-                    if (session.cancelled) {
+                    if (session.cancelled || !session.hasRealSpeech) {
                         setVoiceListeningUI(false);
+                        if (!session.cancelled && liveVoiceCallActive && !voiceCallMuted) {
+                            setVoiceCallStatusUI('listening', 'Listening...');
+                            clearTimeout(voiceCallRearmTimer);
+                            voiceCallRearmTimer = setTimeout(() => {
+                                if (liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession) startVoiceListening();
+                            }, 150);
+                        }
                         return;
                     }
                     setVoiceListeningUI(true, 'Transcribing...');
                     try {
-                        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+                        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm;codecs=opus' });
+                        if (blob.size < 450) {
+                            setVoiceListeningUI(false);
+                            setDesktopTtsStatus('Recording too short — speak closer to mic.', 3500);
+                            if (liveVoiceCallActive && !voiceCallMuted) {
+                                setVoiceCallStatusUI('listening', 'Listening...');
+                                clearTimeout(voiceCallRearmTimer);
+                                if (!activeVoiceSession) startVoiceListening();
+                            }
+                            return;
+                        }
                         const arrBuf = await blob.arrayBuffer();
                         const res = window.noraAPI.transcribeNoraAudio
-                            ? await window.noraAPI.transcribeNoraAudio(new Uint8Array(arrBuf), blob.type)
+                            ? await window.noraAPI.transcribeNoraAudio(new Uint8Array(arrBuf), blob.type || 'audio/webm;codecs=opus', 'auto')
                             : { ok: false, error: 'Transcription IPC not available.' };
                         setVoiceListeningUI(false);
-                        if (res && res.ok && res.text) {
-                            if (aiPromptInput) {
+                        if (res && res.ok && res.text && !isGarbledWhisperNoise(res.text)) {
+                            vcIdlePrompted = false;
+                            if (!liveVoiceCallActive && aiPromptInput) {
                                 aiPromptInput.value = res.text;
                                 autoResizeAiInput();
                             }
-                            sendAIPrompt(res.text);
-                        } else if (res && res.error) {
-                            appendAIMessage('assistant', `Voice error: ${res.error}`);
+                            sendAIPrompt(res.text, { voiceCallOnly: liveVoiceCallActive });
+                        } else {
+                            const errTxt = (res && res.error) ? `STT Error: ${res.error}` : 'STT: No clear speech detected.';
+                            setDesktopTtsStatus(errTxt, 4500);
+                            if (res && res.error && !liveVoiceCallActive) {
+                                appendAIMessage('assistant', errTxt);
+                            }
+                            if (liveVoiceCallActive) {
+                                setVoiceCallStatusUI('listening', 'Listening...');
+                                clearTimeout(voiceCallRearmTimer);
+                                voiceCallRearmTimer = setTimeout(() => {
+                                    if (liveVoiceCallActive && !activeVoiceSession) startVoiceListening();
+                                }, 150);
+                            }
                         }
                     } catch (err) {
                         setVoiceListeningUI(false);
-                        appendAIMessage('assistant', `Voice error: ${err.message || err}`);
+                        if (liveVoiceCallActive) {
+                            setVoiceCallStatusUI('listening', 'Listening...');
+                            clearTimeout(voiceCallRearmTimer);
+                            voiceCallRearmTimer = setTimeout(() => {
+                                if (liveVoiceCallActive && !activeVoiceSession) startVoiceListening();
+                            }, 200);
+                        } else {
+                            appendAIMessage('assistant', `Voice error: ${err.message || err}`);
+                        }
                     }
                 };
                 recorder.start();
@@ -4989,6 +7689,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                 setVoiceListeningUI(false);
                 appendAIMessage('assistant', `Microphone error: ${err.message || err}`);
             }
+        }
+
+        if (btnAiVoiceSend) {
+            btnAiVoiceSend.addEventListener('click', () => {
+                if (activeVoiceSession && activeVoiceSession.type === 'recorder') {
+                    activeVoiceSession.hasRealSpeech = true;
+                    stopVoiceInput(false);
+                } else if (liveVoiceCallActive && vcRecorder && vcRecorder.state !== 'inactive') {
+                    vcRecorder._forceSend = true;
+                    vcRecorder._speechDetected = true;
+                    stopActiveVcRecorder(false);
+                } else if (activeVoiceSession) {
+                    stopVoiceInput(false);
+                }
+            });
         }
 
         if (btnAiVoiceCancel) {
@@ -5001,7 +7716,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
-        function startVoiceListening() {
+        startVoiceListening = function startVoiceListeningImpl() {
+            if (liveVoiceCallActive) {
+                resumeListeningAfterSpeech();
+                return;
+            }
             if (activeVoiceSession) {
                 stopVoiceInput(false);
                 return;
@@ -5017,7 +7736,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             const rec = new SpeechRec();
-            rec.lang = 'en-IN';
+            rec.lang = liveVoiceCallActive
+                ? 'hi-IN'
+                : ((voiceSettings.mode === 'haryanvi' || /[\u0900-\u097F]/.test(aiPromptInput ? aiPromptInput.value : '')) ? 'hi-IN' : 'en-IN');
             rec.continuous = true;
             rec.interimResults = true;
             rec.maxAlternatives = 1;
@@ -5031,20 +7752,29 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let combined = '';
                 let latestIsFinal = false;
                 for (let i = 0; i < event.results.length; i++) {
-                    combined += event.results[i][0].transcript + ' ';
+                    const alt = event.results[i][0];
+                    if (alt && typeof alt.confidence === 'number' && alt.confidence > 0 && alt.confidence < 0.35) {
+                        continue;
+                    }
+                    combined += (alt ? alt.transcript : '') + ' ';
                     if (i === event.results.length - 1) {
                         latestIsFinal = Boolean(event.results[i].isFinal);
                     }
                 }
-                session.finalText = combined.replace(/\s+/g, ' ').trim();
-                if (session.finalText) consecutiveMicErrors = 0;
-                if (aiPromptInput) {
+                const candidate = combined.replace(/\s+/g, ' ').trim();
+                session.finalText = isGarbledWhisperNoise(candidate) ? '' : candidate;
+                if (session.finalText) {
+                    consecutiveMicErrors = 0;
+                    vcIdlePrompted = false;
+                    clearVcIdlePromptTimer();
+                }
+                if (!liveVoiceCallActive && aiPromptInput) {
                     aiPromptInput.value = session.finalText;
                     autoResizeAiInput();
                 }
                 if (session.silenceTimer) clearTimeout(session.silenceTimer);
                 if (session.finalText) {
-                    const pauseMs = latestIsFinal ? (liveVoiceCallActive ? 700 : 750) : 1350;
+                    const pauseMs = latestIsFinal ? (liveVoiceCallActive ? 320 : 500) : (liveVoiceCallActive ? 500 : 950);
                     session.silenceTimer = setTimeout(() => {
                         if (mySeq === voiceSessionSeq && activeVoiceSession === session && !session.cancelled) {
                             stopVoiceInput(false);
@@ -5059,8 +7789,30 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const errCode = event && event.error ? event.error : '';
                 if (errCode === 'not-allowed' || errCode === 'audio-capture') {
                     activeVoiceSession = null;
-                    if (liveVoiceCallActive) endLiveVoiceCall();
-                    else setVoiceListeningUI(false);
+                    if (liveVoiceCallActive) {
+                        voiceCallMuted = true;
+                        if (btnVcSendNow) {
+            btnVcSendNow.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!liveVoiceCallActive || voiceCallMuted) return;
+                if (isSpeaking) {
+                    stopNoraSpeech();
+                    resumeListeningAfterSpeech();
+                    return;
+                }
+                if (vcRecorder && vcRecorder.state !== 'inactive') {
+                    vcRecorder._forceSend = true;
+                    vcRecorder._speechDetected = true;
+                    stopActiveVcRecorder(false);
+                } else {
+                    resumeListeningAfterSpeech();
+                }
+            });
+        }
+
+        if (btnVcMute) { btnVcMute.classList.add('is-muted'); btnVcMute.textContent = 'Unmute'; }
+                        setVoiceCallStatusUI('muted', 'Mic Blocked');
+                    } else setVoiceListeningUI(false);
                     appendAIMessage('assistant', 'Microphone permission is blocked. Please allow mic access to use voice call.');
                     return;
                 }
@@ -5087,14 +7839,35 @@ document.addEventListener('DOMContentLoaded', async () => {
                 activeVoiceSession = null;
                 consecutiveMicErrors++;
                 if (liveVoiceCallActive) {
-                    if (consecutiveMicErrors >= 2) {
-                        endLiveVoiceCall();
+                    if (consecutiveMicErrors >= 3) {
+                        voiceCallMuted = true;
+                        if (btnVcSendNow) {
+            btnVcSendNow.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!liveVoiceCallActive || voiceCallMuted) return;
+                if (isSpeaking) {
+                    stopNoraSpeech();
+                    resumeListeningAfterSpeech();
+                    return;
+                }
+                if (vcRecorder && vcRecorder.state !== 'inactive') {
+                    vcRecorder._forceSend = true;
+                    vcRecorder._speechDetected = true;
+                    stopActiveVcRecorder(false);
+                } else {
+                    resumeListeningAfterSpeech();
+                }
+            });
+        }
+
+        if (btnVcMute) { btnVcMute.classList.add('is-muted'); btnVcMute.textContent = 'Unmute'; }
+                        setVoiceCallStatusUI('muted', 'Muted');
                     } else {
                         setVoiceCallStatusUI('listening', 'Listening...');
                         clearTimeout(voiceCallRearmTimer);
                         voiceCallRearmTimer = setTimeout(() => {
-                            if (mySeq === voiceSessionSeq && liveVoiceCallActive && !activeVoiceSession) startVoiceListening();
-                        }, 300);
+                            if (mySeq === voiceSessionSeq && liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession) startVoiceListening();
+                        }, 250);
                     }
                 } else {
                     setVoiceListeningUI(false);
@@ -5108,7 +7881,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!session.cancelled && session.finalText) {
                     consecutiveMicErrors = 0;
                     setVoiceListeningUI(false);
-                    sendAIPrompt(session.finalText);
+                    sendAIPrompt(session.finalText, { voiceCallOnly: liveVoiceCallActive });
                 } else if (liveVoiceCallActive && !session.cancelled && consecutiveMicErrors < 2) {
                     setVoiceCallStatusUI('listening', 'Listening...');
                     clearTimeout(voiceCallRearmTimer);
@@ -5138,6 +7911,34 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (btnAiSend) {
             btnAiSend.addEventListener('click', () => sendAIPrompt());
+        }
+
+        if (aiChatMessages) {
+            aiChatMessages.addEventListener('click', (e) => {
+                const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!link) return;
+                const rawHref = link.getAttribute('href') || '';
+                if (!/^https?:\/\//i.test(rawHref)) return;
+                e.preventDefault();
+                let targetUrl = rawHref;
+                try {
+                    const uddg = targetUrl.match(/[?&]uddg=([^&]+)/i);
+                    if (uddg && uddg[1]) {
+                        const dec = decodeURIComponent(uddg[1]);
+                        if (/^https?:\/\//i.test(dec)) targetUrl = dec;
+                    } else if (/bing\.com\/ck\/a/i.test(targetUrl)) {
+                        const um = targetUrl.match(/[?&]u=a1([^&]+)/i);
+                        if (um && um[1]) {
+                            let b64 = decodeURIComponent(um[1]).replace(/-/g, '+').replace(/_/g, '/');
+                            while (b64.length % 4 !== 0) b64 += '=';
+                            const dec = atob(b64);
+                            if (/^https?:\/\//i.test(dec)) targetUrl = dec;
+                        }
+                    }
+                } catch (_) {}
+                if (/^https?:\/\/(?:www\.)?duckduckgo\.com\//i.test(targetUrl)) return;
+                openUrlInNoraTab(targetUrl);
+            });
         }
 
         if (btnAiAttach && aiFileInput) {
@@ -5186,7 +7987,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnAiSolveQuiz) {
             btnAiSolveQuiz.addEventListener('click', async () => {
                 const ctx = window.noraAPI.getActiveTabContext
-                    ? await window.noraAPI.getActiveTabContext().catch(() => null)
+                    ? await window.noraAPI.getActiveTabContext({ includeScreenshot: true, tabId: currentActiveTabId }).catch(() => null)
                     : null;
                 sendAIPrompt(
                     'Identify every question or quiz item visible on this screen and provide the exact correct option/answer with a brief step-by-step explanation.',
@@ -5198,7 +7999,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnAiSummarize) {
             btnAiSummarize.addEventListener('click', async () => {
                 const ctx = window.noraAPI.getActiveTabContext
-                    ? await window.noraAPI.getActiveTabContext().catch(() => null)
+                    ? await window.noraAPI.getActiveTabContext({ includeScreenshot: true, tabId: currentActiveTabId }).catch(() => null)
                     : null;
                 sendAIPrompt(
                     'Summarize the currently open webpage in crisp bullet points.',
@@ -5210,7 +8011,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (btnAiAskSelection) {
             btnAiAskSelection.addEventListener('click', async () => {
                 const ctx = window.noraAPI.getActiveTabContext
-                    ? await window.noraAPI.getActiveTabContext().catch(() => null)
+                    ? await window.noraAPI.getActiveTabContext({ includeScreenshot: true, tabId: currentActiveTabId }).catch(() => null)
                     : null;
                 const sel = ctx && ctx.selection ? ctx.selection.trim() : '';
                 if (!sel) {
@@ -5370,13 +8171,23 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             if (vpnValIp) {
-                vpnValIp.textContent = status.currentIp || 'Not Connected';
+                if (status.status === 'connected') {
+                    vpnValIp.textContent = status.maskedIp || status.currentIp || 'Protected';
+                } else {
+                    vpnValIp.textContent = status.maskedIp || status.currentIp || 'Not Connected';
+                }
             }
             if (vpnValProto) {
                 vpnValProto.textContent = status.protocol ? status.protocol.toUpperCase() + ' (Remote DNS)' : 'SOCKS5h';
             }
             if (vpnValLocation) {
-                vpnValLocation.textContent = status.locationName || (status.serverHost ? `${status.serverHost}:${status.serverPort}` : 'Not Configured');
+                const countryDisplay = status.verifiedCountry
+                    ? `${status.verifiedFlag ? status.verifiedFlag + ' ' : ''}${status.verifiedCountry}`
+                    : (status.locationName || (status.serverHost ? `${status.serverHost}:${status.serverPort}` : 'Not Configured'));
+                vpnValLocation.textContent = countryDisplay;
+            }
+            if (status.status === 'error' && status.lastError && vpnAlertBox && vpnAlertBox.style.display === 'none') {
+                showVpnAlert(status.lastError, 'error');
             }
             if (vpnValKillswitch) {
                 vpnValKillswitch.textContent = status.killSwitchActive ? 'Active (Armored)' : (status.config?.killSwitch ? 'Arming on Connect' : 'Disabled');
@@ -5595,7 +8406,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!res.success) {
                     showVpnAlert(res.reason || `No live server available for ${targetCountryName} right now, try another country.`, 'error');
                 } else {
-                    showVpnAlert(`Connected! Verified IP: ${res.publicIp || 'Protected'}`, 'success');
+                    const countryLabel = res.verifiedCountry ? `${res.verifiedFlag ? res.verifiedFlag + ' ' : ''}${res.verifiedCountry}` : (res.locationName || res.country || 'VPN');
+                    showVpnAlert(`Connected (${countryLabel})! Live Masked IP: ${res.maskedIp || res.publicIp || 'Protected'}`, 'success');
                     // Update form values with the live proxy that connected
                     if (res.serverHost && vpnCfgHost) vpnCfgHost.value = res.serverHost;
                     if (res.serverPort && vpnCfgPort) vpnCfgPort.value = res.serverPort;
@@ -5659,23 +8471,84 @@ document.addEventListener('DOMContentLoaded', async () => {
     const noraAuthSignedIn = document.getElementById('nora-auth-signed-in');
     const btnNoraGoogleSignIn = document.getElementById('btn-nora-google-signin');
     const btnNoraGoogleSignUp = document.getElementById('btn-nora-google-signup');
+    const noraAuthLocalName = document.getElementById('nora-auth-local-name');
+    const noraAuthLocalEmail = document.getElementById('nora-auth-local-email');
+    const btnNoraLocalSignIn = document.getElementById('btn-nora-local-signin');
     const noraAuthFeedback = document.getElementById('nora-auth-feedback');
     const noraAuthUserPic = document.getElementById('nora-auth-user-pic');
+    const noraAuthUserInitial = document.getElementById('nora-auth-user-initial');
     const noraAuthUserName = document.getElementById('nora-auth-user-name');
     const noraAuthUserEmail = document.getElementById('nora-auth-user-email');
+    const noraAuthAccountsWrap = document.getElementById('nora-auth-accounts-wrap');
+    const noraAuthAccountsList = document.getElementById('nora-auth-accounts-list');
+    const noraAuthSignedOutAccountsWrap = document.getElementById('nora-auth-signedout-accounts-wrap');
+    const noraAuthSignedOutAccountsList = document.getElementById('nora-auth-signedout-accounts-list');
+    const btnNoraAddAccount = document.getElementById('btn-nora-add-account');
     const btnNoraSignOut = document.getElementById('btn-nora-signout');
 
     const DEFAULT_AUTH_USER_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
 
+    function renderSavedAccountsList(containerEl, accounts = []) {
+        if (!containerEl) return;
+        containerEl.innerHTML = '';
+        accounts.forEach((acc) => {
+            const row = document.createElement('div');
+            row.className = 'nora-auth-account-row' + (acc.active ? ' active' : '');
+            const initial = String(acc.name || acc.email || 'N').trim().charAt(0).toUpperCase() || 'N';
+            const avatarHtml = acc.picture
+                ? `<img src="${escapeHtml(acc.picture)}" alt="" class="nora-auth-account-avatar">`
+                : `<span class="nora-auth-account-avatar">${escapeHtml(initial)}</span>`;
+
+            row.innerHTML = `
+                <div class="nora-auth-account-left">
+                    ${avatarHtml}
+                    <div class="nora-auth-account-meta">
+                        <div class="nora-auth-account-name">${escapeHtml(acc.name || acc.email)}</div>
+                        <div class="nora-auth-account-email">${escapeHtml(acc.email)}</div>
+                    </div>
+                </div>
+                ${acc.active ? '<span class="nora-auth-account-tag">Active</span>' : ''}
+                <button type="button" class="nora-auth-account-remove" title="Remove account">×</button>
+            `;
+
+            row.addEventListener('click', async (ev) => {
+                ev.stopPropagation();
+                if (!window.noraAPI || !window.noraAPI.switchNoraAccount) return;
+                const res = await window.noraAPI.switchNoraAccount(acc.email).catch(() => null);
+                if (res && res.ok && res.status) {
+                    renderNoraAuthUI(res.status);
+                    if (typeof loadTabs === 'function') await loadTabs();
+                }
+            });
+
+            const removeBtn = row.querySelector('.nora-auth-account-remove');
+            if (removeBtn) {
+                removeBtn.addEventListener('click', async (ev) => {
+                    ev.stopPropagation();
+                    if (!window.noraAPI || !window.noraAPI.removeNoraAccount) return;
+                    const res = await window.noraAPI.removeNoraAccount(acc.email).catch(() => null);
+                    if (res && res.ok && res.status) {
+                        renderNoraAuthUI(res.status);
+                        if (typeof loadTabs === 'function') await loadTabs();
+                    }
+                });
+            }
+
+            containerEl.appendChild(row);
+        });
+    }
+
     function renderNoraAuthUI(status) {
         const signedIn = Boolean(status && status.signedIn && status.account);
         const account = signedIn ? status.account : null;
+        const accounts = Array.isArray(status && status.accounts) ? status.accounts : [];
 
         if (noraAuthSignedOut) noraAuthSignedOut.style.display = signedIn ? 'none' : 'block';
         if (noraAuthSignedIn) noraAuthSignedIn.style.display = signedIn ? 'block' : 'none';
 
         if (signedIn && account) {
             const firstName = account.givenName || String(account.name || 'User').split(/\s+/)[0];
+            const initial = String(account.name || account.email || 'N').trim().charAt(0).toUpperCase() || 'N';
             if (noraAuthBtnLabel) {
                 noraAuthBtnLabel.innerHTML = `${escapeHtml(firstName)} <span class="nora-auth-pill-badge">NORA</span>`;
             }
@@ -5690,13 +8563,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                 noraAuthUserPic.src = account.picture || '';
                 noraAuthUserPic.style.display = account.picture ? 'block' : 'none';
             }
+            if (noraAuthUserInitial) {
+                noraAuthUserInitial.textContent = initial;
+                noraAuthUserInitial.style.display = account.picture ? 'none' : 'flex';
+            }
             if (noraAuthUserName) noraAuthUserName.textContent = account.name || account.email;
             if (noraAuthUserEmail) noraAuthUserEmail.textContent = account.email || '';
             if (btnNoraAuth) btnNoraAuth.title = `NORA Account: ${account.email}`;
+
+            if (noraAuthAccountsWrap) {
+                noraAuthAccountsWrap.style.display = accounts.length > 0 ? 'block' : 'none';
+            }
+            renderSavedAccountsList(noraAuthAccountsList, accounts);
         } else {
             if (noraAuthBtnLabel) noraAuthBtnLabel.textContent = 'NORA';
             if (noraAuthAvatarWrap) noraAuthAvatarWrap.innerHTML = DEFAULT_AUTH_USER_SVG;
             if (btnNoraAuth) btnNoraAuth.title = 'NORA Account (Sign In / Sign Up)';
+            if (noraAuthSignedOutAccountsWrap) {
+                noraAuthSignedOutAccountsWrap.style.display = accounts.length > 0 ? 'block' : 'none';
+            }
+            renderSavedAccountsList(noraAuthSignedOutAccountsList, accounts);
         }
     }
 
@@ -5706,11 +8592,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof fn !== 'function') return;
 
         if (noraAuthFeedback) {
-            noraAuthFeedback.textContent = 'Opening Google Sign-In in your browser...';
+            noraAuthFeedback.textContent = 'Opening NORA Cloud Account...';
             noraAuthFeedback.classList.remove('is-error');
         }
         if (btnNoraGoogleSignIn) btnNoraGoogleSignIn.disabled = true;
         if (btnNoraGoogleSignUp) btnNoraGoogleSignUp.disabled = true;
+        if (btnNoraAddAccount) btnNoraAddAccount.disabled = true;
 
         try {
             const res = await fn();
@@ -5719,22 +8606,49 @@ document.addEventListener('DOMContentLoaded', async () => {
                 renderNoraAuthUI(res.status);
             } else {
                 if (noraAuthFeedback) {
-                    noraAuthFeedback.textContent = (res && res.error) || 'Could not complete Google Sign-In. Please check your internet connection and try again.';
+                    noraAuthFeedback.textContent = (res && res.error) || 'Could not complete NORA Cloud Sign-In. Please try again.';
                     noraAuthFeedback.classList.add('is-error');
                 }
             }
         } catch (err) {
             if (noraAuthFeedback) {
-                noraAuthFeedback.textContent = 'Could not connect to Google Sign-In. Please check your internet connection and try again.';
+                noraAuthFeedback.textContent = 'Could not open NORA Cloud Sign-In. Please try again.';
                 noraAuthFeedback.classList.add('is-error');
             }
         } finally {
             if (btnNoraGoogleSignIn) btnNoraGoogleSignIn.disabled = false;
             if (btnNoraGoogleSignUp) btnNoraGoogleSignUp.disabled = false;
+            if (btnNoraAddAccount) btnNoraAddAccount.disabled = false;
         }
     }
 
     if (btnNoraAuth && noraAuthPopover) {
+        if (btnNoraLocalSignIn) {
+            const submitLocalSignIn = async () => {
+                if (!window.noraAPI || !window.noraAPI.signInNoraLocal) return;
+                const email = noraAuthLocalEmail ? noraAuthLocalEmail.value.trim() : '';
+                const name = noraAuthLocalName ? noraAuthLocalName.value.trim() : '';
+                const res = await window.noraAPI.signInNoraLocal({ name, email }).catch(() => null);
+                if (res && res.ok) {
+                    if (noraAuthFeedback) {
+                        noraAuthFeedback.textContent = '';
+                        noraAuthFeedback.classList.remove('is-error');
+                    }
+                    if (noraAuthLocalEmail) noraAuthLocalEmail.value = '';
+                    if (noraAuthLocalName) noraAuthLocalName.value = '';
+                    renderNoraAuthUI(res.status);
+                } else if (noraAuthFeedback) {
+                    noraAuthFeedback.textContent = (res && res.error) || 'Please enter a valid email address.';
+                    noraAuthFeedback.classList.add('is-error');
+                }
+            };
+            btnNoraLocalSignIn.addEventListener('click', submitLocalSignIn);
+            if (noraAuthLocalEmail) {
+                noraAuthLocalEmail.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') submitLocalSignIn();
+                });
+            }
+        }
         btnNoraAuth.addEventListener('click', async (e) => {
             e.stopPropagation();
             const willOpen = !noraAuthPopover.classList.contains('visible');
@@ -5760,6 +8674,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnNoraGoogleSignUp) {
         btnNoraGoogleSignUp.addEventListener('click', () => runNoraGoogleAuth('signup'));
     }
+    if (btnNoraAddAccount) {
+        btnNoraAddAccount.addEventListener('click', () => runNoraGoogleAuth('signup'));
+    }
     if (btnNoraSignOut) {
         btnNoraSignOut.addEventListener('click', async () => {
             if (!window.noraAPI.signOutNora) return;
@@ -5768,7 +8685,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
     if (window.noraAPI.onNoraAuthUpdated) {
-        window.noraAPI.onNoraAuthUpdated((status) => renderNoraAuthUI(status));
+        window.noraAPI.onNoraAuthUpdated((status) => {
+            renderNoraAuthUI(status);
+            if (typeof loadTabs === 'function') loadTabs();
+        });
     }
     if (window.noraAPI.getNoraAuthStatus) {
         window.noraAPI.getNoraAuthStatus().then((status) => {

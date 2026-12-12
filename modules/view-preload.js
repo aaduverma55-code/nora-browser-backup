@@ -1,4 +1,34 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+const GOOGLE_FIREFOX_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
+
+try {
+    if (/^https?:$/i.test(window.location.protocol) && webFrame && typeof webFrame.executeJavaScript === 'function') {
+        const host = (window.location.hostname || '').toLowerCase();
+        const isGoogleHost = host === 'accounts.google.com' || host === 'google.com' || host.endsWith('.google.com');
+        const stealthCode = `(() => {
+            try {
+                if (typeof Navigator !== 'undefined' && Navigator.prototype) {
+                    Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => undefined, configurable: true });
+                }
+                if (typeof navigator !== 'undefined') {
+                    Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
+                }
+            } catch (_) {}
+            ${isGoogleHost ? `
+            try {
+                const ffUa = ${JSON.stringify(GOOGLE_FIREFOX_UA)};
+                if (typeof Navigator !== 'undefined' && Navigator.prototype) {
+                    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => ffUa, configurable: true });
+                    Object.defineProperty(Navigator.prototype, 'appVersion', { get: () => '5.0 (Windows)', configurable: true });
+                    Object.defineProperty(Navigator.prototype, 'vendor', { get: () => '', configurable: true });
+                    Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined, configurable: true });
+                }
+            } catch (_) {}` : ''}
+        })();`;
+        webFrame.executeJavaScript(stealthCode, true).catch(() => {});
+    }
+} catch (_) {}
 
 // ==========================================
 // NORA BROWSER - INTERNAL VIEW PRELOAD BRIDGE
@@ -96,6 +126,7 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         resetShortcuts: () => ipcRenderer.invoke('shortcuts:reset-defaults'),
         exportShortcuts: () => ipcRenderer.invoke('shortcuts:export'),
         importShortcuts: (data) => ipcRenderer.invoke('shortcuts:import', data),
+        setShortcutRecording: (isRecording) => ipcRenderer.invoke('shortcuts:set-recording', Boolean(isRecording)),
 
         // Module 8: Backups
         createBackup: (label) => ipcRenderer.invoke('backup:create', label),
@@ -317,8 +348,15 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
     contextBridge.exposeInMainWorld('noraPage', pageAPI);
     contextBridge.exposeInMainWorld('noraNewTab', pageAPI);
 } else if (/^https?:$/i.test(window.location.protocol)) {
-    // Lightweight Password Vault Auto-Fill & Login Submission Detection
-    window.addEventListener('DOMContentLoaded', async () => {
+    const initWebsiteAuthHelpers = async () => {
+        const currentHost = (window.location.hostname || '').toLowerCase();
+        const isGoogleAuthHost = currentHost === 'accounts.google.com' ||
+            currentHost === 'consent.google.com' ||
+            currentHost === 'consent.youtube.com' ||
+            currentHost === 'gds.google.com' ||
+            currentHost === 'myaccount.google.com' ||
+            currentHost === 'accounts.youtube.com';
+
         const findLoginFields = (root = document) => {
             const passInput = root.querySelector('input[type="password"]');
             if (!passInput) return null;
@@ -328,11 +366,421 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         };
 
         const setNativeVal = (el, val) => {
-            if (!el || !val) return;
-            el.value = val;
+            if (!el || val === undefined || val === null) return;
+            try { el.focus(); } catch (_) {}
+            try {
+                const proto = el.tagName === 'TEXTAREA'
+                    ? window.HTMLTextAreaElement && window.HTMLTextAreaElement.prototype
+                    : window.HTMLInputElement && window.HTMLInputElement.prototype;
+                const setter = proto ? Object.getOwnPropertyDescriptor(proto, 'value')?.set : null;
+                if (setter) setter.call(el, val);
+                else el.value = val;
+            } catch (_) {
+                el.value = val;
+            }
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
         };
+
+        const realClick = (el) => {
+            if (!el) return false;
+            try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (_) {}
+            try { el.focus(); } catch (_) {}
+            try {
+                el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, view: window }));
+                el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window }));
+                el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, view: window }));
+                el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+            } catch (_) {}
+            try { el.click(); } catch (_) {}
+            return true;
+        };
+
+        const isEmailOrLoginInput = (el) => {
+            if (!el || el.tagName !== 'INPUT' || el.readOnly || el.disabled) return false;
+            const type = (el.getAttribute('type') || 'text').toLowerCase();
+            if (['password', 'hidden', 'checkbox', 'radio', 'submit', 'button', 'file', 'search'].includes(type)) return false;
+            if (type === 'email') return true;
+            const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+            if (ac.includes('email') || ac === 'username') return true;
+            const hint = `${el.name || ''} ${el.id || ''} ${el.placeholder || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+            return /(e-?mail|identifier|login|username|account)/i.test(hint);
+        };
+
+        let emailSuggestEl = null;
+        let hideSuggestTimer = null;
+        let promptDismissedForPage = false;
+
+        const removeEmailSuggestion = () => {
+            if (emailSuggestEl && emailSuggestEl.parentNode) {
+                emailSuggestEl.parentNode.removeChild(emailSuggestEl);
+            }
+            emailSuggestEl = null;
+        };
+
+        const isVisibleEl = (el) => {
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            const cs = window.getComputedStyle(el);
+            return r.width > 16 && r.height > 10 && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+        };
+
+        const findBestEmailInput = () => {
+            const inputs = Array.from(document.querySelectorAll('input'));
+            return inputs.find(el => isVisibleEl(el) && isEmailOrLoginInput(el)) || null;
+        };
+
+        const findGoogleSignInTrigger = () => {
+            const candidates = Array.from(document.querySelectorAll('a, button, [role="button"], input[type="button"], input[type="submit"]'));
+            return candidates.find((el) => {
+                if (!isVisibleEl(el)) return false;
+                if (el.closest('#nora-floating-account-prompt')) return false;
+                const txt = `${el.innerText || el.value || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('href') || ''}`.toLowerCase();
+                return /(continue with google|sign in with google|sign up with google|log in with google|accounts\.google\.com)/i.test(txt);
+            }) || null;
+        };
+
+        const findGenericSignInTrigger = () => {
+            const candidates = Array.from(document.querySelectorAll('a, button, [role="button"]'));
+            return candidates.find((el) => {
+                if (!isVisibleEl(el)) return false;
+                if (el.closest('#nora-floating-account-prompt')) return false;
+                const txt = (el.innerText || el.getAttribute('aria-label') || '').trim();
+                const href = (el.getAttribute('href') || '').toLowerCase();
+                return /^(sign in|log in|login|continue|sign up)$/i.test(txt) || /\/(login|signin|ServiceLogin)\b/i.test(href);
+            }) || null;
+        };
+
+        const findGoogleAccountTile = (email) => {
+            const lowerEmail = String(email || '').trim().toLowerCase();
+            if (!lowerEmail) return null;
+            const direct = document.querySelector(`[data-identifier="${lowerEmail}" i], [data-email="${lowerEmail}" i]`);
+            if (direct && isVisibleEl(direct)) return direct;
+
+            const clickables = Array.from(document.querySelectorAll('[role="link"], [role="button"], li, div[data-authuser], a, button'));
+            return clickables.find((el) => {
+                if (!isVisibleEl(el) || el.closest('#nora-floating-account-prompt')) return false;
+                const txt = (el.innerText || '').toLowerCase();
+                if (!txt.includes(lowerEmail) || txt.length > 260) return false;
+                return el.getAttribute('role') === 'link' || el.getAttribute('role') === 'button' || el.tagName === 'LI' || el.tagName === 'BUTTON' || el.tagName === 'A' || el.hasAttribute('data-authuser') || el.hasAttribute('jsaction');
+            }) || null;
+        };
+
+        const findGoogleConsentActionBtn = () => {
+            const buttons = Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]'));
+            const preferredOrder = [
+                /^(continue|allow|accept|i agree|yes, i'?m in|confirm)$/i,
+                /^(next|sign in)$/i
+            ];
+            for (const pattern of preferredOrder) {
+                const hit = buttons.find((el) => {
+                    if (!isVisibleEl(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+                    if (el.closest('#nora-floating-account-prompt')) return false;
+                    const label = (el.innerText || el.value || el.getAttribute('aria-label') || '').trim();
+                    if (/^(cancel|back|skip|learn more|manage|create account|forgot)/i.test(label)) return false;
+                    return pattern.test(label);
+                });
+                if (hit) return hit;
+            }
+            return null;
+        };
+
+        const findFormContinueButton = (formEl) => {
+            const root = formEl || document;
+            const btns = Array.from(root.querySelectorAll('button[type="submit"], input[type="submit"], button, [role="button"]'));
+            return btns.find((el) => {
+                if (!isVisibleEl(el) || el.disabled || el.closest('#nora-floating-account-prompt')) return false;
+                if (el.type === 'submit') return true;
+                const txt = (el.innerText || el.value || el.getAttribute('aria-label') || '').trim();
+                return /^(sign in|log in|continue|next|submit|create account|sign up)$/i.test(txt);
+            }) || null;
+        };
+
+        const isLoginOrSignupPage = () => {
+            if (isGoogleAuthHost) return true;
+            if (document.querySelector('input[type="password"]')) return true;
+            if (findBestEmailInput()) return true;
+            const urlSignal = /\/(login|signin|sign-in|signup|sign-up|register|auth|oauth|identifier)\b/i.test(window.location.href);
+            return urlSignal && Boolean(findGoogleSignInTrigger() || findBestEmailInput() || findGenericSignInTrigger());
+        };
+
+        const applyNoraOneClickContinue = async (account, targetInput = null) => {
+            // (b) Google Account Chooser & OAuth Consent Screen automation
+            if (isGoogleAuthHost) {
+                const emailInput = (targetInput && isEmailOrLoginInput(targetInput)) ? targetInput : findBestEmailInput();
+                if (emailInput) {
+                    setNativeVal(emailInput, account.email);
+                    const nextBtn = findGoogleConsentActionBtn() || findFormContinueButton(emailInput.form);
+                    if (nextBtn) realClick(nextBtn);
+                    return { ok: true, msg: `Continuing with ${account.email}...` };
+                }
+
+                const tile = findGoogleAccountTile(account.email);
+                if (tile) {
+                    realClick(tile);
+                    setTimeout(() => {
+                        const followBtn = findGoogleConsentActionBtn();
+                        if (followBtn) realClick(followBtn);
+                    }, 700);
+                    return { ok: true, msg: `Selected ${account.email}...` };
+                }
+
+                const consentBtn = findGoogleConsentActionBtn();
+                if (consentBtn) {
+                    const label = (consentBtn.innerText || consentBtn.value || 'Continue').trim();
+                    realClick(consentBtn);
+                    return { ok: true, msg: `Clicked "${label}"...` };
+                }
+            }
+
+            // (a) Standard website login / signup autofill + submit
+            const emailInput = (targetInput && isEmailOrLoginInput(targetInput)) ? targetInput : findBestEmailInput();
+            const passInput = Array.from(document.querySelectorAll('input[type="password"]')).find(isVisibleEl) || null;
+            const vaultRes = await ipcRenderer.invoke('vault:autofill-query', window.location.href).catch(() => null);
+            const creds = (vaultRes && vaultRes.ok && Array.isArray(vaultRes.credentials)) ? vaultRes.credentials : [];
+            const matchedCred = creds.find(c => String(c.username || '').toLowerCase() === account.email.toLowerCase()) || creds[0] || null;
+
+            if (emailInput) {
+                const chosenUser = (matchedCred && matchedCred.username) || account.email;
+                setNativeVal(emailInput, chosenUser);
+
+                if (passInput && matchedCred && matchedCred.password) {
+                    setNativeVal(passInput, matchedCred.password);
+                    const submitBtn = findFormContinueButton(passInput.form || emailInput.form);
+                    if (submitBtn) {
+                        realClick(submitBtn);
+                    } else if (passInput.form && typeof passInput.form.requestSubmit === 'function') {
+                        try { passInput.form.requestSubmit(); } catch (_) {}
+                    }
+                    return { ok: true, msg: `Signing in as ${chosenUser}...` };
+                }
+
+                if (passInput) {
+                    try { passInput.focus(); } catch (_) {}
+                    return { ok: true, msg: `Filled ${chosenUser} — enter password to finish` };
+                }
+
+                const nextBtn = findFormContinueButton(emailInput.form);
+                if (nextBtn) {
+                    realClick(nextBtn);
+                    return { ok: true, msg: `Filled ${chosenUser} & continuing...` };
+                }
+                return { ok: true, msg: `Filled ${chosenUser}` };
+            }
+
+            if (passInput && matchedCred && matchedCred.password) {
+                setNativeVal(passInput, matchedCred.password);
+                const submitBtn = findFormContinueButton(passInput.form);
+                if (submitBtn) realClick(submitBtn);
+                return { ok: true, msg: 'Filled saved password & signing in...' };
+            }
+
+            // (c) General page without visible email input yet: click "Continue with Google" or "Sign in"
+            const googleTrigger = findGoogleSignInTrigger();
+            if (googleTrigger) {
+                realClick(googleTrigger);
+                return { ok: true, msg: 'Opening Google Sign-In...' };
+            }
+
+            const genericSignIn = findGenericSignInTrigger();
+            if (genericSignIn) {
+                realClick(genericSignIn);
+                return { ok: true, msg: 'Opening Sign-In...' };
+            }
+
+            return { ok: false, msg: 'No login input or sign-in button found on this view' };
+        };
+
+        const showChromeStyleAccountPrompt = async (focusedInput = null, forceShow = false) => {
+            if (promptDismissedForPage && !forceShow) return;
+            if (emailSuggestEl && !forceShow) return;
+
+            const status = await ipcRenderer.invoke('nora-auth:status').catch(() => null);
+            const account = status && status.signedIn && status.account ? status.account : null;
+            if (!account || !account.email) return;
+
+            if (!focusedInput && !isLoginOrSignupPage()) return;
+            if (isGoogleAuthHost && !findBestEmailInput() && !findGoogleAccountTile(account.email) && !findGoogleConsentActionBtn()) {
+                return;
+            }
+
+            removeEmailSuggestion();
+
+            if (!document.getElementById('nora-onetap-spin-style')) {
+                const spinStyle = document.createElement('style');
+                spinStyle.id = 'nora-onetap-spin-style';
+                spinStyle.textContent = '@keyframes noraOneTapSpin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}';
+                (document.head || document.documentElement).appendChild(spinStyle);
+            }
+
+            const displayHost = (window.location.hostname || 'this site').replace(/^www\./i, '');
+            const displayName = (account.name && account.name.trim())
+                ? account.name.trim()
+                : (account.givenName && account.givenName.trim())
+                    ? account.givenName.trim()
+                    : account.email.split('@')[0];
+            const firstName = (account.givenName && account.givenName.trim())
+                ? account.givenName.trim()
+                : displayName.split(/\s+/)[0];
+            const avatarLetter = (displayName.charAt(0) || account.email.charAt(0) || 'N').toUpperCase();
+
+            const card = document.createElement('div');
+            card.id = 'nora-floating-account-prompt';
+            card.style.cssText = [
+                'position:fixed',
+                'top:14px',
+                'left:auto',
+                'right:14px',
+                'width:min(336px, calc(100vw - 24px))',
+                'max-width:calc(100vw - 24px)',
+                'box-sizing:border-box',
+                'overflow:hidden',
+                'z-index:2147483647',
+                'padding:14px 16px 15px',
+                'border-radius:14px',
+                'border:1px solid rgba(148,163,184,0.28)',
+                'background:#1e293b',
+                'box-shadow:0 18px 42px rgba(0,0,0,0.58)',
+                'color:#f8fafc',
+                'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+                'pointer-events:auto'
+            ].join(';');
+
+            const header = document.createElement('div');
+            header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:11px;border-bottom:1px solid rgba(148,163,184,0.16);margin-bottom:12px;';
+
+            const brandWrap = document.createElement('div');
+            brandWrap.style.cssText = 'display:flex;align-items:center;gap:8px;min-width:0;flex:1;';
+            const wolfIconWrap = document.createElement('span');
+            wolfIconWrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);flex-shrink:0;';
+            wolfIconWrap.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l3.5 4.2L12 6l3.5 1.2L19 3l1 6.5L17.5 14 12 21l-5.5-7L4 9.5 5 3z"/><circle cx="9.2" cy="11.2" r="0.9" fill="#38bdf8"/><circle cx="14.8" cy="11.2" r="0.9" fill="#38bdf8"/></svg>';
+
+            const brand = document.createElement('div');
+            brand.style.cssText = 'font-size:12.5px;font-weight:600;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            brand.textContent = `Sign in to ${displayHost} with NORA`;
+            brandWrap.appendChild(wolfIconWrap);
+            brandWrap.appendChild(brand);
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.textContent = '×';
+            closeBtn.title = 'Close';
+            closeBtn.style.cssText = 'background:transparent;border:none;color:#94a3b8;font-size:18px;line-height:1;cursor:pointer;padding:2px 5px;border-radius:6px;flex-shrink:0;';
+            closeBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                promptDismissedForPage = true;
+                removeEmailSuggestion();
+            });
+            header.appendChild(brandWrap);
+            header.appendChild(closeBtn);
+
+            const accountRow = document.createElement('div');
+            accountRow.style.cssText = 'display:flex;align-items:center;gap:11px;margin-bottom:13px;';
+            if (account.picture) {
+                const pic = document.createElement('img');
+                pic.src = account.picture;
+                pic.alt = displayName;
+                pic.style.cssText = 'width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid rgba(148,163,184,0.35);flex-shrink:0;';
+                accountRow.appendChild(pic);
+            } else {
+                const avatar = document.createElement('div');
+                avatar.style.cssText = 'width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#0ea5e9);color:#ffffff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;';
+                avatar.textContent = avatarLetter;
+                accountRow.appendChild(avatar);
+            }
+            const accountMeta = document.createElement('div');
+            accountMeta.style.cssText = 'min-width:0;flex:1;';
+            const nameEl = document.createElement('div');
+            nameEl.style.cssText = 'font-size:13.5px;font-weight:600;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            nameEl.textContent = displayName;
+            const emailEl = document.createElement('div');
+            emailEl.style.cssText = 'font-size:12px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+            emailEl.textContent = account.email;
+            accountMeta.appendChild(nameEl);
+            accountMeta.appendChild(emailEl);
+            accountRow.appendChild(accountMeta);
+
+            const actionBtn = document.createElement('button');
+            actionBtn.type = 'button';
+            actionBtn.textContent = `Continue as ${firstName}`;
+            actionBtn.style.cssText = [
+                'width:100%',
+                'padding:10px 14px',
+                'border-radius:999px',
+                'border:none',
+                'background:#1a73e8',
+                'color:#ffffff',
+                'font-size:13px',
+                'font-weight:600',
+                'cursor:pointer',
+                'display:flex',
+                'align-items:center',
+                'justify-content:center',
+                'gap:8px',
+                'transition:background 0.15s ease'
+            ].join(';');
+
+            const subNote = document.createElement('div');
+            subNote.style.cssText = 'margin-top:9px;font-size:11px;line-height:1.4;color:#94a3b8;text-align:left;';
+            subNote.textContent = 'To continue, NORA will fill your account details or sign in on this site.';
+
+            actionBtn.addEventListener('mousedown', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+            });
+            actionBtn.addEventListener('click', async (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                actionBtn.disabled = true;
+                actionBtn.style.opacity = '0.92';
+                actionBtn.style.cursor = 'wait';
+                actionBtn.innerHTML = '<span style="width:13px;height:13px;border:2px solid rgba(255,255,255,0.35);border-top-color:#ffffff;border-radius:50%;display:inline-block;animation:noraOneTapSpin 0.7s linear infinite;"></span><span>Verifying...</span>';
+                await new Promise(r => setTimeout(r, 90));
+                const result = await applyNoraOneClickContinue(account, focusedInput);
+                if (result && result.ok) {
+                    actionBtn.style.background = '#16a34a';
+                    actionBtn.style.cursor = 'default';
+                    actionBtn.innerHTML = '<span>✓ Signed in</span>';
+                    subNote.style.color = '#86efac';
+                    subNote.textContent = result.msg || `Signed in as ${account.email}`;
+                    setTimeout(removeEmailSuggestion, 950);
+                } else {
+                    actionBtn.disabled = false;
+                    actionBtn.style.opacity = '1';
+                    actionBtn.style.cursor = 'pointer';
+                    actionBtn.style.background = '#1a73e8';
+                    actionBtn.textContent = `Continue as ${firstName}`;
+                    subNote.style.color = '#fca5a5';
+                    subNote.textContent = (result && result.msg) || 'Focus an email field and try again';
+                }
+            });
+
+            card.appendChild(header);
+            card.appendChild(accountRow);
+            card.appendChild(actionBtn);
+            card.appendChild(subNote);
+            document.documentElement.appendChild(card);
+            emailSuggestEl = card;
+        };
+
+        // Trigger prompt cleanly on login/signup pages and whenever email/login inputs receive focus
+        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 550);
+        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 1800);
+
+        document.addEventListener('focusin', (e) => {
+            clearTimeout(hideSuggestTimer);
+            const target = e.target;
+            if (isEmailOrLoginInput(target)) {
+                showChromeStyleAccountPrompt(target, true);
+            }
+        }, true);
+
+        document.addEventListener('input', (e) => {
+            if (e.target && isEmailOrLoginInput(e.target) && e.target.value && e.target.value.trim().length > 0 && !isGoogleAuthHost) {
+                hideSuggestTimer = setTimeout(removeEmailSuggestion, 500);
+            }
+        }, true);
 
         try {
             const fields = findLoginFields();
@@ -365,5 +813,49 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         };
 
         document.addEventListener('submit', reportSubmission, true);
-    });
+    };
+
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', initWebsiteAuthHelpers);
+    } else {
+        initWebsiteAuthHelpers();
+    }
+
+    // Track explicit Ctrl/Cmd+Click or Middle-Click so only intentional new-tab gestures spawn tabs
+    // Never mutate links or intercept clicks on Google Auth/Consent screens so Cancel & Continue always fire cleanly
+    const isGoogleAuthPage = (() => {
+        const h = (window.location.hostname || '').toLowerCase();
+        return h === 'accounts.google.com' || h === 'consent.google.com' || h === 'consent.youtube.com' || h === 'gds.google.com' || h === 'myaccount.google.com';
+    })();
+    const notifyNewTabGesture = () => {
+        try {
+            ipcRenderer.send('view:newtab-gesture');
+        } catch (_) {}
+    };
+    const notifyUserClickGesture = () => {
+        try {
+            ipcRenderer.send('view:user-click-gesture');
+        } catch (_) {}
+    };
+    window.addEventListener('click', (e) => {
+        if (!e.isTrusted) return;
+        const interactive = e.target && e.target.closest ? e.target.closest('a[href], button, [role="button"], input[type="submit"]') : null;
+        if (interactive && e.button === 0) {
+            notifyUserClickGesture();
+        }
+        if (isGoogleAuthPage) return;
+        const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!link) return;
+        if (link.hasAttribute('ping')) link.removeAttribute('ping');
+        if (e.ctrlKey || e.metaKey) {
+            notifyNewTabGesture();
+        } else if (e.button === 0 && link.getAttribute('target') === '_blank') {
+            link.removeAttribute('target');
+        }
+    }, true);
+    window.addEventListener('auxclick', (e) => {
+        if (!isGoogleAuthPage && e.isTrusted && e.button === 1 && e.target && e.target.closest && e.target.closest('a[href]')) {
+            notifyNewTabGesture();
+        }
+    }, true);
 }

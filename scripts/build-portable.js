@@ -32,14 +32,52 @@ if (!fs.existsSync(DIST_DIR)) {
     fs.mkdirSync(DIST_DIR, { recursive: true });
 }
 
+function copyDirSafe(src, dest) {
+    try {
+        fs.cpSync(src, dest, { recursive: true, force: true });
+        return { copied: true, skippedLocked: 0 };
+    } catch (err) {
+        if (err && (err.code === 'EPIPE' || err.code === 'EBUSY' || err.code === 'EPERM')) {
+            let skippedLocked = 0;
+            const walk = (sDir, dDir) => {
+                fs.mkdirSync(dDir, { recursive: true });
+                for (const entry of fs.readdirSync(sDir, { withFileTypes: true })) {
+                    const sPath = path.join(sDir, entry.name);
+                    const dPath = path.join(dDir, entry.name);
+                    if (entry.isDirectory()) {
+                        walk(sPath, dPath);
+                    } else {
+                        try {
+                            fs.copyFileSync(sPath, dPath);
+                        } catch (copyErr) {
+                            if (copyErr && (copyErr.code === 'EPIPE' || copyErr.code === 'EBUSY' || copyErr.code === 'EPERM')) {
+                                skippedLocked++;
+                            } else {
+                                throw copyErr;
+                            }
+                        }
+                    }
+                }
+            };
+            walk(src, dest);
+            return { copied: true, skippedLocked };
+        }
+        throw err;
+    }
+}
+
 // 2. Directories to bundle
-const DIRS_TO_COPY = ['modules', 'pages', 'css', 'assets', 'vpn-backend'];
+const DIRS_TO_COPY = ['modules', 'pages', 'css', 'assets', 'vpn-backend', 'piper'];
 for (const dir of DIRS_TO_COPY) {
     const src = path.join(ROOT_DIR, dir);
     const dest = path.join(DIST_DIR, dir);
     if (fs.existsSync(src)) {
-        fs.cpSync(src, dest, { recursive: true });
-        console.log(`✔ Bundled directory: ${dir}/`);
+        const res = copyDirSafe(src, dest);
+        if (res.skippedLocked > 0) {
+            console.log(`✔ Bundled directory: ${dir}/ (${res.skippedLocked} in-use file(s) preserved)`);
+        } else {
+            console.log(`✔ Bundled directory: ${dir}/`);
+        }
     }
 }
 
@@ -67,6 +105,16 @@ const noraAuthConfigSrc = path.join(ROOT_DIR, 'data', 'nora-auth.json');
 if (fs.existsSync(noraAuthConfigSrc)) {
     fs.copyFileSync(noraAuthConfigSrc, path.join(dataDir, 'nora-auth.json'));
     console.log('✔ Bundled file: data/nora-auth.json');
+}
+const vpnConfigSrc = path.join(ROOT_DIR, 'data', 'vpn-config.json');
+if (fs.existsSync(vpnConfigSrc)) {
+    fs.copyFileSync(vpnConfigSrc, path.join(dataDir, 'vpn-config.json'));
+    console.log('✔ Bundled file: data/vpn-config.json');
+}
+const noraVpnConfigSrc = path.join(ROOT_DIR, 'data', 'nora-vpn.json');
+if (fs.existsSync(noraVpnConfigSrc)) {
+    fs.copyFileSync(noraVpnConfigSrc, path.join(dataDir, 'nora-vpn.json'));
+    console.log('✔ Bundled file: data/nora-vpn.json');
 }
 console.log('✔ Created isolated portable data environment');
 
@@ -118,9 +166,13 @@ for (const entry of manifestFiles) {
     if (entry.isFile()) {
         fileCount++;
         const p = path.join(entry.parentPath || DIST_DIR, entry.name);
-        const buf = fs.readFileSync(p);
-        totalBytes += buf.length;
-        hash.update(buf);
+        try {
+            const buf = fs.readFileSync(p);
+            totalBytes += buf.length;
+            hash.update(buf);
+        } catch (_) {
+            // Skip runtime-locked files (e.g. pendrive-store/LOCK if portable browser is running)
+        }
     }
 }
 

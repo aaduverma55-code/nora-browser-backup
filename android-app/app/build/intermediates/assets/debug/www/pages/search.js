@@ -1,0 +1,530 @@
+document.addEventListener('DOMContentLoaded', async () => {
+    const form = document.getElementById('ns-search-form');
+    const input = document.getElementById('ns-search-input');
+    const tabsBar = document.getElementById('ns-tabs-bar');
+    const aiCard = document.getElementById('ns-ai-card');
+    const aiBody = document.getElementById('ns-ai-body');
+    const aiModeSection = document.getElementById('ns-ai-mode-section');
+    const sourcesStrip = document.getElementById('ns-sources-strip');
+    const aiModeBody = document.getElementById('ns-ai-mode-body');
+    const followUpList = document.getElementById('ns-followup-list');
+    const followUpForm = document.getElementById('ns-followup-form');
+    const followUpInput = document.getElementById('ns-followup-input');
+    const resultsList = document.getElementById('ns-results-list');
+    const resultsTitle = document.getElementById('ns-results-title');
+    const previewStrip = document.getElementById('ns-preview-strip');
+    const moreWrap = document.getElementById('ns-more-wrap');
+    const btnMoreResults = document.getElementById('btn-ns-more-results');
+    const btnCopyQuick = document.getElementById('btn-ns-copy-quick');
+    const btnCopyAi = document.getElementById('btn-ns-copy-ai');
+    const btnSpeakQuick = document.getElementById('btn-ns-speak-quick');
+    const btnSpeakAi = document.getElementById('btn-ns-speak-ai');
+
+    const params = new URLSearchParams(window.location.search);
+    const query = (params.get('q') || '').trim();
+    const initialMode = (params.get('mode') || params.get('tab') || 'all').toLowerCase();
+    let activeTab = ['all', 'ai', 'images', 'maps', 'shopping', 'videos', 'news'].includes(initialMode) ? initialMode : 'all';
+
+    if (input) input.value = query;
+    if (query) document.title = `${query} - NORA Search`;
+
+    const bridge = window.noraPage || window.noraNewTab || {};
+    const tabCache = {};
+    let aiSummaryRaw = '';
+    let aiHistory = [];
+
+    const escapeHtml = (str) => String(str || '')
+        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+        .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/gi, "'")
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const formatSimpleText = (str) => {
+        const sources = tabCache.all || [];
+        const inlineFmt = (line) => escapeHtml(line)
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
+            .replace(/\[(\d+)\]/g, (_, n) => {
+                const src = sources[Number(n) - 1];
+                return src && src.url
+                    ? `<a class="ns-cite-badge" href="${escapeHtml(src.url)}" title="${escapeHtml(src.title || src.url)}">[${n}]</a>`
+                    : `<span class="ns-cite-badge">[${n}]</span>`;
+            })
+            .replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, '$1<a href="$2">$2</a>');
+
+        const lines = String(str || '').split(/\r?\n/);
+        const out = [];
+        let inList = false;
+        let tableRows = [];
+        const flushTable = () => {
+            if (tableRows.length === 0) return;
+            const parseCells = (r) => r.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+            const isSep = (r) => /^\|?[\s:-]+\|[\s|:-]*$/.test(r);
+            let html = '<table>';
+            const hasHeader = tableRows.length >= 2 && isSep(tableRows[1]);
+            if (hasHeader) {
+                html += '<thead><tr>' + parseCells(tableRows[0]).map(c => `<th>${inlineFmt(c)}</th>`).join('') + '</tr></thead><tbody>';
+                for (let i = 2; i < tableRows.length; i++) {
+                    if (isSep(tableRows[i])) continue;
+                    html += '<tr>' + parseCells(tableRows[i]).map(c => `<td>${inlineFmt(c)}</td>`).join('') + '</tr>';
+                }
+                html += '</tbody>';
+            } else {
+                html += '<tbody>';
+                for (const r of tableRows) {
+                    if (isSep(r)) continue;
+                    html += '<tr>' + parseCells(r).map(c => `<td>${inlineFmt(c)}</td>`).join('') + '</tr>';
+                }
+                html += '</tbody>';
+            }
+            html += '</table>';
+            out.push(html);
+            tableRows = [];
+        };
+
+        for (const rawLine of lines) {
+            const trimmed = rawLine.trim();
+            if (/^\|.+\|$/.test(trimmed) || (trimmed.includes('|') && /^\|?[\s:-]+\|/.test(trimmed))) {
+                if (inList) { out.push('</ul>'); inList = false; }
+                tableRows.push(trimmed);
+                continue;
+            }
+            flushTable();
+            if (!trimmed) {
+                if (inList) { out.push('</ul>'); inList = false; }
+                continue;
+            }
+            const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+            if (hMatch) {
+                if (inList) { out.push('</ul>'); inList = false; }
+                const lvl = Math.min(4, Math.max(2, hMatch[1].length));
+                out.push(`<h${lvl}>${inlineFmt(hMatch[2])}</h${lvl}>`);
+                continue;
+            }
+            const liMatch = trimmed.match(/^[-*•]\s+(.+)$/) || trimmed.match(/^\d+\.\s+(.+)$/);
+            if (liMatch) {
+                if (!inList) { out.push('<ul>'); inList = true; }
+                out.push(`<li>${inlineFmt(liMatch[1])}</li>`);
+                continue;
+            }
+            if (inList) { out.push('</ul>'); inList = false; }
+            out.push(`<p>${inlineFmt(trimmed)}</p>`);
+        }
+        flushTable();
+        if (inList) out.push('</ul>');
+        return out.join('');
+    };
+
+    const getDomain = (url) => {
+        try { return new URL(url).hostname; } catch (_) { return url || ''; }
+    };
+
+    const formatSiteAndBreadcrumb = (url) => {
+        try {
+            const u = new URL(url);
+            const host = u.hostname.replace(/^www\./i, '');
+            const segs = u.pathname.split('/').filter(Boolean).slice(0, 3);
+            const siteName = host.split('.')[0].replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+            const breadcrumb = segs.length > 0 ? `${host} › ${segs.join(' › ')}` : host;
+            return { host, siteName, breadcrumb, initial: (siteName.charAt(0) || 'W').toUpperCase() };
+        } catch (_) {
+            return { host: '', siteName: 'Web', breadcrumb: url || '', initial: 'W' };
+        }
+    };
+
+    let activeAudio = null;
+    let activeSpeakBtn = null;
+    const stopSpeaking = () => {
+        if (activeAudio) {
+            try { activeAudio.pause(); } catch (_) {}
+            activeAudio = null;
+        }
+        if (window.speechSynthesis) {
+            try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+        if (activeSpeakBtn) {
+            activeSpeakBtn.classList.remove('speaking');
+            activeSpeakBtn.textContent = '🔊 Listen';
+            activeSpeakBtn = null;
+        }
+    };
+
+    const wireSpeakBtn = (btn, getText) => {
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            if (activeSpeakBtn === btn) {
+                stopSpeaking();
+                return;
+            }
+            const raw = String(getText() || '').replace(/[#*_`|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+            if (!raw) return;
+            stopSpeaking();
+            activeSpeakBtn = btn;
+            btn.classList.add('speaking');
+            btn.textContent = '⏹ Stop';
+
+            if (bridge.speakNeural) {
+                try {
+                    const res = await bridge.speakNeural(raw.slice(0, 1200), {});
+                    if (res && res.ok && res.audioBase64 && activeSpeakBtn === btn) {
+                        const audio = new Audio(`data:${res.mimeType || 'audio/mpeg'};base64,${res.audioBase64}`);
+                        activeAudio = audio;
+                        audio.onended = () => stopSpeaking();
+                        audio.onerror = () => stopSpeaking();
+                        await audio.play();
+                        return;
+                    }
+                } catch (_) {}
+            }
+            if (window.speechSynthesis && activeSpeakBtn === btn) {
+                const utter = new SpeechSynthesisUtterance(raw.slice(0, 1200));
+                utter.onend = () => stopSpeaking();
+                utter.onerror = () => stopSpeaking();
+                window.speechSynthesis.speak(utter);
+            } else {
+                stopSpeaking();
+            }
+        });
+    };
+    wireSpeakBtn(btnSpeakQuick, () => aiSummaryRaw);
+    wireSpeakBtn(btnSpeakAi, () => aiSummaryRaw);
+
+    const wireCopyBtn = (btn, getText) => {
+        if (!btn) return;
+        btn.addEventListener('click', async () => {
+            const txt = getText();
+            if (!txt) return;
+            try {
+                await navigator.clipboard.writeText(txt);
+                btn.textContent = 'Copied ✓';
+                setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+            } catch (_) {}
+        });
+    };
+    wireCopyBtn(btnCopyQuick, () => aiSummaryRaw);
+    wireCopyBtn(btnCopyAi, () => aiSummaryRaw);
+
+    if (form) {
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const q = input ? input.value.trim() : '';
+            if (!q) return;
+            const modeParam = activeTab === 'ai' ? '&mode=ai' : (activeTab !== 'all' ? `&tab=${activeTab}` : '');
+            window.location.href = `nora://search?q=${encodeURIComponent(q)}${modeParam}`;
+        });
+    }
+
+    let previewImagesCache = [];
+    const tabPages = {};
+    const tabSeenUrls = {};
+    let isLoadingMore = false;
+
+    async function fetchCategory(cat, pageNum = 1) {
+        if (pageNum === 1 && tabCache[cat]) return tabCache[cat];
+        if (!bridge.noraSearchWeb) return [];
+        const res = await bridge.noraSearchWeb(query, cat, pageNum).catch(() => null);
+        const list = (res && Array.isArray(res.results)) ? res.results : [];
+        if (cat === 'all' && pageNum === 1 && res && Array.isArray(res.previewImages)) {
+            previewImagesCache = res.previewImages;
+        }
+        if (!tabSeenUrls[cat]) tabSeenUrls[cat] = new Set();
+        const fresh = [];
+        for (const item of list) {
+            const normUrl = String(item.url || '').replace(/\/+$/, '');
+            if (!normUrl || tabSeenUrls[cat].has(normUrl)) continue;
+            tabSeenUrls[cat].add(normUrl);
+            fresh.push(item);
+        }
+        if (pageNum === 1) {
+            tabCache[cat] = fresh;
+            tabPages[cat] = 1;
+        } else {
+            tabCache[cat] = [...(tabCache[cat] || []), ...fresh];
+            tabPages[cat] = pageNum;
+        }
+        return fresh;
+    }
+
+    function renderPreviewStrip(show) {
+        if (!previewStrip) return;
+        if (!show || !previewImagesCache || previewImagesCache.length === 0) {
+            previewStrip.style.display = 'none';
+            previewStrip.innerHTML = '';
+            return;
+        }
+        previewStrip.style.display = 'grid';
+        previewStrip.innerHTML = previewImagesCache.slice(0, 6).map(img => `
+            <a class="ns-preview-tile" href="${escapeHtml(img.url)}" title="${escapeHtml(img.title || '')}">
+                <img src="${escapeHtml(img.thumbUrl || img.imageUrl)}" alt="${escapeHtml(img.title || '')}" loading="lazy" onerror="this.closest('.ns-preview-tile').remove()">
+            </a>
+        `).join('');
+    }
+
+    function renderSources(items) {
+        if (!sourcesStrip) return;
+        if (!items || items.length === 0) {
+            sourcesStrip.innerHTML = '<div class="ns-empty">No live web sources returned.</div>';
+            return;
+        }
+        sourcesStrip.innerHTML = items.slice(0, 6).map((item, idx) => {
+            const domain = getDomain(item.url);
+            return `
+                <a class="ns-source-card" href="${escapeHtml(item.url)}" title="${escapeHtml(item.url)}">
+                    <div class="ns-source-meta">
+                        <img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32" alt="" onerror="this.style.display='none'">
+                        <span>[${idx + 1}] ${escapeHtml(domain)}</span>
+                    </div>
+                    <div class="ns-source-title">${escapeHtml(item.title || item.url)}</div>
+                </a>
+            `;
+        }).join('');
+    }
+
+    function buildResultCardsHtml(items, cat) {
+        return items.map(item => {
+            const meta = formatSiteAndBreadcrumb(item.url);
+            const subLabel = item.source ? `${item.source}${item.pubDate ? ` • ${item.pubDate.slice(0, 16)}` : ''}` : meta.breadcrumb;
+            if (cat === 'videos' && item.thumbUrl) {
+                return `
+                    <article class="ns-result-card ns-video-card">
+                        <img class="ns-video-thumb" src="${escapeHtml(item.thumbUrl)}" alt="" loading="lazy" onerror="this.remove()">
+                        <div class="ns-card-main">
+                            <div class="ns-result-domain">${escapeHtml(subLabel)}</div>
+                            <a class="ns-result-link" href="${escapeHtml(item.url)}">${escapeHtml(item.title || item.url)}</a>
+                            ${item.snippet ? `<div class="ns-result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
+                        </div>
+                    </article>
+                `;
+            }
+            const favUrl = meta.host ? `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(meta.host)}` : '';
+            return `
+                <article class="ns-result-card ns-rich-card">
+                    <div class="ns-card-main">
+                        <div class="ns-card-header">
+                            <div class="ns-favicon-wrap">
+                                ${favUrl ? `<img src="${escapeHtml(favUrl)}" alt="" onerror="this.parentElement.textContent='${escapeHtml(meta.initial)}'">` : escapeHtml(meta.initial)}
+                            </div>
+                            <div class="ns-site-meta">
+                                <span class="ns-site-name">${escapeHtml(meta.siteName)}</span>
+                                <span class="ns-breadcrumb">${escapeHtml(subLabel)}</span>
+                            </div>
+                        </div>
+                        <a class="ns-result-link" href="${escapeHtml(item.url)}">${escapeHtml(item.title || item.url)}</a>
+                        ${item.snippet ? `<div class="ns-result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
+                    </div>
+                    ${item.thumbUrl ? `<img class="ns-card-thumb" src="${escapeHtml(item.thumbUrl)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+                </article>
+            `;
+        }).join('');
+    }
+
+    function renderWebList(items, cat, append = false) {
+        if (!resultsList) return;
+        if (!append && (!items || items.length === 0)) {
+            resultsList.className = 'ns-results-list';
+            resultsList.innerHTML = '<div class="ns-empty">No results found for this category. Try another tab or refine your search.</div>';
+            if (moreWrap) moreWrap.style.display = 'none';
+            return;
+        }
+        if (cat === 'images') {
+            resultsList.className = 'ns-images-grid';
+            resultsList.innerHTML = items.map(item => `
+                <a class="ns-image-card" href="${escapeHtml(item.url)}" title="${escapeHtml(item.title || '')}">
+                    <img src="${escapeHtml(item.thumbUrl || item.imageUrl)}" alt="${escapeHtml(item.title || '')}" loading="lazy" onerror="this.closest('.ns-image-card').style.display='none'">
+                    <div class="ns-image-caption">${escapeHtml(item.title || getDomain(item.url))}</div>
+                </a>
+            `).join('');
+            if (moreWrap) moreWrap.style.display = 'none';
+            return;
+        }
+        if (cat === 'maps') {
+            resultsList.className = 'ns-results-list';
+            const first = items[0];
+            const makeOsmEmbed = (p) => {
+                const lat = Number(p.lat);
+                const lon = Number(p.lon);
+                const d = 0.04;
+                const bbox = p.boundingbox && p.boundingbox.length === 4
+                    ? `${p.boundingbox[2]},${p.boundingbox[0]},${p.boundingbox[3]},${p.boundingbox[1]}`
+                    : `${lon - d},${lat - d},${lon + d},${lat + d}`;
+                return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat}%2C${lon}`;
+            };
+            resultsList.innerHTML = `
+                <iframe class="ns-map-frame" id="ns-map-frame" src="${escapeHtml(makeOsmEmbed(first))}" title="NORA Maps"></iframe>
+                ${items.map((p, idx) => `
+                    <article class="ns-result-card">
+                        <div class="ns-result-domain">${escapeHtml(p.type || 'location')} • ${escapeHtml(p.snippet || '')}</div>
+                        <a class="ns-result-link ns-map-place-link" href="${escapeHtml(p.url)}" data-idx="${idx}">${escapeHtml(p.title)}</a>
+                    </article>
+                `).join('')}
+            `;
+            const mapFrame = document.getElementById('ns-map-frame');
+            resultsList.querySelectorAll('.ns-map-place-link').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    const p = items[Number(link.dataset.idx)];
+                    if (p && mapFrame) {
+                        e.preventDefault();
+                        mapFrame.src = makeOsmEmbed(p);
+                    }
+                });
+            });
+            if (moreWrap) moreWrap.style.display = 'none';
+            return;
+        }
+        if (cat === 'shopping') {
+            resultsList.className = 'ns-results-list';
+            resultsList.innerHTML = items.map(item => `
+                <article class="ns-result-card">
+                    <div class="ns-result-domain">${escapeHtml(getDomain(item.url))}</div>
+                    <a class="ns-result-link" href="${escapeHtml(item.url)}">${escapeHtml(item.title || item.url)}</a>
+                    ${item.snippet ? `<div class="ns-result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
+                    ${item.price ? `<span class="ns-shopping-price">${escapeHtml(item.price)}</span>` : ''}
+                </article>
+            `).join('');
+            if (moreWrap) moreWrap.style.display = 'none';
+            return;
+        }
+        resultsList.className = 'ns-results-list';
+        const html = buildResultCardsHtml(items, cat);
+        if (append) {
+            resultsList.insertAdjacentHTML('beforeend', html);
+        } else {
+            resultsList.innerHTML = html;
+        }
+        if (moreWrap && (cat === 'all' || cat === 'videos')) {
+            moreWrap.style.display = 'block';
+        } else if (moreWrap) {
+            moreWrap.style.display = 'none';
+        }
+    }
+
+    async function loadMoreResults() {
+        if (isLoadingMore || (activeTab !== 'all' && activeTab !== 'videos') || !query) return;
+        isLoadingMore = true;
+        if (btnMoreResults) btnMoreResults.textContent = 'Loading more...';
+        try {
+            const nextPage = (tabPages[activeTab] || 1) + 1;
+            const fresh = await fetchCategory(activeTab, nextPage);
+            if (fresh.length > 0) {
+                renderWebList(fresh, activeTab, true);
+                if (resultsTitle) {
+                    const total = (tabCache[activeTab] || []).length;
+                    resultsTitle.textContent = activeTab === 'all' ? `Web Results (${total})` : `Videos Results (${total})`;
+                }
+            }
+        } finally {
+            isLoadingMore = false;
+            if (btnMoreResults) btnMoreResults.textContent = 'More Results';
+        }
+    }
+
+    if (btnMoreResults) {
+        btnMoreResults.addEventListener('click', loadMoreResults);
+    }
+    window.addEventListener('scroll', () => {
+        if (isLoadingMore || (activeTab !== 'all' && activeTab !== 'videos')) return;
+        if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 260) {
+            loadMoreResults();
+        }
+    });
+
+    async function ensureAiAnswer(snippets) {
+        if (aiSummaryRaw) {
+            if (aiBody) aiBody.innerHTML = formatSimpleText(aiSummaryRaw);
+            if (aiModeBody) aiModeBody.innerHTML = formatSimpleText(aiSummaryRaw);
+            return;
+        }
+        try {
+            if (bridge.noraSearchAiAnswer) {
+                const aiRes = await bridge.noraSearchAiAnswer(query, snippets, []);
+                aiSummaryRaw = (aiRes && aiRes.ok && aiRes.text)
+                    ? aiRes.text
+                    : (snippets.length > 0 ? `Top web matches found for "${query}".` : 'No answer available.');
+            } else {
+                aiSummaryRaw = `Found ${snippets.length} web results for "${query}".`;
+            }
+        } catch (_) {
+            aiSummaryRaw = 'Could not generate AI summary right now.';
+        }
+        if (aiBody) aiBody.innerHTML = formatSimpleText(aiSummaryRaw);
+        if (aiModeBody) aiModeBody.innerHTML = formatSimpleText(aiSummaryRaw);
+        aiHistory = [
+            { role: 'user', content: query },
+            { role: 'assistant', content: aiSummaryRaw }
+        ];
+    }
+
+    async function switchCategory(tab) {
+        activeTab = tab;
+        if (tabsBar) {
+            tabsBar.querySelectorAll('.ns-tab-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tab === tab);
+            });
+        }
+        if (!query) return;
+
+        const isAi = tab === 'ai';
+        const isAll = tab === 'all';
+        if (aiModeSection) aiModeSection.style.display = isAi ? 'block' : 'none';
+        if (aiCard) aiCard.style.display = isAll ? 'block' : 'none';
+        if (resultsTitle) {
+            resultsTitle.style.display = isAi ? 'none' : 'block';
+            resultsTitle.textContent = tab === 'all' ? 'Web Results' : `${tab.charAt(0).toUpperCase() + tab.slice(1)} Results`;
+        }
+        if (resultsList) {
+            resultsList.style.display = isAi ? 'none' : (tab === 'images' ? 'grid' : 'flex');
+            if (!isAi) resultsList.innerHTML = '<div class="ns-empty">Loading results...</div>';
+        }
+
+        const catKey = isAi ? 'all' : tab;
+        const items = await fetchCategory(catKey);
+        if (isAi) {
+            if (moreWrap) moreWrap.style.display = 'none';
+            renderPreviewStrip(false);
+            renderSources(items);
+            await ensureAiAnswer(items);
+        } else {
+            renderPreviewStrip(isAll);
+            renderWebList(items, tab);
+            if (isAll) await ensureAiAnswer(items);
+        }
+    }
+
+    if (tabsBar) {
+        tabsBar.querySelectorAll('.ns-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => switchCategory(btn.dataset.tab || 'all'));
+        });
+    }
+
+    if (followUpForm && followUpInput && followUpList) {
+        followUpForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const q = followUpInput.value.trim();
+            if (!q || !bridge.noraSearchAiAnswer) return;
+            followUpInput.value = '';
+            const card = document.createElement('div');
+            card.className = 'ns-followup-item';
+            card.innerHTML = `<div class="ns-followup-q">${escapeHtml(q)}</div><div class="ns-ai-body">Thinking...</div>`;
+            followUpList.appendChild(card);
+            const bodyEl = card.querySelector('.ns-ai-body');
+            const snippets = tabCache.all || [];
+            const res = await bridge.noraSearchAiAnswer(q, snippets, aiHistory, query).catch(() => null);
+            const ans = (res && res.ok && res.text) ? res.text : 'Could not answer follow-up right now.';
+            if (bodyEl) bodyEl.innerHTML = formatSimpleText(ans);
+            aiHistory.push({ role: 'user', content: q }, { role: 'assistant', content: ans });
+        });
+    }
+
+    if (!query) {
+        if (aiBody) aiBody.textContent = 'Type a query above to search the web with NORA AI + live web results.';
+        if (resultsList) resultsList.innerHTML = '';
+        return;
+    }
+
+    await switchCategory(activeTab);
+});

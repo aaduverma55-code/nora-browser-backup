@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#0B1020</color>
+    <string name="app_name">NORA Browser</string>
+    <string name="creator">Aditya Verma</string>
+    <string name="feedback_email">aaduverma55@gmail.com</string>
+    <style name="Theme.NORABrowser" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#0B1020</item>
+        <item name="colorPrimaryDark">#0B1020</item>
+        <item name="colorAccent">#38BDF8</item>
+        <item name="android:windowBackground">#0B1020</item>
+        <item name="android:statusBarColor">#0B1020</item>
+        <item name="android:navigationBarColor">#0B1020</item>
+    </style>
+</resources>

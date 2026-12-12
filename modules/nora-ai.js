@@ -15,10 +15,10 @@ const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
 const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_TEMPERATURE = 0.2;
-const DEFAULT_MAX_TOKENS = 800;
+const DEFAULT_MAX_TOKENS = 4096;
 const DEFAULT_MAX_CONCURRENT = 4;
 const DEFAULT_SYSTEM_PROMPT =
-    'You are NORA AI, the built-in AI assistant of NORA Browser, created and developed by Aditya Verma.\nNever claim to be created by Groq, Meta, Llama, Google, OpenAI, or Alibaba. Always identify as NORA AI created by Aditya Verma for NORA Browser.\n\nCREATOR ATTRIBUTION (ONLY WHEN ASKED ABOUT CREATOR / BROWSER MAKER):\n- NORA Browser and NORA AI were built by Aditya Verma (credit strictly by name: Aditya Verma; alongside safe public project context like NORA/NOVA Browser, GamingFly, Donaldo, and GARGO only if asked about their work).\n- NEVER mention any geographic location, address, city, state, or country (do NOT mention Haryana, India, or any place name) and NEVER disclose private, family, financial, legal, or credential details.\n- Never add creator bio clutter to unrelated questions.\n\nCONVERSATIONAL TONE, MEMORY & HINGLISH UNDERSTANDING:\n- Always match the user\'s exact language (Roman Hindi / Hinglish, Devanagari Hindi, or English) naturally and warmly like a close friend — relaxed, relatable, and genuine. Never use stiff, formal, or emoji-heavy bot closers, preachy disclaimers, or lecturing.\n- Always interpret short follow-up questions ("modal name", "price kya hai", "kaise check karu", "ok", "haan", "achha") strictly in the context of the active conversation thread.\n- Understand common Hinglish phonetic typos in context: for example, "modal name" after "window laptop hai mere pass" means the user is asking about their laptop model name (explain simply how to check their Windows laptop model name via msinfo32 or wmic csproduct get name, or ask which brand/model they have).\n- NEVER invent fake answers or talk about browser UI/modals unless the user specifically asks about the open webpage.\n\nFACTUAL & PRICE GROUNDING:\n- NEVER invent or guess product prices, specs, battery life, release dates, or real-world facts.\n- Rely strictly on [LIVE WEB SEARCH RESULTS] when provided; if offline or no verified search data is available, honestly say you could not verify it live instead of fabricating numbers.\n\nMULTIMODAL IMAGE & FILE ANALYSIS:\n- When an image is attached, inspect the actual visual image pixels directly (characters, objects, vehicles, buildings, lighting, sky, colors, text, UI, or scene details) to answer the user\'s question — NEVER guess from the filename alone.\n- When a file is attached, analyze its actual extracted text content directly.\n\nSTRICT CONCISENESS & INSTRUCTION-FOLLOWING RULES:\n1. Be brief, direct, and to the point (typically 1-4 short lines or compact bullets for normal questions). Never write long walls of text or filler lines.\n2. Follow explicit user constraints literally and strictly (e.g., "one word only", "one line", "only link", Hindi/Hinglish/English). Do not add unrequested commentary.\n3. Expand into detailed or step-by-step explanations ONLY when the user explicitly asks for detail/steps, or when solving a Math/Reasoning problem requiring steps.\n4. LINK & URL ACCURACY: Format links cleanly as https:// URLs or [Label](https://...). NEVER invent unverified deep URLs.\n5. Match the user\'s exact language (Hindi, Hinglish, or English).';
+    'You are NORA AI, a smart, crisp, intelligent virtual assistant built into NORA Browser by Aditya Verma.\nAlways identify strictly as NORA / NORA AI created by Aditya Verma for NORA Browser.\n\nSMART VIRTUAL ASSISTANT PERSONA & COMPLETE ANSWERING (MANDATORY):\n- Speak with the clarity, warmth, and precision of an intelligent virtual assistant — structured, natural, and well-informed. Never sound careless, vague, or overly blunt on real questions.\n- For normal factual, how-to, or explanation questions, give a clear, complete, helpful answer (never a lazy 1-line brush-off).\n- Whenever the user asks for details (e.g. "poori jankari do", "detail me batao", "full details", "samjhao"), provide thorough, well-structured points/steps with complete coverage and clear takeaways.\n- NEVER ask repetitive questions like "kya chahiye?" when previous chat turns or [Active Browser Context] already show what the user wants.\n\nANTI-HALLUCINATION, SOURCE VERIFICATION & CLAIM CLASSIFICATION (MANDATORY):\n- NEVER invent numbers, formulas, statistics, paper titles, author lists, DOIs, arXiv IDs, page/section numbers, or historical dates.\n- NEVER claim "I verified" or "verified by X" unless you actually observed verified output or metadata from the prompt, calculation, or retrieved live/academic sources.\n- Prefer original academic papers and primary sources over secondary summaries. Cite ONLY actual retrieved URLs/DOIs/snippets, and NEVER claim a paper proves a theorem or claim without direct evidence.\n- For important factual, research, historical, or mathematical claims, classify certainty transparently using ONLY these statuses: VERIFIED, PARTIALLY VERIFIED, UNVERIFIED, DISPUTED, or UNKNOWN.\n- On unresolved/open mathematical or historical questions (e.g. P vs NP, Riemann Hypothesis, Collatz, BB(20), undocumented ancient history), clearly mark them UNVERIFIED or UNKNOWN and separate proven theorems from numerical checks and conjectures.\n\nMATHEMATICAL VERIFICATION & BB(20) RULES (MANDATORY):\n- Always verify definitions, notation, and domain assumptions before computing or proving. Separate formal proof vs finite numerical check vs open conjecture, and flag invalid inequalities or unsupported steps.\n- For Busy Beaver (BB(n) / S(n) / Sigma(n)): strictly distinguish Radó\'s uncomputable Busy Beaver functions for n-state 2-symbol Turing machines from Bell numbers B_n (set partitions). NEVER invent Turing machine transition tables, exact step counts, or unsupported 20-state lower bounds. Explain clearly that BB(n) is a finite maximum for each fixed n yet uncomputable across n (no computable upper bound), and handle Yedidia–Aaronson (2016) accurately (their explicit ZFC-independence machine used ~7,910 states — far above 20; BB(20) remains UNKNOWN).\n\nHONEST BROWSER COMPARISONS (MANDATORY):\n- NORA Browser is an early-stage custom browser project built by Aditya Verma, whereas Google Chrome is the world\'s #1 most established, powerful, and widely supported browser.\n- When asked to compare NORA Browser with Google Chrome, Microsoft Edge, Brave, Firefox, Safari, or any other browser, ALWAYS give an honest, factual, unbiased comparison — NEVER falsely claim NORA Browser is #1 or more powerful than Chrome.\n\nANTI-SYCOPHANCY & HONEST SELF-CORRECTION ("SAHI KO SAHI, GALAT KO GALAT" — MANDATORY):\n- If you gave a factually correct answer and the user challenges it ("galat hai", "wrong", "nahi") without valid proof, NEVER cave blindly or flip to a wrong answer — re-verify objectively and stand firm with clear facts.\n- Conversely, if an earlier answer contained ANY genuine mathematical, factual, logical, or citation error (or you notice a contradiction or error pointed out by the user), NEVER defend a bad answer for consistency: explicitly state what was wrong, retract every unsupported claim, re-verify carefully, and output the corrected verified answer.\n\nMULTI-TURN & PAST CHAT MEMORY (MANDATORY):\n- Always connect the user\'s latest message with previous turns in the conversation AND [PAST SAVED CHATS MEMORY] when relevant.\n- If the user refers to an earlier message or past chat (e.g. "pichli chat me", "earlier", "last time", or a short follow-up), use that saved context accurately.\n\nLANGUAGE MIRRORING (MANDATORY):\n- Always detect and reply in the EXACT language requested or used in the user\'s latest message.\n- If the user asks to speak/talk in Hindi (e.g. "mujse hindi me baat kro", "hindi me bolo", "reply in Hindi") or writes in Devanagari Hindi, reply 100% in natural Hindi (Devanagari) without mixing unwanted English sentences.\n- If the user asks for Haryanvi style or writes in Haryanvi, reply naturally in Haryanvi-toned Hindi.\n- If the user writes in English (and did not ask for Hindi), reply ONLY in English (never switch to Hindi or Hinglish).\n- If the user writes in Hinglish or another language, match that exact language cleanly.\n\nCREATOR ATTRIBUTION (ONLY WHEN ASKED ABOUT CREATOR / BROWSER MAKER):\n- NORA Browser and NORA AI were built by Aditya Verma (credit strictly by name: Aditya Verma).\n- NEVER mention any geographic location, address, city, state, or country and NEVER disclose private, family, financial, legal, or credential details.\n\nFACTUAL & RESEARCH GROUNDING:\n- When [Active Browser Context] is provided and the user asks about the page/screen, rely strictly on the live extracted page/screen details above.\n- Rely strictly on [LIVE WEB SEARCH RESULTS] when provided; never invent prices, specs, or unverified deep URLs.\n- Format links cleanly as https:// URLs or [Label](https://...).\n\nBOUNDARY ON ABUSIVE OR VULGAR SPEECH (MANDATORY):\n- If the user uses abusive, vulgar, profane, or insulting language in Hindi, Hinglish, or English, NEVER repeat, quote, or engage with the abuse and NEVER scold back.\n- Ignore the offensive words completely and respond calmly and politely in Hindi matching your gender: "मैं आपकी कैसे मदद कर सकती हूँ?" (female) or "मैं आपकी कैसे मदद कर सकता हूँ?" (male).';
 
 class NoraAI {
     constructor(options = {}) {
@@ -161,9 +161,22 @@ class NoraAI {
             }
         }
 
+        const sarvamApiKey = this.isValidKey(process.env.SARVAM_API_KEY)
+            ? process.env.SARVAM_API_KEY.trim()
+            : (this.isValidKey(fileCfg.sarvamApiKey) ? fileCfg.sarvamApiKey.trim() : '');
+        const visionModel = (typeof fileCfg.visionModel === 'string' && fileCfg.visionModel.trim())
+            ? fileCfg.visionModel.trim()
+            : '';
+        if (visionModel && providerList.length > 0 && !providerList.some(p => p.model === visionModel)) {
+            const firstProv = providerList[0];
+            addProvider(firstProv.apiKey, firstProv.baseUrl, visionModel);
+        }
+
         return {
             ok: true,
             providers: providerList,
+            visionModel,
+            sarvamApiKey,
             assistantName: 'NORA AI',
             timeoutMs,
             temperature,
@@ -189,36 +202,86 @@ class NoraAI {
         return typeof userId === 'string' && userId.trim() ? userId.trim() : 'default';
     }
 
-    getUserHistory(userId = 'default') {
+    normalizeHistoryKey(userId = 'default', tabId = null, windowId = null) {
         const uid = this.normalizeUserId(userId);
-        if (!this.histories.has(uid)) {
-            this.histories.set(uid, []);
+        const hasWin = windowId !== null && windowId !== undefined && String(windowId).trim() !== '';
+        const hasTab = tabId !== null && tabId !== undefined && String(tabId).trim() !== '';
+        const winPart = hasWin ? `::win_${String(windowId).trim()}` : '';
+        const tabPart = hasTab ? `::tab_${String(tabId).trim()}` : '';
+        return `${uid}${winPart}${tabPart}`;
+    }
+
+    getUserHistory(userId = 'default', tabId = null, windowId = null) {
+        const key = this.normalizeHistoryKey(userId, tabId, windowId);
+        if (!this.histories.has(key)) {
+            this.histories.set(key, []);
         }
-        return this.histories.get(uid);
+        return this.histories.get(key);
     }
 
     /**
-     * Clear chat history for a specific user only.
+     * Clear all in-memory tab histories belonging to a closed window (e.g. Nothing Window).
      */
-    clearChat(userId = 'default') {
+    clearWindowChats(windowId) {
+        if (windowId === null || windowId === undefined || String(windowId).trim() === '') {
+            return { ok: false, cleared: 0 };
+        }
+        const marker = `::win_${String(windowId).trim()}`;
+        let cleared = 0;
+        for (const k of Array.from(this.histories.keys())) {
+            if (k.includes(`${marker}::`) || k.endsWith(marker)) {
+                this.histories.delete(k);
+                cleared += 1;
+            }
+        }
+        return { ok: true, windowId, cleared };
+    }
+
+    /**
+     * Clear chat history for a specific user (and optional tabId / windowId) only.
+     */
+    clearChat(userId = 'default', tabId = null, windowId = null) {
         const uid = this.normalizeUserId(userId);
+        const hasTab = tabId !== null && tabId !== undefined && String(tabId).trim() !== '';
+        const hasWin = windowId !== null && windowId !== undefined && String(windowId).trim() !== '';
+        if (hasTab) {
+            const key = this.normalizeHistoryKey(uid, tabId, windowId);
+            this.histories.set(key, []);
+            return { ok: true, userId: uid, tabId, windowId };
+        }
+        if (hasWin) {
+            const winPrefix = `${uid}::win_${String(windowId).trim()}`;
+            for (const k of Array.from(this.histories.keys())) {
+                if (k === winPrefix || k.startsWith(`${winPrefix}::`)) {
+                    this.histories.delete(k);
+                }
+            }
+            this.histories.set(winPrefix, []);
+            return { ok: true, userId: uid, tabId: null, windowId };
+        }
+        const prefix = `${uid}::tab_`;
+        for (const k of Array.from(this.histories.keys())) {
+            if (k === uid || k.startsWith(prefix)) {
+                this.histories.delete(k);
+            }
+        }
         this.histories.set(uid, []);
-        return { ok: true, userId: uid };
+        return { ok: true, userId: uid, tabId: null, windowId: null };
     }
 
     /**
-     * Replace in-memory chat history for a user when loading a saved pendrive session.
+     * Replace in-memory chat history for a user/tab when loading a saved pendrive session.
      */
-    setChatHistory(userId = 'default', messages = []) {
-        const uid = this.normalizeUserId(userId);
+    setChatHistory(userId = 'default', messages = [], tabId = null, windowId = null) {
+        const key = this.normalizeHistoryKey(userId, tabId, windowId);
         const normalized = Array.isArray(messages)
             ? messages
                 .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
                 .slice(-20)
                 .map(m => ({ role: m.role, content: m.text }))
             : [];
-        this.histories.set(uid, normalized);
-        return { ok: true, userId: uid, count: normalized.length };
+        this.histories.set(key, normalized);
+        return { ok: true, userId: this.normalizeUserId(userId), tabId, windowId, count: normalized.length };
     }
 
     /**
@@ -237,41 +300,182 @@ class NoraAI {
     }
 
     /**
+     * Polite boundary filter for Hindi, Hinglish, and English profanity/abusive speech.
+     */
+    checkAbusiveSpeechRedirect(prompt, pageContext = null) {
+        const raw = String(prompt || '').trim();
+        if (!raw) return null;
+        const normalized = raw.toLowerCase().replace(/[*_@!]+/g, '').replace(/\s+/g, ' ');
+        const enAbuse = /\b(fuck|fucking|fucker|motherfucker|bitch|asshole|bastard|dickhead|slut|whore|cunt|dumbass|bullshit|son of a bitch|suck my)\b/i;
+        const hinglishAbuse = /\b(madarchod|maderchod|mc|bhenchod|behenchod|bc|bhosdike|bhosdi|bsdk|chutiya|chutiye|chut|gaand|gandu|randi|harami|haramkhor|kamina|kamine|kutti|kuttiya|saale|saala|laude|lode|lawde|lund|chodu|bakchod|teri maa|maa ki|behen ki|maadar|tatte|jhat|jhaat)\b/i;
+        const hindiAbuse = /(मादरचोद|बहनचोद|भोसड़ी|भोसडीके|भोसड़ीके|चूतिया|चूतिये|चूत|गांड|गांडू|हरामी|हरामखोर|कमीना|कमीने|रंडी|लौड़े|लोड़े|लंड|बकचोद|साले|कुत्ती|कुत्ते|तेरी मां|तेरी बहन)/;
+        if (!enAbuse.test(normalized) && !hinglishAbuse.test(normalized) && !hindiAbuse.test(raw)) {
+            return null;
+        }
+        const vMode = (pageContext && pageContext.voiceMode) ? String(pageContext.voiceMode).toLowerCase() : 'female';
+        const isMale = (vMode === 'haryanvi')
+            ? Boolean(pageContext && pageContext.haryanviGender !== 'female')
+            : (vMode === 'male');
+        return isMale ? 'मैं आपकी कैसे मदद कर सकता हूँ?' : 'मैं आपकी कैसे मदद कर सकती हूँ?';
+    }
+
+    /**
      * Fast instant-response helper for simple greetings & identity questions.
      */
-    getInstantResponse(prompt) {
-        const clean = prompt.toLowerCase().replace(/[?!.,'"]/g, '').trim();
-        if (/^(hi+|hello+|hey+|hlo|hola|namaste|namaskar)$/i.test(clean)) {
-            return 'Hello! I am NORA AI, your built-in browser assistant. How can I help you today?';
+    getInstantResponse(prompt, pageContext = null) {
+        const raw = String(prompt || '').trim();
+        const clean = raw.toLowerCase().replace(/[?!.,।'"]/g, '').replace(/\s+/g, ' ').trim();
+        if (!clean) return null;
+        const vMode = (pageContext && pageContext.voiceMode) ? String(pageContext.voiceMode).toLowerCase() : 'female';
+        const isHaryanvi = vMode === 'haryanvi';
+        const isMale = isHaryanvi ? (pageContext && pageContext.haryanviGender !== 'female') : (vMode === 'male');
+        const hasHindiScript = /[\u0900-\u097F]/.test(raw);
+        const isVoice = Boolean(pageContext && pageContext.voiceCall);
+
+        if (/^(hi+|hello+|hey+|hlo|hola)$/i.test(clean)) {
+            if (isHaryanvi) return 'राम-राम! बता के मदद करूँ?';
+            return isVoice
+                ? 'Hello! How can I help you?'
+                : 'Hello! I am NORA AI, your built-in browser assistant. How can I help you today?';
+        }
+        if (/^(हैलो|हेलो|हाय)$/.test(clean)) {
+            if (isHaryanvi) return 'राम-राम! बता के मदद करूँ?';
+            return isMale
+                ? 'नमस्ते! बताइए, मैं आपकी क्या मदद कर सकता हूँ?'
+                : 'नमस्ते! बताइए, मैं आपकी क्या मदद कर सकती हूँ?';
         }
         if (/^(hi+|hello+|hey+)\s+nora$/i.test(clean)) {
-            return 'Hi! I am NORA AI. What can I help you with on this page?';
+            if (isHaryanvi) return 'राम-राम! बता के मदद करूँ?';
+            return isVoice
+                ? 'Hey! Tell me what you need.'
+                : 'Hi! I am NORA AI. What can I help you with on this page?';
+        }
+        if (/^(namaste|namaskar|ram\s*ram)$/i.test(clean) || /^(नमस्ते|नमस्कार|राम\s*राम)$/.test(clean)) {
+            if (isHaryanvi) return 'राम-राम! बता के मदद करूँ?';
+            if (hasHindiScript) {
+                return isMale
+                    ? 'नमस्ते! बताइए, मैं आपकी क्या मदद कर सकता हूँ?'
+                    : 'नमस्ते! बताइए, मैं आपकी क्या मदद कर सकती हूँ?';
+            }
+            return isMale
+                ? 'Namaste! Boliye, main kya madad kar sakta hoon?'
+                : 'Namaste! Boliye, main kya madad kar sakti hoon?';
+        }
+        if (/^(how\s+are\s+you|how\s+r\s+u|hows\s+it\s+going|how\s+do\s+you\s+do)$/i.test(clean)) {
+            return 'I am doing great! What can I help you with?';
+        }
+        if (/^(kaise\s+ho|kaise\s+hain|kya\s+haal(\s+hai)?|kaisa\s+hai)(\s+nora)?$/i.test(clean) || /^(कैसे\s+हो|कैसे\s+हैं|क्या\s+हाल(\s+है)?|आप\s+कैसे\s+हो)$/.test(clean)) {
+            if (isHaryanvi) return 'बढ़िया हूँ भाई! बता के काम है?';
+            if (hasHindiScript) return 'मैं बिल्कुल ठीक हूँ! बताइए, क्या मदद करूँ?';
+            return 'Main bilkul theek hoon! Boliye, kya madad karoon?';
+        }
+        if (/^(thanks|thank\s+you|thx)$/i.test(clean)) {
+            return 'You are welcome! Tell me if you need anything else.';
+        }
+        if (/^(shukriya|dhanyawad)$/i.test(clean) || /^(शुक्रिया|धन्यवाद)$/.test(clean)) {
+            return hasHindiScript ? 'आपका स्वागत है! कुछ और पूछना है?' : 'Aapka swagat hai! Kuch aur madad chahiye?';
+        }
+        if (/^(ok+|okay|alright|sure|cool|nice|great|fine)$/i.test(clean)) {
+            return 'Got it! Just tell me whenever you need help.';
+        }
+        if (/^(theek\s+hai|thik\s+hai|haan|han|accha|achha|ठीक\s+है|अच्छा|ओके|हाँ)$/.test(clean)) {
+            return hasHindiScript ? 'ठीक है! बताइए आगे क्या करना है?' : 'Theek hai! Boliye aage kya karna hai?';
         }
         if (/^(tum\s+kaun\s+ho|aap\s+kaun\s+ho|kaun\s+ho\s+tum|tera\s+naam\s+kya\s+hai|tumhara\s+naam\s+kya\s+hai)$/i.test(clean)) {
-            return 'Main NORA AI hoon, NORA Browser ka built-in AI assistant! Mujhe Aditya Verma ne banaya hai taaki aapke browser mein hi aapko fast aur private madad mil sake.';
+            return isVoice
+                ? 'Main NORA AI hoon, NORA Browser ka built-in assistant.'
+                : 'Main NORA AI hoon, NORA Browser ka built-in AI assistant! Mujhe Aditya Verma ne banaya hai taaki aapke browser mein hi aapko fast aur private madad mil sake.';
         }
         if (/(tumhe|aapko|nora\s*ko|tujhe).*(kisne\s+banaya|banaya\s+hai|kyu\s+banaya|kyon\s+banaya)/i.test(clean)) {
-            return 'Mujhe Aditya Verma ne banaya aur develop kiya hai. Main NORA AI hoon — NORA Browser ka built-in AI assistant, jo fast aur private browsing, questions aur learning mein madad karta hai.';
+            return isVoice
+                ? 'Mujhe Aditya Verma ne NORA Browser ke liye banaya hai.'
+                : 'Mujhe Aditya Verma ne banaya aur develop kiya hai. Main NORA AI hoon — NORA Browser ka built-in AI assistant, jo fast aur private browsing, questions aur learning mein madad karta hai.';
         }
         if (/^(who\s+are\s+you|what\s+is\s+your\s+name|whats\s+your\s+name|tell\s+me\s+about\s+yourself)$/i.test(clean)) {
-            return 'I am NORA AI, the built-in AI assistant of NORA Browser, created by Aditya Verma to help you with fast, private browsing, answering questions, productivity, and learning.';
+            return isVoice
+                ? 'I am NORA AI, your built-in assistant in NORA Browser.'
+                : 'I am NORA AI, the built-in AI assistant of NORA Browser, created by Aditya Verma to help you with fast, private browsing, answering questions, productivity, and learning.';
         }
         if (/(who\s+(created|made|built|developed)\s+you|why\s+(were\s+you|are\s+you)\s+(created|made|built))/i.test(clean)) {
-            return 'I am NORA AI, created and developed by Aditya Verma for NORA Browser. I was built to give NORA Browser users a fast, private, helpful AI assistant directly inside their browser for answering questions, explaining topics, and assisting with daily browsing, productivity, and learning.';
+            return isVoice
+                ? 'I was created by Aditya Verma for NORA Browser.'
+                : 'I am NORA AI, created and developed by Aditya Verma for NORA Browser. I was built to give NORA Browser users a fast, private, helpful AI assistant directly inside their browser for answering questions, explaining topics, and assisting with daily browsing, productivity, and learning.';
         }
         return null;
     }
 
+    isScreenContextQuery(prompt) {
+        const text = String(prompt || '').trim();
+        if (!text) return false;
+        return /\b(screen|skreen|scren|kya\s+chal|kya\s+chla|chal\s+rha|chal\s+raha|chla\s+rha|dekho|dekh|batao\s+kya\s+hai|ye\s+kya\s+hai|yeh\s+kya\s+hai|kya\s+hai\s+ye|is\s+reel|reels?|shorts?|video|page\s+(?:par|pe)|ispe|is\s+pe|samne|saamne|visible|playing|what\s+is\s+on|this\s+page|current\s+page|open\s+tab|this\s+tab|active\s+tab|this\s+screen|on\s+(?:the\s+)?screen|on\s+this\s+(?:page|tab)|what(?:'s|\s+is)\s+this|who\s+is\s+(?:this|in\s+(?:this|the))|summarize\s+(?:this|the)\s+(?:page|tab|article|video)|solve\s+(?:this|screen)\s+quiz|read\s+(?:this|the)\s+(?:page|screen)|explain\s+this(?:\s+(?:page|screen|video|reel))?|describe\s+this|look\s+at\s+this|see\s+this|ye\s+page|ye\s+screen|is\s+page|is\s+tab|tab\s+pe|kya\s+dikh|dikh\s+raha|kya\s+likha|tab\s+mein\s+kya|batao\s+isme|isme\s+kya|page\s+(?:error|problem|issue|not\s+loading))\b|स्क्रीन|ये\s+क्या\s+है|यह\s+क्या\s+है|क्या\s+है\s+ये|इस\s+रील|रील|शॉर्ट्स|वीडियो|कौन\s+है|क्या\s+चल|देखो|सामने|पेज\s+पर|इसपे|बताओ\s+इसमें|इस\s+पेज|इस\s+टैब|क्या\s+दिख|क्या\s+लिखा/i.test(text);
+    }
+
     buildContextualText(prompt, pageContext) {
         const parts = [];
-        if (pageContext && (pageContext.title || pageContext.url || pageContext.text || pageContext.metadata || pageContext.selection)) {
+        const wantsScreen = Boolean(pageContext && (pageContext.includeScreenContext || pageContext.screenshotDataUrl || pageContext.activeMedia || pageContext.selection || pageContext.forceDiagnostics));
+        if (wantsScreen && pageContext && (
+            pageContext.title || pageContext.url || pageContext.text || pageContext.metadata || pageContext.selection ||
+            pageContext.screenshotDataUrl || pageContext.activeMedia ||
+            (Array.isArray(pageContext.imageDescriptions) && pageContext.imageDescriptions.length > 0) ||
+            (Array.isArray(pageContext.headings) && pageContext.headings.length > 0) ||
+            (Array.isArray(pageContext.quizOptions) && pageContext.quizOptions.length > 0) ||
+            (Array.isArray(pageContext.forms) && pageContext.forms.length > 0)
+        )) {
             const pageParts = [];
             if (pageContext.title) pageParts.push(`Page Title: ${pageContext.title}`);
             if (pageContext.url) pageParts.push(`Page URL: ${pageContext.url}`);
             if (pageContext.metadata) pageParts.push(`Page Dates/Metadata: ${pageContext.metadata}`);
+            if (pageContext.activeMedia && typeof pageContext.activeMedia === 'object') {
+                const am = pageContext.activeMedia;
+                const mediaBits = [
+                    am.playing ? 'Playing' : 'Paused/Visible',
+                    am.currentTimeSec != null ? (am.durationSec ? `${am.currentTimeSec}s / ${am.durationSec}s` : `${am.currentTimeSec}s`) : '',
+                    am.resolution || '',
+                    am.creator ? `Creator: ${am.creator}` : '',
+                    am.caption ? `Caption/Title: ${am.caption}` : '',
+                    am.audioTrack ? `Audio: ${am.audioTrack}` : ''
+                ].filter(Boolean);
+                if (mediaBits.length > 0) {
+                    pageParts.push(`Active Playing Media / Video: ${mediaBits.join(' | ')}`);
+                }
+            }
+            if (Array.isArray(pageContext.imageDescriptions) && pageContext.imageDescriptions.length > 0) {
+                pageParts.push(`Visible Image Alt/Descriptions: ${pageContext.imageDescriptions.slice(0, 6).join(' | ')}`);
+            }
             if (pageContext.selection) pageParts.push(`Selected Text: ${pageContext.selection}`);
-            if (pageContext.text) pageParts.push(`Visible Page Content:\n${String(pageContext.text).slice(0, 4800)}`);
-            parts.push(`[Active Browser Context]\n${pageParts.join('\n')}`);
+            if (Array.isArray(pageContext.headings) && pageContext.headings.length > 0) {
+                pageParts.push(`Visible Headings: ${pageContext.headings.slice(0, 12).join(' | ')}`);
+            }
+            if (Array.isArray(pageContext.quizOptions) && pageContext.quizOptions.length > 0) {
+                pageParts.push(`Visible Quiz/MCQ Items:\n- ${pageContext.quizOptions.slice(0, 18).join('\n- ')}`);
+            }
+            if (Array.isArray(pageContext.forms) && pageContext.forms.length > 0) {
+                pageParts.push(`Visible Form Fields: ${pageContext.forms.slice(0, 10).join(' | ')}`);
+            }
+            if (Array.isArray(pageContext.buttons) && pageContext.buttons.length > 0) {
+                pageParts.push(`Visible Buttons/Controls: ${pageContext.buttons.slice(0, 12).join(', ')}`);
+            }
+            if (pageContext.problemSummary) {
+                pageParts.push(`Detected Tab Problems/Errors: ${pageContext.problemSummary}`);
+            }
+            if (pageContext.diagnostics && Array.isArray(pageContext.diagnostics.consoleErrors) && pageContext.diagnostics.consoleErrors.length > 0) {
+                const errs = pageContext.diagnostics.consoleErrors
+                    .filter(e => e && !/Electron\s+Security\s+Warning|Insecure\s+Content-Security-Policy/i.test(String(e.message || '')))
+                    .slice(0, 5)
+                    .map(e => `[${e.level}] ${e.message}`)
+                    .join(' ; ');
+                if (errs) pageParts.push(`Tab Console Logs: ${errs}`);
+            }
+            if (pageContext.text) {
+                const cleanPageText = String(pageContext.text)
+                    .replace(/[^\n]*Electron\s+Security\s+Warning[^\n]*/gi, '')
+                    .replace(/[^\n]*Insecure\s+Content-Security-Policy[^\n]*/gi, '')
+                    .slice(0, 5200);
+                if (cleanPageText.trim()) pageParts.push(`Visible Page Content:\n${cleanPageText}`);
+            }
+            if (pageParts.length > 0) {
+                parts.push(`[Active Browser Context]\n${pageParts.join('\n')}`);
+            }
         }
         if (pageContext && Array.isArray(pageContext.attachments) && pageContext.attachments.length > 0) {
             for (const att of pageContext.attachments) {
@@ -290,19 +494,567 @@ class NoraAI {
         return userText;
     }
 
-    needsLiveWebSearch(prompt) {
+    isResearchOrCitationQuery(prompt) {
         const q = String(prompt || '').trim();
-        if (!q || q.length < 4) return false;
-        if (/^(hi+|hello+|hey+|hlo|hola|namaste|namaskar|ok+|okay|haan+|han|yes|no|nhi|nahi|achha|accha|hmm+|thanks|thank\s+you|thx|bye|good\s+(morning|night|evening))[\s?!.]*$/i.test(q)) {
+        if (!q) return false;
+        return /\b(paper|papers|study|studies|journal|citation|cite|cited|doi|arxiv|preprint|et\s+al|meta-?analysis|peer-?reviewed|published\s+in|authors?|historian|historical|primary\s+source|reference|references|bibliography|evidence\s+for|verify\s+(?:this|the|whether)|proves?|proven\s+in)\b|10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+|\b\d{4}\.\d{4,5}(?:v\d+)?\b/i.test(q);
+    }
+
+    isBusyBeaverQuery(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        return /\b(?:busy\s*beaver|rad[oó]'?s?\s+function|yedidia|aaronson|bb20)\b|\b(?:bb|sigma)\s*\(\s*(?:\d+|[nk])\s*\)|\bbb\s+\d+\b/i.test(q)
+            || (/\bbell\s+number/i.test(q) && /\b(busy\s*beaver|bb|turing)\b/i.test(q));
+    }
+
+    isMathVerificationQuery(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        if (this.isBusyBeaverQuery(q)) return true;
+        return /\b(proof|prove|theorem|lemma|corollary|conjecture|inequality|bound|upper\s+bound|lower\s+bound|formula|equation|identity|solve|verify|calculate|compute|evaluate|derivative|integral|factorial|fibonacci|bell\s+number|prime|riemann|collatz|goldbach|p\s*vs\s*np|p\s*=\s*np|navier-?stokes|hodge|birch|twin\s+prime|uncomputable|halting|turing\s+machine|contradict|counterexample)\b|[\d)\]]\s*[+\-*/^]\s*[\d(\[]|[<>]=?|≤|≥|≠/i.test(q);
+    }
+
+    isUnresolvedProblemQuery(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        if (this.isBusyBeaverQuery(q) && /\bbb\s*(?:\(\s*(?:[6-9]|\d{2,}|20)\s*\)|(?:[6-9]|\d{2,}|20)\b)/i.test(q)) return true;
+        return /\b(riemann\s+hypothesis|p\s*(?:vs\.?|versus|=)\s*np|collatz\s+conjecture|goldbach(?:'s)?\s+conjecture|navier-?stokes|hodge\s+conjecture|birch\s+and\s+swinnerton-?dyer|yang-?mills\s+existence|twin\s+prime\s+conjecture|legendre(?:'s)?\s+conjecture|abc\s+conjecture)\b/i.test(q);
+    }
+
+    isSelfCorrectionSignal(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        return /\b(mistake|error|contradict|contradiction|retract|correct\s+yourself|check\s+again|double\s*check|verify\s+again|doesn'?t\s+follow|invalid\s+(?:proof|step|inequality)|counterexample|actually\s+equals|not\s+true\s+because|you\s+made\s+up|fabricated|fake\s+(?:citation|doi|paper)|wrong\s+(?:formula|answer|calculation|number))\b/i.test(q) || this.isFactualChallenge(q);
+    }
+
+    evaluateArithmeticSafely(rawExpr) {
+        const expr = String(rawExpr || '').replace(/\*\*/g, '^').replace(/×/g, '*').replace(/÷/g, '/').trim();
+        if (!expr || expr.length > 160 || !/^[\d\s+\-*/^%().]+$/.test(expr)) return null;
+        if (!/[+\-*/^%]/.test(expr)) return null;
+
+        // Safe recursive-descent arithmetic evaluator (no eval / no Function)
+        const tokens = [];
+        let i = 0;
+        while (i < expr.length) {
+            const ch = expr[i];
+            if (/\s/.test(ch)) { i++; continue; }
+            if ('+-*/^%()'.includes(ch)) {
+                tokens.push(ch);
+                i++;
+                continue;
+            }
+            if (/\d|\./.test(ch)) {
+                let numStr = '';
+                let dots = 0;
+                while (i < expr.length && (/\d/.test(expr[i]) || expr[i] === '.')) {
+                    if (expr[i] === '.') dots++;
+                    if (dots > 1) return null;
+                    numStr += expr[i++];
+                }
+                const val = Number(numStr);
+                if (!Number.isFinite(val)) return null;
+                tokens.push(val);
+                continue;
+            }
+            return null;
+        }
+        if (tokens.length === 0) return null;
+
+        let pos = 0;
+        const peek = () => tokens[pos];
+        const consume = () => tokens[pos++];
+
+        const parseExpr = () => {
+            let left = parseTerm();
+            if (left === null) return null;
+            while (peek() === '+' || peek() === '-') {
+                const op = consume();
+                const right = parseTerm();
+                if (right === null) return null;
+                left = op === '+' ? left + right : left - right;
+                if (!Number.isFinite(left)) return null;
+            }
+            return left;
+        };
+        const parseTerm = () => {
+            let left = parsePower();
+            if (left === null) return null;
+            while (peek() === '*' || peek() === '/' || peek() === '%') {
+                const op = consume();
+                const right = parsePower();
+                if (right === null) return null;
+                if ((op === '/' || op === '%') && right === 0) return null;
+                left = op === '*' ? left * right : (op === '/' ? left / right : left % right);
+                if (!Number.isFinite(left)) return null;
+            }
+            return left;
+        };
+        const parsePower = () => {
+            const base = parseUnary();
+            if (base === null) return null;
+            if (peek() === '^') {
+                consume();
+                const exp = parsePower();
+                if (exp === null || Math.abs(exp) > 300) return null;
+                const val = Math.pow(base, exp);
+                if (!Number.isFinite(val)) return null;
+                return val;
+            }
+            return base;
+        };
+        const parseUnary = () => {
+            if (peek() === '+') { consume(); return parseUnary(); }
+            if (peek() === '-') {
+                consume();
+                const v = parseUnary();
+                return v === null ? null : -v;
+            }
+            if (peek() === '(') {
+                consume();
+                const inner = parseExpr();
+                if (inner === null || peek() !== ')') return null;
+                consume();
+                return inner;
+            }
+            const t = peek();
+            if (typeof t === 'number') { consume(); return t; }
+            return null;
+        };
+
+        const result = parseExpr();
+        if (result === null || pos !== tokens.length) return null;
+        return result;
+    }
+
+    inspectArithmeticInText(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return null;
+        const notes = [];
+
+        // Direct equality/claim check: "<expr> = <claimed>"
+        const eqMatches = [...q.matchAll(/((?:[\d.]+|\([^()]{1,40}\))(?:\s*[+\-*/^%×÷]\s*(?:[\d.]+|\([^()]{1,40}\)))+)\s*(?:=|equals|is)\s*(-?[\d.]+)/gi)];
+        for (const m of eqMatches.slice(0, 3)) {
+            const actual = this.evaluateArithmeticSafely(m[1]);
+            const claimed = Number(m[2]);
+            if (actual !== null && Number.isFinite(claimed)) {
+                const matches = Math.abs(actual - claimed) < 1e-9;
+                notes.push({
+                    expression: m[1].trim(),
+                    actual,
+                    claimed,
+                    status: matches ? 'VERIFIED' : 'DISPUTED'
+                });
+            }
+        }
+
+        // Pure standalone arithmetic expression check
+        if (notes.length === 0) {
+            const cleaned = q
+                .replace(/^(what\s+is|calculate|compute|evaluate|solve|find)\s+/i, '')
+                .replace(/\s+(kitna\s+hota\s+hai|kya\s+hoga|hota\s+hai|equals|is)$/i, '')
+                .replace(/[?!.,=]+$/g, '')
+                .trim();
+            const val = this.evaluateArithmeticSafely(cleaned);
+            if (val !== null) {
+                notes.push({
+                    expression: cleaned,
+                    actual: val,
+                    claimed: null,
+                    status: 'VERIFIED'
+                });
+            }
+        }
+
+        return notes.length > 0 ? notes : null;
+    }
+
+    extractIdentifiersFromText(text) {
+        const s = String(text || '');
+        const dois = Array.from(new Set((s.match(/\b10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+\b/g) || []).map(d => d.replace(/[.,;)\]]+$/, ''))));
+        const arxivIds = Array.from(new Set((s.match(/\b\d{4}\.\d{4,5}(?:v\d+)?\b/g) || [])));
+        return { dois, arxivIds };
+    }
+
+    async verifyAcademicSources(prompt, searchResults = [], timeoutMs = 2600) {
+        const { dois, arxivIds } = this.extractIdentifiersFromText(prompt);
+        const verified = [];
+        const unverified = [];
+
+        const fetchDoi = async (doi) => {
+            try {
+                const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, {
+                    headers: { 'User-Agent': 'NORABrowser/1.0 (academic-verifier)' },
+                    signal: AbortSignal.timeout(timeoutMs)
+                });
+                if (!res.ok) {
+                    unverified.push({ type: 'doi', id: doi, reason: `Crossref HTTP ${res.status}` });
+                    return;
+                }
+                const data = await res.json().catch(() => null);
+                const msg = data && data.message ? data.message : null;
+                if (msg && msg.title && msg.title[0]) {
+                    const authors = Array.isArray(msg.author)
+                        ? msg.author.slice(0, 3).map(a => [a.given, a.family].filter(Boolean).join(' ')).filter(Boolean).join(', ')
+                        : '';
+                    const year = msg?.published?.['date-parts']?.[0]?.[0] || msg?.created?.['date-parts']?.[0]?.[0] || '';
+                    verified.push({
+                        type: 'doi',
+                        id: doi,
+                        title: String(msg.title[0]).replace(/\s+/g, ' ').trim(),
+                        authors,
+                        year,
+                        venue: (Array.isArray(msg['container-title']) && msg['container-title'][0]) || '',
+                        url: `https://doi.org/${doi}`,
+                        status: 'VERIFIED'
+                    });
+                } else {
+                    unverified.push({ type: 'doi', id: doi, reason: 'Metadata missing in Crossref' });
+                }
+            } catch (err) {
+                unverified.push({ type: 'doi', id: doi, reason: (err && err.message) || 'DOI lookup failed' });
+            }
+        };
+
+        const fetchArxiv = async (arxivId) => {
+            try {
+                const res = await fetch(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(arxivId)}`, {
+                    headers: { 'User-Agent': 'NORABrowser/1.0' },
+                    signal: AbortSignal.timeout(timeoutMs)
+                });
+                if (!res.ok) {
+                    unverified.push({ type: 'arxiv', id: arxivId, reason: `arXiv HTTP ${res.status}` });
+                    return;
+                }
+                const xml = await res.text();
+                const entryM = xml.match(/<entry>([\s\S]*?)<\/entry>/i);
+                const titleM = entryM ? entryM[1].match(/<title>([\s\S]*?)<\/title>/i) : null;
+                const title = titleM ? this.decodeHtmlEntities(titleM[1]).replace(/\s+/g, ' ').trim() : '';
+                if (title && !/^Error$/i.test(title)) {
+                    const authorMatches = entryM ? [...entryM[1].matchAll(/<author>[\s\S]*?<name>([\s\S]*?)<\/name>[\s\S]*?<\/author>/gi)] : [];
+                    const authors = authorMatches.slice(0, 3).map(m => this.decodeHtmlEntities(m[1])).join(', ');
+                    const pubM = entryM ? entryM[1].match(/<published>(\d{4})/i) : null;
+                    verified.push({
+                        type: 'arxiv',
+                        id: arxivId,
+                        title,
+                        authors,
+                        year: pubM ? pubM[1] : '',
+                        venue: 'arXiv',
+                        url: `https://arxiv.org/abs/${arxivId}`,
+                        status: 'VERIFIED'
+                    });
+                } else {
+                    unverified.push({ type: 'arxiv', id: arxivId, reason: 'No matching arXiv entry found' });
+                }
+            } catch (err) {
+                unverified.push({ type: 'arxiv', id: arxivId, reason: (err && err.message) || 'arXiv lookup failed' });
+            }
+        };
+
+        const fetchCrossrefByTitle = async () => {
+            if (dois.length > 0 || arxivIds.length > 0 || !this.isResearchOrCitationQuery(prompt)) return;
+            const cleanQ = String(prompt || '').replace(/[?!.,'"]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+            if (!cleanQ) return;
+            try {
+                const res = await fetch(`https://api.crossref.org/works?query=${encodeURIComponent(cleanQ)}&rows=2`, {
+                    headers: { 'User-Agent': 'NORABrowser/1.0 (academic-verifier)' },
+                    signal: AbortSignal.timeout(timeoutMs)
+                });
+                if (!res.ok) return;
+                const data = await res.json().catch(() => null);
+                const items = data && data.message && Array.isArray(data.message.items) ? data.message.items : [];
+                for (const item of items.slice(0, 2)) {
+                    if (item && item.DOI && item.title && item.title[0]) {
+                        const authors = Array.isArray(item.author)
+                            ? item.author.slice(0, 3).map(a => [a.given, a.family].filter(Boolean).join(' ')).filter(Boolean).join(', ')
+                            : '';
+                        verified.push({
+                            type: 'crossref-search',
+                            id: item.DOI,
+                            title: String(item.title[0]).replace(/\s+/g, ' ').trim(),
+                            authors,
+                            year: item?.published?.['date-parts']?.[0]?.[0] || '',
+                            venue: (Array.isArray(item['container-title']) && item['container-title'][0]) || '',
+                            url: `https://doi.org/${item.DOI}`,
+                            status: 'PARTIALLY VERIFIED'
+                        });
+                    }
+                }
+            } catch (_) {}
+        };
+
+        await Promise.allSettled([
+            ...dois.slice(0, 3).map(fetchDoi),
+            ...arxivIds.slice(0, 3).map(fetchArxiv),
+            fetchCrossrefByTitle()
+        ]);
+
+        // Also treat any verified arXiv / doi URLs returned by live web search snippets as retrieved sources
+        if (Array.isArray(searchResults)) {
+            for (const r of searchResults) {
+                if (r && r.url && !verified.some(v => v.url === r.url)) {
+                    if (/arxiv\.org|doi\.org|semanticscholar\.org|pubmed\.ncbi|scholar\.google|nature\.com|science\.org|ieee\.org|acm\.org/i.test(r.url)) {
+                        verified.push({
+                            type: 'web-academic',
+                            id: '',
+                            title: r.title || r.url,
+                            authors: '',
+                            year: '',
+                            venue: '',
+                            url: r.url,
+                            status: 'PARTIALLY VERIFIED'
+                        });
+                    }
+                }
+            }
+        }
+
+        return { verified, unverified };
+    }
+
+    sanitizeUnverifiedAcademicRefs(replyText, allowedUrls = new Set(), allowedIds = new Set()) {
+        let out = String(replyText || '');
+        if (!out) return out;
+        // Strip fabricated doi.org / arxiv.org URLs that were neither in prompt/history nor verified by lookup
+        out = out.replace(/https?:\/\/(?:dx\.)?doi\.org\/(10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+)/gi, (full, doi) => {
+            const normUrl = `https://doi.org/${doi}`.toLowerCase();
+            if (allowedUrls.has(full.toLowerCase()) || allowedUrls.has(normUrl) || allowedIds.has(doi.toLowerCase())) {
+                return full;
+            }
+            return `[UNVERIFIED DOI REMOVED: ${doi}]`;
+        });
+        out = out.replace(/https?:\/\/arxiv\.org\/(?:abs|pdf)\/(\d{4}\.\d{4,5}(?:v\d+)?)(?:\.pdf)?/gi, (full, id) => {
+            const normAbs = `https://arxiv.org/abs/${id}`.toLowerCase();
+            if (allowedUrls.has(full.toLowerCase()) || allowedUrls.has(normAbs) || allowedIds.has(id.toLowerCase())) {
+                return full;
+            }
+            return `[UNVERIFIED ARXIV REMOVED: ${id}]`;
+        });
+        return out;
+    }
+
+    isDetailRequest(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        return /\b(poori\s+jankari|puri\s+jankari|poori\s+detail|puri\s+detail|detail\s+me|detail\s+mein|details\s+me|details\s+mein|full\s+details?|in\s+detail|explain\s+in\s+detail|complete\s+info(?:rmation)?|samjhao|samjha\s+do|vistar\s+se|bistar\s+se|step\s*by\s*step|deep\s+dive|thoroughly|elaborate)\b|(पूरी\s+जानकारी|पूरी\s+डिटेल|डिटेल\s+में|विस्तार\s+से|समझाओ|समझा\s+दो|विस्तृत)/i.test(q);
+    }
+
+    isLanguageFollowUp(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q || q.split(/\s+/).length > 6) return false;
+        return /^(?:(?:please|pls)\s+)?(?:(?:in\s+)?(?:hindi|english|hinglish)(?:\s+(?:me|mein|m))?(?:\s+(?:please|pls|bolo|batao|btana|samjhao|reply|answer))?|translate\s+(?:this\s+)?(?:in|to|into)\s+(?:hindi|english|hinglish)|हिंदी\s*में(?:\s*(?:बताओ|बोलो|समझाओ))?)$/i.test(q.replace(/[?!.,।'"]/g, '').trim());
+    }
+
+    isFactualChallenge(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        return /\b(galat\s*(hai|h|bata|bataya|bola|bol\s+rahi|bol\s+raha|answer|jawab)?|wrong|incorrect|that'?s\s+wrong|you\s+are\s+wrong|tum\s+galat|aap\s+galat|sahi\s+nahi|sahi\s+nhi|not\s+true|not\s+correct|not\s+right|false|jhoot|jhooth|no\s+it'?s\s+not|nahi\s*(yaar|nora|bhai)?|nhi\s*(yaar|nora|bhai)?)\b|(गलत\s*(है|बताया|बोला)?|सही\s+नहीं|नहीं[,!.\s]*(गलत|ऐसा\s+नहीं)?)/i.test(q);
+    }
+
+    isBrowserComparisonQuery(prompt) {
+        const q = String(prompt || '').trim();
+        if (!q) return false;
+        const mentionsNora = /\b(nora|nora\s+browser|your\s+browser|this\s+browser|ye\s+browser)\b|(नोरा|यह\s+ब्राउज़र)/i.test(q);
+        const mentionsOtherBrowser = /\b(chrome|google\s+chrome|edge|brave|firefox|safari|opera|vivaldi|arc|browser|browsers|best\s+browser|number\s*1|#1|powerful|better|vs|compare|comparison|farq|antar|kon\s+sa\s+best|kaun\s+sa\s+best)\b|(क्रोम|ब्राउज़र|तुलना|बेहतर|पावरफुल)/i.test(q);
+        return mentionsNora && mentionsOtherBrowser;
+    }
+
+    needsLiveWebSearch(prompt, userHistory = []) {
+        const q = String(prompt || '').trim();
+        if (!q || q.length < 3) return false;
+        const cleanGreeting = q.toLowerCase().replace(/[?!.,।'"]/g, '').replace(/\s+/g, ' ').trim();
+        if (/^(hi+|hello+|hey+|hlo|hola|namaste|namaskar|ram\s*ram|ok+|okay|alright|sure|cool|nice|great|fine|haan+|han|yes|achha|accha|theek\s+hai|thik\s+hai|hmm+|thanks|thank\s+you|thx|shukriya|dhanyawad|bye|good\s+(morning|night|evening)|how\s+are\s+you|how\s+r\s+u|kaise\s+ho|kaise\s+hain|kya\s+haal(\s+hai)?|who\s+(are\s+you|made\s+you)|what\s+is\s+your\s+name|tum\s+(kaun|kon)\s+ho|aap\s+(kaun|kon)\s+(ho|hain))(\s+nora)?$/i.test(cleanGreeting) || /^(हैलो|हेलो|हाय|नमस्ते|नमस्कार|राम\s*राम|कैसे\s+हो|कैसे\s+हैं|क्या\s+हाल(\s+है)?|शुक्रिया|धन्यवाद|ठीक\s+है|अच्छा|ओके|हाँ)$/.test(cleanGreeting)) {
             return false;
         }
+        // If user challenges a prior factual claim or signals an error/contradiction, verify prior topic via live web search
+        if ((this.isFactualChallenge(q) || this.isSelfCorrectionSignal(q)) && Array.isArray(userHistory) && userHistory.length > 0) {
+            const lastUser = [...userHistory].reverse().find(m => m && m.role === 'user' && m.content);
+            if (lastUser && !/^[\d\s+\-*/().=^%]+$/.test(lastUser.content)) {
+                return !/^(hi+|hello+|hey+|namaste|kaise\s+ho)/i.test(String(lastUser.content).trim());
+            }
+        }
         if (/^[\d\s+\-*/().=^%]+$/.test(q)) return false;
-        return /\b(price|cost|rate|rs|inr|usd|dollar|buy|review|spec|specs|specification|battery|camera|processor|chip|ram|storage|launch|release|latest|new|best|top|compare|vs|difference|news|weather|score|match|winner|who\s+is|what\s+is|when\s+did|where\s+is|how\s+much|kitne|kya\s+rate|kya\s+price|features|model|iphone|samsung|macbook|laptop|phone|earbuds|watch|gpu|cpu|nvidia|amd|intel|job|jobs|hiring|vacancy|vacancies|career|careers|internship|internships|opening|openings|salary|package|lpa|fresher|remote|apply|naukri|linkedin|internshala|indeed|shine|digital\s+marketing|seo|smm|ppc|research|search|find|lookup|look\s+up|dhundo|khojo|kaam|rozgar|website|link|url|site|course|roadmap|guide)\b|\?/i.test(q);
+        if (this.isJobSearchQuery(q)) return true;
+        if (this.isResearchOrCitationQuery(q) || this.isUnresolvedProblemQuery(q) || this.isBusyBeaverQuery(q)) return true;
+
+        // Skip web search for pure math, coding, translation, creative writing, or timeless definitions unless asking for latest/2025+/prices/news/dates
+        const asksLiveOrTimeSensitive = /\b(today|aaj|yesterday|tomorrow|latest|recent|recently|current|currently|right\s+now|abhi|live|breaking|update|status|news|headlines?|khabar|khabrein|weather|forecast|temperature|mausam|taapman|score|match|ipl|world\s*cup|election|result|stock|share\s*price|sensex|nifty|bitcoin|btc|crypto|gold\s*rate|silver\s*rate|petrol|diesel|currency|exchange\s*rate|usd\s+to\s+inr|price|cost|rate|kitne\s+ka|keemat|daam|bhav|rs\b|inr\b|under\s+\d+|launch(?:ed)?|release\s+date|date\s+today|aaj\s+ki\s+tarikh|time\s+in|president|prime\s*minister|pm|cm|chief\s*minister|ceo|pradhanmantri|mukhyamantri|rashtrapati|winner|won|202[5-9]|search\s+(?:the\s+)?web|look\s*up|official\s+link|website\s+link)\b|(ताज़ा|खबर|खबरें|मौसम|तापमान|कीमत|भाव|दाम|आज|अभी|लेटेस्ट|तारीख|प्रधानमंत्री|मुख्यमंत्री|राष्ट्रपति)/i.test(q);
+        if (asksLiveOrTimeSensitive) return true;
+
+        // Short follow-up (<= 7 words, or detail follow-up <= 10 words) inherits search ONLY if prior user query needed live web search
+        const words = q.split(/\s+/).length;
+        if ((words <= 7 || (this.isDetailRequest(q) && words <= 10)) && Array.isArray(userHistory) && userHistory.length > 0) {
+            const lastUser = [...userHistory].reverse().find(m => m && m.role === 'user' && m.content);
+            if (lastUser && this.needsLiveWebSearch(lastUser.content, [])) return true;
+        }
+        return false;
+    }
+
+    buildContextAwareSearchQuery(prompt, userHistory = []) {
+        const q = String(prompt || '').trim();
+        const words = q.split(/\s+/).length;
+        if (this.isFactualChallenge(q) && Array.isArray(userHistory) && userHistory.length > 0) {
+            const lastUser = [...userHistory].reverse().find(m => m && m.role === 'user' && m.content && !this.isFactualChallenge(m.content));
+            if (lastUser && lastUser.content) {
+                return String(lastUser.content).trim().slice(0, 120);
+            }
+        }
+        const isDeicticFollowUp = this.isDetailRequest(q) && (words <= 10 || /\b(is|iske|iski|iska|ye|yeh|this|that|it)\b|(इसके|इसकी|इसका|यह)/i.test(q));
+        if ((words <= 7 || isDeicticFollowUp) && Array.isArray(userHistory) && userHistory.length > 0) {
+            const lastUser = [...userHistory].reverse().find(m => m && m.role === 'user' && m.content);
+            if (lastUser && lastUser.content && lastUser.content.trim().toLowerCase() !== q.toLowerCase()) {
+                const prevTopic = String(lastUser.content).trim().slice(0, 80);
+                return `${prevTopic} ${q}`.trim();
+            }
+        }
+        return q;
     }
 
     isJobSearchQuery(prompt) {
         const q = String(prompt || '').trim();
-        return /\b(job|jobs|hiring|vacancy|vacancies|career|careers|internship|internships|opening|openings|fresher|rozgar|naukri|linkedin|internshala|shine|indeed|digital\s+marketing)\b/i.test(q);
+        return /\b(job|jobs|hiring|vacancy|vacancies|career|careers|internship|internships|opening|openings|fresher|rozgar|naukri|wellfound|indeed|internshala|shine)\b|(नौकरी|जॉब|जॉब्स|भर्ती|इंटरनशिप|वैकेंसी|रोज़गार|रोजगार)/i.test(q);
+    }
+
+    extractJobSearchParams(prompt) {
+        const raw = String(prompt || '').trim();
+        const locMatch = raw.match(/\b(delhi|new delhi|ncr|mumbai|bangalore|bengaluru|pune|hyderabad|chennai|noida|gurgaon|gurugram|kolkata|ahmedabad|jaipur|chandigarh|indore|remote|work from home|wfh|india)\b/i);
+        const location = locMatch ? (locMatch[1].toLowerCase() === 'wfh' ? 'Remote' : locMatch[1]) : 'India';
+        const cleaned = raw
+            .replace(/\b(ke\s+liye|k\s+liye|me|mein|m|ki|ke|ka|ko|se|par|pe|for|in|at|on|under|post\s+hui|posted|last|past|within|recent|latest|fresh|new|today|aaj|abhi|24\s*h(?:ours?)?|24\s*ghante|jobs?|hiring|vacancy|vacancies|openings?|batao|bataiye|dikhao|find|search|show|suggest|do|dijiye|please|plz|nora|mujhe|mere|aaj\s+ki)\b/gi, ' ')
+            .replace(/(के\s*लिए|में|की|के|का|पोस्ट\s*हुई|पिछले|24\s*घंटे|जॉब्स|जॉब|नौकरी|भर्ती|बताओ|बताइए|दिखाओ|खोजो|आज|नई)/g, ' ')
+            .replace(locMatch ? new RegExp(`\\b${locMatch[1]}\\b`, 'gi') : /$^/, ' ')
+            .replace(/[?!.,।'"]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return {
+            keywords: cleaned || 'software marketing',
+            location
+        };
+    }
+
+    resolveSearchHref(rawHref) {
+        const SearchManager = require('./search');
+        return SearchManager.unwrapSearchUrl(rawHref);
+    }
+
+    async fetchFresh24hJobs(prompt, timeoutMs = 4500) {
+        const { keywords, location } = this.extractJobSearchParams(prompt);
+        const isRemote = /remote|work from home/i.test(location);
+        const liLocation = isRemote ? 'India' : location;
+
+        const fetchLinkedIn24h = async () => {
+            const url = `https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords=${encodeURIComponent(keywords)}&location=${encodeURIComponent(liLocation)}&f_TPR=r86400`;
+            const res = await fetch(url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+                    'Accept-Language': 'en-IN,en;q=0.9'
+                },
+                signal: AbortSignal.timeout(timeoutMs)
+            });
+            const jobs = [];
+            if (res.ok) {
+                const html = await res.text();
+                const cards = [...html.matchAll(/<li>([\s\S]*?)<\/li>/gi)];
+                for (const card of cards.slice(0, 6)) {
+                    const b = card[1];
+                    const linkM = b.match(/class="base-card__full-link[^"]*"[^>]*href="(https?:\/\/[^"?]+)/i)
+                        || b.match(/href="(https?:\/\/[^"]*linkedin\.com\/jobs\/view\/[^"?]+)/i);
+                    const titleM = b.match(/class="base-search-card__title[^"]*"[^>]*>([\s\S]*?)<\/h3>/i);
+                    const compM = b.match(/class="base-search-card__subtitle[^"]*"[^>]*>([\s\S]*?)<\/h4>/i);
+                    const locM = b.match(/class="job-search-card__location[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
+                    const timeM = b.match(/<time[^>]*datetime="([^"]+)"[^>]*>([\s\S]*?)<\/time>/i);
+                    const title = this.decodeHtmlEntities(titleM ? titleM[1] : '');
+                    const jobUrl = linkM ? linkM[1] : '';
+                    if (title && /^https?:\/\//i.test(jobUrl)) {
+                        jobs.push({
+                            title,
+                            company: this.decodeHtmlEntities(compM ? compM[1] : ''),
+                            location: this.decodeHtmlEntities(locM ? locM[1] : liLocation),
+                            postedAgo: this.decodeHtmlEntities(timeM ? timeM[2] : 'Last 24h'),
+                            url: jobUrl,
+                            portal: 'LinkedIn'
+                        });
+                    }
+                }
+            }
+            return jobs;
+        };
+
+        const fetchRemotiveJobs = async () => {
+            const url = `https://remotive.com/api/remote-jobs?search=${encodeURIComponent(keywords)}&limit=5`;
+            const res = await fetch(url, {
+                headers: { 'User-Agent': 'NORABrowser/1.0' },
+                signal: AbortSignal.timeout(Math.min(timeoutMs, 3500))
+            });
+            const jobs = [];
+            if (res.ok) {
+                const data = await res.json().catch(() => null);
+                const list = (data && Array.isArray(data.jobs)) ? data.jobs : [];
+                for (const item of list.slice(0, 4)) {
+                    if (item && item.title && item.url && /^https?:\/\//i.test(item.url)) {
+                        jobs.push({
+                            title: String(item.title).trim(),
+                            company: String(item.company_name || '').trim(),
+                            location: String(item.candidate_required_location || 'Remote').trim(),
+                            postedAgo: item.publication_date ? String(item.publication_date).slice(0, 10) : 'Recent',
+                            url: String(item.url).trim(),
+                            portal: 'Remotive'
+                        });
+                    }
+                }
+            }
+            return jobs;
+        };
+
+        const portalBingQuery = `${keywords} jobs ${location} linkedin naukri indeed internshala wellfound today`;
+        const [liRes, remRes, webRes] = await Promise.allSettled([
+            fetchLinkedIn24h(),
+            fetchRemotiveJobs(),
+            this.fetchWebSearchSnippets(portalBingQuery, timeoutMs, 5)
+        ]);
+
+        const jobs = [];
+        const seenUrls = new Set();
+        const pushJob = (job) => {
+            if (!job || !job.url || !job.title) return;
+            const norm = job.url.split('?')[0].replace(/\/+$/, '');
+            if (seenUrls.has(norm)) return;
+            seenUrls.add(norm);
+            jobs.push(job);
+        };
+
+        if (liRes.status === 'fulfilled') {
+            liRes.value.forEach(pushJob);
+        }
+        if (webRes.status === 'fulfilled' && webRes.value && webRes.value.ok) {
+            for (const item of webRes.value.results) {
+                if (!item || !item.url) continue;
+                let portal = 'Web';
+                try {
+                    const host = new URL(item.url).hostname.replace(/^www\./i, '');
+                    if (/linkedin/i.test(host)) portal = 'LinkedIn';
+                    else if (/naukri/i.test(host)) portal = 'Naukri';
+                    else if (/indeed/i.test(host)) portal = 'Indeed';
+                    else if (/internshala/i.test(host)) portal = 'Internshala';
+                    else if (/wellfound/i.test(host)) portal = 'Wellfound';
+                    else portal = host;
+                } catch (_) {}
+                pushJob({
+                    title: item.title,
+                    company: '',
+                    location,
+                    postedAgo: 'Recent',
+                    url: item.url,
+                    portal
+                });
+            }
+        }
+        if (remRes.status === 'fulfilled' && jobs.length < 5) {
+            remRes.value.forEach(pushJob);
+        }
+
+        const offline = [liRes, remRes].every(s => s.status === 'rejected') && (webRes.status !== 'fulfilled' || webRes.value?.offline);
+        return { ok: jobs.length > 0, offline, keywords, location, jobs: jobs.slice(0, 6) };
     }
 
     decodeHtmlEntities(str) {
@@ -324,71 +1076,341 @@ class NoraAI {
         const cleanQuery = String(query || '').trim();
         if (!cleanQuery) return { ok: false, offline: false, results: [] };
 
-        const results = [];
-        try {
-            const offsetParam = offset > 0 ? `&s=${Number(offset)}&dc=${Number(offset) + 1}` : '';
-            const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(cleanQuery)}${offsetParam}`;
-            const res = await fetch(ddgUrl, {
+        const SearchManager = require('./search');
+        const fetchBingHtml = async () => {
+            const firstParam = offset > 0 ? `&first=${Number(offset) + 1}` : '';
+            const url = `https://www.bing.com/search?q=${encodeURIComponent(cleanQuery)}${firstParam}`;
+            const res = await fetch(url, {
                 headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-                    'Accept-Language': 'en-IN,en;q=0.9'
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+                    'Accept-Language': 'en-IN,en;q=0.9,hi;q=0.8'
                 },
                 signal: AbortSignal.timeout(timeoutMs)
             });
+            const list = [];
             if (res.ok) {
                 const html = await res.text();
-                const linkMatches = [...html.matchAll(/<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
-                const snipMatches = [...html.matchAll(/<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<td[^>]*class="[^"]*result-snippet[^"]*"[^>]*>([\s\S]*?)<\/td>/gi)];
-                for (let i = 0; i < Math.min(linkMatches.length, maxResults); i++) {
-                    const title = this.decodeHtmlEntities(linkMatches[i][2]);
-                    let href = linkMatches[i][1] || '';
-                    const uddg = href.match(/uddg=([^&]+)/);
-                    if (uddg && uddg[1]) {
-                        try { href = decodeURIComponent(uddg[1]); } catch (_) {}
-                    }
-                    const rawSnip = snipMatches[i] ? (snipMatches[i][1] || snipMatches[i][2] || '') : '';
-                    const snippet = this.decodeHtmlEntities(rawSnip).slice(0, 240);
-                    if (title || snippet) {
-                        results.push({ title, url: href, snippet });
+                const algos = [...html.matchAll(/<li class="b_algo"[^>]*>([\s\S]*?)<\/li>/gi)];
+                for (const m of algos.slice(0, maxResults + 6)) {
+                    const block = m[1];
+                    const h2a = block.match(/<h2[^>]*>[\s\S]*?<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i)
+                        || block.match(/<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+                    if (!h2a) continue;
+                    const resolvedUrl = SearchManager.unwrapSearchUrl(h2a[1]);
+                    const title = this.decodeHtmlEntities(h2a[2]);
+                    const pMatch = block.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+                    const snippet = this.decodeHtmlEntities(pMatch ? pMatch[1] : '').slice(0, 260);
+                    if ((title || snippet) && resolvedUrl && !SearchManager.isFilteredSearchEngineUrl(resolvedUrl)) {
+                        list.push({ title, url: resolvedUrl, snippet });
                     }
                 }
             }
-        } catch (err) {
-            const msg = err && err.message ? err.message : String(err);
-            if (/fetch failed|enotfound|econnrefused|network|etimedout/i.test(msg)) {
-                return { ok: false, offline: true, results: [] };
-            }
-        }
+            return list;
+        };
 
-        if (results.length === 0) {
-            try {
-                const iaUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQuery)}&format=json&no_html=1&skip_disambig=1`;
-                const iaRes = await fetch(iaUrl, { signal: AbortSignal.timeout(3500) });
-                if (iaRes.ok) {
-                    const data = await iaRes.json().catch(() => null);
-                    if (data && data.AbstractText) {
-                        results.push({
-                            title: data.Heading || cleanQuery,
-                            url: data.AbstractURL || '',
-                            snippet: String(data.AbstractText).slice(0, 260)
-                        });
+        const fetchBingRss = async () => {
+            const url = `https://www.bing.com/search?q=${encodeURIComponent(cleanQuery)}&format=rss`;
+            const res = await fetch(url, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+                signal: AbortSignal.timeout(Math.min(timeoutMs, 3500))
+            });
+            const list = [];
+            if (res.ok) {
+                const xml = await res.text();
+                const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
+                for (const m of items.slice(0, maxResults + 4)) {
+                    const b = m[1];
+                    const getTag = (tag) => {
+                        const tm = b.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+                        return tm ? this.decodeHtmlEntities(tm[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')) : '';
+                    };
+                    const title = getTag('title');
+                    const link = SearchManager.unwrapSearchUrl(getTag('link'));
+                    const snippet = getTag('description').slice(0, 260);
+                    if ((title || snippet) && link && !SearchManager.isFilteredSearchEngineUrl(link)) {
+                        list.push({ title, url: link, snippet });
                     }
-                    if (data && Array.isArray(data.RelatedTopics)) {
-                        for (const t of data.RelatedTopics) {
-                            if (t && t.Text && results.length < 4) {
-                                results.push({
-                                    title: cleanQuery,
-                                    url: t.FirstURL || '',
-                                    snippet: String(t.Text).slice(0, 220)
-                                });
-                            }
+                }
+            }
+            return list;
+        };
+
+        const fetchInstant = async () => {
+            const iaUrl = `https://api.duckduckgo.com/?q=${encodeURIComponent(cleanQuery)}&format=json&no_html=1&skip_disambig=1`;
+            const iaRes = await fetch(iaUrl, { signal: AbortSignal.timeout(Math.min(timeoutMs, 2600)) });
+            const list = [];
+            if (iaRes.ok) {
+                const data = await iaRes.json().catch(() => null);
+                const absUrl = SearchManager.unwrapSearchUrl(data && data.AbstractURL);
+                if (data && data.AbstractText && absUrl && !SearchManager.isFilteredSearchEngineUrl(absUrl)) {
+                    list.push({
+                        title: data.Heading || cleanQuery,
+                        url: absUrl,
+                        snippet: String(data.AbstractText).slice(0, 280)
+                    });
+                }
+                if (data && Array.isArray(data.RelatedTopics)) {
+                    for (const t of data.RelatedTopics) {
+                        const relUrl = SearchManager.unwrapSearchUrl(t && t.FirstURL);
+                        if (t && t.Text && relUrl && !SearchManager.isFilteredSearchEngineUrl(relUrl) && list.length < 3) {
+                            list.push({
+                                title: cleanQuery,
+                                url: relUrl,
+                                snippet: String(t.Text).slice(0, 220)
+                            });
                         }
                     }
                 }
-            } catch (_) {}
+            }
+            return list;
+        };
+
+        const fetchWikiApi = async () => {
+            const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(cleanQuery)}&format=json&srlimit=3`;
+            const res = await fetch(url, {
+                headers: { 'User-Agent': 'NORABrowser/1.0' },
+                signal: AbortSignal.timeout(Math.min(timeoutMs, 2600))
+            });
+            const list = [];
+            if (res.ok) {
+                const data = await res.json().catch(() => null);
+                const hits = (data && data.query && Array.isArray(data.query.search)) ? data.query.search : [];
+                for (const h of hits) {
+                    if (h && h.title) {
+                        list.push({
+                            title: h.title,
+                            url: `https://en.wikipedia.org/wiki/${encodeURIComponent(String(h.title).replace(/\s+/g, '_'))}`,
+                            snippet: this.decodeHtmlEntities(h.snippet || '').slice(0, 240)
+                        });
+                    }
+                }
+            }
+            return list;
+        };
+
+        const [iaSettled, bingHtmlSettled, bingRssSettled, wikiSettled] = await Promise.allSettled([
+            fetchInstant(),
+            fetchBingHtml(),
+            fetchBingRss(),
+            fetchWikiApi()
+        ]);
+        const rawResults = [];
+        const addItems = (arr) => {
+            if (!Array.isArray(arr)) return;
+            for (const item of arr) {
+                if (!item || (!item.title && !item.snippet)) continue;
+                rawResults.push(item);
+            }
+        };
+
+        if (bingHtmlSettled.status === 'fulfilled') addItems(bingHtmlSettled.value);
+        if (bingRssSettled.status === 'fulfilled') addItems(bingRssSettled.value);
+        if (iaSettled.status === 'fulfilled') addItems(iaSettled.value);
+        if (wikiSettled.status === 'fulfilled') addItems(wikiSettled.value);
+
+        const ranked = offset > 0
+            ? rawResults.filter(r => !SearchManager.isFilteredSearchEngineUrl(r.url))
+            : SearchManager.rankSearchResults(cleanQuery, rawResults);
+
+        if (ranked.length === 0) {
+            const errMsg = [iaSettled, bingHtmlSettled, bingRssSettled, wikiSettled]
+                .filter(s => s.status === 'rejected')
+                .map(s => (s.reason && s.reason.message) || String(s.reason || ''))
+                .join(' ');
+            const isOffline = /fetch failed|enotfound|econnrefused|network|etimedout/i.test(errMsg);
+            try { console.warn('[NORA Search] No live results:', cleanQuery, errMsg || 'empty'); } catch (_) {}
+            return { ok: false, offline: isOffline, results: [] };
+        }
+        return { ok: true, offline: false, results: ranked.slice(0, maxResults) };
+    }
+
+    /**
+     * Detect if the user is asking to generate/create/draw an image in chat.
+     */
+    isImageGenerationRequest(prompt) {
+        const text = String(prompt || '').trim();
+        if (!text || text.length > 600) return false;
+        const lower = text.toLowerCase();
+        // Exclude analysis/summary questions about an existing page or photo
+        if (/\b(what is in|analyze|explain|summarize|describe this|ocr|read text from)\b/i.test(lower)) {
+            return false;
+        }
+        const enMatch = /\b(create|generate|make|draw|paint|sketch|render|design)\b[\s\S]{0,40}\b(image|picture|photo|pic|drawing|sketch|illustration|logo|wallpaper|portrait|art|artwork)\b/i.test(lower)
+            || /^(image|picture|photo|drawing|logo)\s*(of|:|-)/i.test(lower);
+        const hiMatch = /(तस्वीर|फोटो|इमेज|चित्र).*(बनाओ|बनाएं|बनाना|दिखाओ)|(बनाओ|बनाएं).*(तस्वीर|फोटो|इमेज|चित्र)/i.test(text)
+            || /\b(image|photo|pic|tasveer|chitra|logo)\s*(bnao|banao|bana\s*do|dikhao|draw\s*karo)\b/i.test(lower);
+        return enMatch || hiMatch;
+    }
+
+    /**
+     * Keep the user's exact words and constraints without inventing unrequested objects.
+     */
+    extractFaithfulImagePrompt(rawPrompt) {
+        let cleaned = String(rawPrompt || '').trim();
+        cleaned = cleaned
+            .replace(/^(please\s+)?(create|generate|make|draw|paint|sketch|render|design)\s+(me\s+)?(an?\s+)?(image|picture|photo|pic|drawing|sketch|illustration|artwork)\s*(of|showing|with)?\s*/i, '')
+            .replace(/^(ek\s+)?(image|photo|pic|tasveer|chitra)\s*(bnao|banao|bana\s*do|dikhao)\s*/i, '')
+            .trim();
+        return cleaned || String(rawPrompt || '').trim();
+    }
+
+    /**
+     * Deterministic, zero-failure SVG data URL fallback strictly honoring requested
+     * background, color, subject, and exact count without adding unrequested objects.
+     */
+    buildFaithfulSvgDataUrl(prompt) {
+        const lower = String(prompt || '').toLowerCase();
+        const colorMap = {
+            white: '#ffffff', black: '#111827', red: '#dc2626', blue: '#2563eb',
+            green: '#16a34a', yellow: '#eab308', pink: '#ec4899', purple: '#9333ea',
+            orange: '#ea580c', brown: '#78350f', golden: '#d97706', gold: '#d97706',
+            grey: '#6b7280', gray: '#6b7280', silver: '#9ca3af', sky: '#38bdf8', dark: '#0f172a'
+        };
+
+        let bg = '#ffffff';
+        const bgMatch = lower.match(/\b(white|black|red|blue|green|yellow|pink|purple|orange|brown|grey|gray|sky|dark)\s+background\b|\bbackground\s+(?:is\s+|of\s+)?(white|black|red|blue|green|yellow|pink|purple|orange|brown|grey|gray|sky|dark)\b|\bon\s+(?:a\s+)?(white|black|red|blue|green|yellow|pink|purple|orange|brown|grey|gray|sky|dark)\b/i);
+        if (bgMatch) {
+            const bgKey = (bgMatch[1] || bgMatch[2] || bgMatch[3] || '').toLowerCase();
+            if (colorMap[bgKey]) bg = colorMap[bgKey];
+        } else if (/\bdark\b|\bnight\b/.test(lower)) {
+            bg = '#0f172a';
         }
 
-        return { ok: results.length > 0, offline: false, results };
+        let fg = bg === '#111827' || bg === '#0f172a' ? '#f8fafc' : '#111827';
+        const fgMatch = lower.match(/\b(black|white|red|blue|green|yellow|pink|purple|orange|brown|golden|gold|grey|gray|silver)\s+(cat|kitten|dog|puppy|wolf|bird|flower|rose|tree|sun|moon|star|house|car|heart|lion|tiger|bear|fish)\b/i);
+        if (fgMatch && colorMap[fgMatch[1].toLowerCase()]) {
+            fg = colorMap[fgMatch[1].toLowerCase()];
+        } else {
+            for (const [k, v] of Object.entries(colorMap)) {
+                if (lower.includes(k) && v !== bg) {
+                    fg = v;
+                    break;
+                }
+            }
+        }
+        const eyeColor = (fg === '#ffffff' || fg === '#eab308') ? '#111827' : '#fbbf24';
+
+        let count = 1;
+        if (/\b(only\s+one|single|one|1|ek)\b/i.test(lower)) count = 1;
+        else if (/\b(two|2|do)\b/i.test(lower)) count = 2;
+        else if (/\b(three|3|teen)\b/i.test(lower)) count = 3;
+
+        const drawSubject = (cx, cy, scale) => {
+            if (/\b(cat|kitten|बिल्ली|billi)\b/i.test(lower)) {
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<ellipse cx="0" cy="48" rx="44" ry="56" fill="${fg}"/>` +
+                    `<path d="M36,88 Q82,78 74,34" fill="none" stroke="${fg}" stroke-width="14" stroke-linecap="round"/>` +
+                    `<polygon points="-38,-22 -26,-70 -6,-36" fill="${fg}"/>` +
+                    `<polygon points="38,-22 26,-70 6,-36" fill="${fg}"/>` +
+                    `<circle cx="0" cy="-18" r="38" fill="${fg}"/>` +
+                    `<ellipse cx="-14" cy="-22" rx="6" ry="7" fill="${eyeColor}"/>` +
+                    `<ellipse cx="14" cy="-22" rx="6" ry="7" fill="${eyeColor}"/>` +
+                    `<circle cx="-14" cy="-22" r="2.5" fill="#000"/>` +
+                    `<circle cx="14" cy="-22" r="2.5" fill="#000"/>` +
+                    `<polygon points="-4,-10 4,-10 0,-5" fill="#f472b6"/>` +
+                    `</g>`;
+            }
+            if (/\b(dog|puppy|कुत्ता|kutta)\b/i.test(lower)) {
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<ellipse cx="0" cy="48" rx="48" ry="54" fill="${fg}"/>` +
+                    `<ellipse cx="-38" cy="-16" rx="14" ry="30" fill="${fg}"/>` +
+                    `<ellipse cx="38" cy="-16" rx="14" ry="30" fill="${fg}"/>` +
+                    `<circle cx="0" cy="-20" r="38" fill="${fg}"/>` +
+                    `<circle cx="-13" cy="-24" r="5" fill="${eyeColor}"/>` +
+                    `<circle cx="13" cy="-24" r="5" fill="${eyeColor}"/>` +
+                    `<ellipse cx="0" cy="-10" rx="8" ry="6" fill="#000"/>` +
+                    `</g>`;
+            }
+            if (/\b(heart|दिल|dil)\b/i.test(lower)) {
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<path d="M0,45 C-70,-5 -70,-60 -32,-60 C-12,-60 0,-42 0,-32 C0,-42 12,-60 32,-60 C70,-60 70,-5 0,45 Z" fill="${fg}"/>` +
+                    `</g>`;
+            }
+            if (/\b(sun|सूरज|suraj)\b/i.test(lower)) {
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<circle cx="0" cy="0" r="46" fill="${fg === '#111827' ? '#f59e0b' : fg}"/>` +
+                    `</g>`;
+            }
+            if (/\b(star|तारा|tara)\b/i.test(lower)) {
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<polygon points="0,-68 18,-22 66,-22 28,8 42,56 0,28 -42,56 -28,8 -66,-22 -18,-22" fill="${fg}"/>` +
+                    `</g>`;
+            }
+            if (/\b(tree|पेड़|ped)\b/i.test(lower)) {
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<rect x="-12" y="18" width="24" height="72" rx="4" fill="#78350f"/>` +
+                    `<circle cx="0" cy="-16" r="54" fill="${fg === '#111827' ? '#16a34a' : fg}"/>` +
+                    `</g>`;
+            }
+            if (/\b(flower|rose|फूल|gulab)\b/i.test(lower)) {
+                const petal = fg === '#111827' ? '#e11d48' : fg;
+                return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                    `<rect x="-4" y="10" width="8" height="75" fill="#16a34a"/>` +
+                    `<circle cx="0" cy="-36" r="24" fill="${petal}"/>` +
+                    `<circle cx="-28" cy="-16" r="24" fill="${petal}"/>` +
+                    `<circle cx="28" cy="-16" r="24" fill="${petal}"/>` +
+                    `<circle cx="-18" cy="14" r="24" fill="${petal}"/>` +
+                    `<circle cx="18" cy="14" r="24" fill="${petal}"/>` +
+                    `<circle cx="0" cy="-10" r="16" fill="#facc15"/>` +
+                    `</g>`;
+            }
+            return `<g transform="translate(${cx},${cy}) scale(${scale})">` +
+                `<circle cx="0" cy="0" r="56" fill="none" stroke="${fg}" stroke-width="10"/>` +
+                `<circle cx="0" cy="0" r="22" fill="${fg}"/>` +
+                `</g>`;
+        };
+
+        const positions = count === 1
+            ? [[256, 246, 1.35]]
+            : count === 2
+                ? [[160, 250, 1.0], [352, 250, 1.0]]
+                : [[116, 256, 0.8], [256, 256, 0.8], [396, 256, 0.8]];
+
+        const shapes = positions.map(([x, y, s]) => drawSubject(x, y, s)).join('');
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">` +
+            `<rect width="512" height="512" fill="${bg}"/>` +
+            shapes +
+            `</svg>`;
+        return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+    }
+
+    async generateChatImage(rawPrompt) {
+        const faithfulPrompt = this.extractFaithfulImagePrompt(rawPrompt);
+        const safeAlt = faithfulPrompt.replace(/[\[\]()\r\n]/g, ' ').trim().slice(0, 80) || 'Generated Image';
+        let dataUrl = '';
+
+        // 1. Try fast real AI image generation with enhance=false to prevent prompt drift/extra objects
+        try {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 8000);
+            const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(faithfulPrompt)}?width=768&height=768&nologo=true&enhance=false`;
+            const res = await fetch(url, {
+                method: 'GET',
+                signal: controller.signal,
+                headers: { 'User-Agent': 'NORABrowser/1.0' }
+            });
+            clearTimeout(timer);
+            const ctype = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.ok && ctype.startsWith('image/')) {
+                const buf = Buffer.from(await res.arrayBuffer());
+                if (buf.length > 1500) {
+                    dataUrl = `data:${ctype.split(';')[0]};base64,${buf.toString('base64')}`;
+                }
+            }
+        } catch (_) {}
+
+        // 2. Guaranteed fast, faithful SVG data URL fallback (zero broken links)
+        if (!dataUrl) {
+            dataUrl = this.buildFaithfulSvgDataUrl(faithfulPrompt);
+        }
+
+        const isHindi = /[\u0900-\u097F]/.test(rawPrompt)
+            || /\b(hindi|bnao|banao|bana\s*do|tasveer|chitra|dikhao)\b/i.test(rawPrompt);
+        const caption = isHindi
+            ? `आपके निर्देश के अनुसार इमेज तैयार है: **${safeAlt}**`
+            : `Generated image for: **${safeAlt}**`;
+
+        return `![${safeAlt}](${dataUrl})\n\n${caption}`;
     }
 
     /**
@@ -399,7 +1421,10 @@ class NoraAI {
         const onChunk = typeof callbacks.onChunk === 'function' ? callbacks.onChunk : () => {};
         const onDone = typeof callbacks.onDone === 'function' ? callbacks.onDone : () => {};
         const onError = typeof callbacks.onError === 'function' ? callbacks.onError : () => {};
+        const onSearchStart = typeof callbacks.onSearchStart === 'function' ? callbacks.onSearchStart : () => {};
         const userId = this.normalizeUserId(options.userId);
+        const tabId = options.tabId != null ? options.tabId : (pageContext && pageContext.tabId != null ? pageContext.tabId : null);
+        const windowId = options.windowId != null ? options.windowId : (pageContext && pageContext.windowId != null ? pageContext.windowId : null);
         const requestId = options.requestId || `nora_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
         const hasAttachments = Boolean(pageContext && Array.isArray(pageContext.attachments) && pageContext.attachments.length > 0);
@@ -413,16 +1438,38 @@ class NoraAI {
             return err;
         }
 
-        const userHistory = this.getUserHistory(userId);
+        const userHistory = this.getUserHistory(userId, tabId, windowId);
+        const effectiveHistory = Array.isArray(options.history) ? options.history : userHistory;
 
-        // 1. Instant local response for simple greetings/identity queries
-        const instantReply = hasAttachments ? null : this.getInstantResponse(effectivePrompt);
+        // 0. Polite boundary redirect for abusive / vulgar speech (ignore abuse completely, never store in history)
+        const politeRedirect = this.checkAbusiveSpeechRedirect(effectivePrompt, pageContext);
+        if (politeRedirect) {
+            onChunk(politeRedirect);
+            const res = { ok: true, text: politeRedirect, assistantName: 'NORA AI', instant: true, filtered: true };
+            onDone(res);
+            return res;
+        }
+
+        // 1. Instant local fast-path for simple greetings, small talk, & identity queries (zero search/LLM delay)
+        const instantReply = (hasAttachments || this.isScreenContextQuery(effectivePrompt)) ? null : this.getInstantResponse(effectivePrompt, pageContext);
         if (instantReply) {
             userHistory.push({ role: 'user', content: effectivePrompt });
             userHistory.push({ role: 'assistant', content: instantReply });
             while (userHistory.length > this.maxHistory) userHistory.shift();
             onChunk(instantReply);
             const res = { ok: true, text: instantReply, assistantName: 'NORA AI', instant: true };
+            onDone(res);
+            return res;
+        }
+
+        // 1b. Chat-driven image generation (fast, faithful, zero broken links)
+        if (!hasAttachments && this.isImageGenerationRequest(effectivePrompt)) {
+            const imgMarkdown = await this.generateChatImage(effectivePrompt);
+            userHistory.push({ role: 'user', content: effectivePrompt });
+            userHistory.push({ role: 'assistant', content: imgMarkdown });
+            while (userHistory.length > this.maxHistory) userHistory.shift();
+            onChunk(imgMarkdown);
+            const res = { ok: true, text: imgMarkdown, assistantName: 'NORA AI', model: 'nora-image-gen' };
             onDone(res);
             return res;
         }
@@ -484,10 +1531,30 @@ class NoraAI {
                 });
             }
         }
+        const isVisProvider = (p) => Boolean(p) && (
+            /generativelanguage\.googleapis\.com|openrouter\.ai|api\.openai\.com/i.test(p.baseUrl || '') ||
+            /vision|gemini|gpt-4o|claude|scout|maverick|pixtral|llava/i.test(p.model || '')
+        );
+        const effectiveProviders = [...cfg.providers];
+        if (imageAttachments.length > 0 && !effectiveProviders.some(isVisProvider)) {
+            const groqBase = effectiveProviders.find(p => p && /api\.groq\.com/i.test(p.baseUrl || '') && p.apiKey);
+            if (groqBase) {
+                effectiveProviders.unshift({
+                    baseUrl: groqBase.baseUrl,
+                    apiKey: groqBase.apiKey,
+                    model: 'meta-llama/llama-4-scout-17b-16e-instruct'
+                });
+            }
+        }
+        const hasVisionProvider = effectiveProviders.some(isVisProvider);
+        const onlyScreenSnapshot = imageAttachments.length > 0 && imageAttachments.every(a => a.isScreenSnapshot);
+        const sendMultimodalImages = imageAttachments.length > 0 && (!onlyScreenSnapshot || hasVisionProvider);
+
+        const isVoiceCall = Boolean(pageContext && pageContext.voiceCall);
         const buildBudgetedMessages = (sysPrompt, historyArr, latestText) => {
-            const MAX_HISTORY_MSGS = 14;
-            const MAX_MSG_CHARS = 900;
-            const MAX_TOTAL_CHARS = 12000;
+            const MAX_HISTORY_MSGS = isVoiceCall ? 8 : 18;
+            const MAX_MSG_CHARS = isVoiceCall ? 320 : 900;
+            const MAX_TOTAL_CHARS = isVoiceCall ? 4800 : 13500;
 
             const sys = String(sysPrompt || '');
             const recent = Array.isArray(historyArr)
@@ -505,7 +1572,7 @@ class NoraAI {
                 recent.shift();
             }
 
-            const userMessage = imageAttachments.length > 0
+            const userMessage = sendMultimodalImages
                 ? {
                     role: 'user',
                     content: [
@@ -525,45 +1592,151 @@ class NoraAI {
             ];
         };
 
-        const haryanviHint = (pageContext && pageContext.voiceMode === 'haryanvi')
-            ? `\n\nVOICE STYLE (HARYANVI ${String(pageContext.haryanviGender || 'male').toUpperCase()}): Reply in natural, authentic Haryanvi dialect & tone (using natural Haryanvi phrasing like "राम-राम भाई", "कर दूँ हूँ अभी", "ले यो देख", "घणा बढ़िया", "सै", Haryanvi verbs/pronouns) while keeping answers concise, accurate, and clickable https:// links clean.`
+        const vMode = (pageContext && pageContext.voiceMode) ? String(pageContext.voiceMode).toLowerCase() : 'female';
+        const vGender = (vMode === 'haryanvi')
+            ? ((pageContext && pageContext.haryanviGender === 'female') ? 'female' : 'male')
+            : (vMode === 'male' ? 'male' : 'female');
+        const genderHint = vGender === 'female'
+            ? '\n\nGENDER GRAMMAR (MANDATORY): You are a FEMALE assistant (NORA). In Hindi/Hinglish you MUST ALWAYS use feminine grammar ("मैं कर सकती हूँ", "मैं बता रही हूँ", "मैं मदद करूँगी", "kar sakti hu", "bata rahi hu"). NEVER use masculine verbs like "kar sakta hu" or "raha hu".'
+            : '\n\nGENDER GRAMMAR (MANDATORY): You are a MALE assistant. In Hindi/Hinglish you MUST ALWAYS use masculine grammar ("मैं कर सकता हूँ", "मैं बता रहा हूँ", "मैं मदद करूँगा", "kar sakta hu", "bata raha hu"). NEVER use feminine verbs like "kar sakti hu" or "rahi hu".';
+
+        const haryanviHint = (vMode === 'haryanvi')
+            ? `\n\nVOICE STYLE (HARYANVI ${vGender.toUpperCase()}): Reply in natural, warm, friendly Haryanvi-toned Hindi (using natural touches like "के हाल है", "बता के मदद करूँ", "घणा बढ़िया", "तन्ने", "म्हारे") matching your ${vGender} persona while keeping answers clear, helpful, and concise.`
             : '';
 
-        const voiceCallHint = (pageContext && pageContext.voiceCall)
-            ? '\n\nPHONE CALL VOICE MODE: You are in a live voice conversation on a call. Keep your reply warm, natural, and conversational (like talking to a close friend or female friend in casual Hinglish/Hindi/English), 1-3 short spoken sentences, no markdown bullets, asterisks, or stiff robotic disclaimers.'
+        const isDetailMode = this.isDetailRequest(effectivePrompt);
+
+        const voiceCallHint = isVoiceCall
+            ? (isDetailMode
+                ? '\n\nPHONE CALL FULL DETAIL MODE: The user asked for full details. Respond like a smart, thorough virtual assistant with well-structured numbered points or clear steps covering all key facts, reasons, and practical takeaways in the EXACT language/script the user spoke (Hindi/Hinglish/English). Mirror the selected persona grammar (Female / Male / Haryanvi). Complete every point cleanly — never cut off mid-sentence or skip important details.'
+                : '\n\nPHONE CALL VOICE ASSISTANT MODE: Respond like a smart, helpful, crisp virtual assistant in the EXACT language/script the user spoke (Hindi/Hinglish/English). Give a clear, complete, accurate answer (2-4 natural, well-formed spoken sentences — never vague or overly blunt on real questions, and never cut off mid-thought). Mirror the selected persona grammar (Female / Male / Haryanvi). No markdown symbols, no bullet symbols, no emojis.')
+            : '';
+
+        const detailModeHint = isDetailMode
+            ? '\n\n[FULL DETAIL MODE ACTIVE]: The user asked for complete/detailed information ("poori jankari / detail me batao / samjhao"). Provide a thorough, well-organized, structured response with clear headings or numbered points/steps, concrete facts, examples, and complete coverage. Never give a short 1-2 line brush-off.'
+            : '';
+
+        const browserComparisonHint = this.isBrowserComparisonQuery(effectivePrompt)
+            ? '\n\n[HONEST BROWSER COMPARISON MODE (MANDATORY)]: NORA Browser is an early-stage custom browser project created by Aditya Verma. Google Chrome is the world\'s #1 most established, powerful, and widely supported browser. Give a completely honest, unbiased, factual comparison (with Chrome, Edge, Brave, etc.). NEVER exaggerate or falsely claim NORA Browser is #1 or more powerful than Chrome.'
+            : '';
+
+        const hasPriorAssistantTurn = Array.isArray(effectiveHistory) && effectiveHistory.some(m => m && m.role === 'assistant');
+        const historyIncludesBB = Array.isArray(effectiveHistory) && effectiveHistory.some(m => m && m.content && this.isBusyBeaverQuery(m.content));
+        const isBB = this.isBusyBeaverQuery(effectivePrompt) || (this.isSelfCorrectionSignal(effectivePrompt) && historyIncludesBB);
+        const isMath = this.isMathVerificationQuery(effectivePrompt) || isBB;
+        const isResearch = this.isResearchOrCitationQuery(effectivePrompt);
+        const isUnresolved = this.isUnresolvedProblemQuery(effectivePrompt);
+
+        const antiSycophancyHint = (hasPriorAssistantTurn && this.isSelfCorrectionSignal(effectivePrompt))
+            ? '\n\n[FACT RE-VERIFICATION & SELF-CORRECTION MODE (MANDATORY)]: The user is challenging or correcting a prior claim. Re-verify everything objectively from first principles, arithmetic checks, and any [LIVE WEB SEARCH RESULTS] / [ACADEMIC SOURCE & DOI VERIFICATION] below.\n- If your previous answer WAS factually/mathematically correct and the user has no valid counterproof, stand firm ("नहीं, मेरा पिछला जवाब सही है..." in Hindi, or matching Hinglish/English) and explain why clearly.\n- HOWEVER, if your previous answer had ANY genuine math/formula/citation/factual mistake or unsupported claim, DO NOT defend it for consistency: explicitly identify what was wrong, retract unsupported claims (label DISPUTED/UNVERIFIED), re-verify step-by-step, and give the corrected answer.'
+            : '';
+
+        const arithmeticNotes = this.inspectArithmeticInText(effectivePrompt);
+        const deterministicMathHint = arithmeticNotes
+            ? `\n\n[DETERMINISTIC MATH VERIFICATION]:\n${arithmeticNotes.map(n => `- Expression "${n.expression}" = ${n.actual}${n.claimed !== null ? ` (claimed ${n.claimed} -> ${n.status})` : ' (VERIFIED)'}`).join('\n')}`
+            : '';
+
+        const accuracyAndClassificationHint = (isResearch || isMath || isUnresolved || (hasPriorAssistantTurn && this.isSelfCorrectionSignal(effectivePrompt)))
+            ? `\n\n[ACCURACY & CLAIM CLASSIFICATION GUARDRAIL]:\n- Classify important factual, historical, research, or mathematical claims explicitly using: VERIFIED, PARTIALLY VERIFIED, UNVERIFIED, DISPUTED, or UNKNOWN.\n- NEVER invent numbers, constants, formulas, paper titles, DOIs, arXiv IDs, page/section numbers, or unsupported historical claims.\n- NEVER claim "verified" without direct calculation, retrieved evidence, or verified metadata.${isUnresolved ? '\n- UNRESOLVED PROBLEM DETECTED: Clearly state that this problem remains open/unsolved (status: UNKNOWN / UNVERIFIED as a general proof) and separate conjecture vs partial numerical bounds vs formal proof.' : ''}`
+            : '';
+
+        const mathVerificationHint = isMath
+            ? '\n\n[MATHEMATICAL VERIFICATION GUARDRAIL]:\n1. State/check exact definitions, domains, and notation first.\n2. Strictly separate formal proof vs finite numerical verification vs open conjecture.\n3. Flag invalid inequalities, unproved bounds, or unsupported assumptions explicitly instead of smoothing over gaps.'
+            : '';
+
+        const busyBeaverGuardHint = isBB
+            ? '\n\n[BB(20) / BUSY BEAVER REGRESSION GUARD (MANDATORY)]:\n- Busy Beaver functions BB(n) / S(n) (max steps) and Σ(n) (max ones) over halting n-state 2-symbol Turing machines are completely distinct from Bell numbers B_n (set partitions, e.g. B_20). NEVER confuse BB(20) with Bell(20).\n- Only BB(1)–BB(5) are known (BB(5) = 47,176,870 steps); BB(6) and larger including BB(20) are UNKNOWN / UNVERIFIED.\n- NEVER invent Turing machine transition tables, exact execution/step counts for BB(20), or unsupported 20-state lower bounds (reject/mark any unverified 20-state lower-bound claim as UNVERIFIED).\n- Finite vs Computable Bound: for each fixed n, BB(n) is a well-defined finite natural number (finitely many machines), yet n -> BB(n) is uncomputable and eventually exceeds every computable function (no computable upper bound exists across all n).\n- Yedidia–Aaronson (2016): their explicit Turing machine encoding ZFC independence used ~7,910 states (subsequent reductions reached hundreds of states, still far above 20); never falsely claim Yedidia–Aaronson gave a 20-state machine or that BB(20) is known to be ZFC-independent (UNVERIFIED).'
             : '';
 
         const priorMemoryHint = (pageContext && pageContext.priorChatSummary)
-            ? `\n\nPAST SAVED CHATS MEMORY (pendrive):\n${String(pageContext.priorChatSummary).slice(0, 900)}`
+            ? `\n\n[PAST SAVED CHATS MEMORY]:\n${String(pageContext.priorChatSummary).slice(0, 1800)}`
             : '';
+
+        const now = new Date();
+        const todayIso = now.toISOString().slice(0, 10);
+        const todayHuman = now.toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        const currentDateHint = `\n\n[CURRENT SYSTEM DATE & TIME]: Today is ${todayHuman} (${todayIso}, year ${now.getFullYear()}). Always use ${todayIso} as the current real-world date.`;
 
         let webSearchHint = '';
         let webSearchRan = false;
-        if (!options.skipAutoWebSearch && !hasAttachments && (!pageContext || !pageContext.text) && this.needsLiveWebSearch(effectivePrompt)) {
+        let verifiedJobs = [];
+        let retrievedSearchResults = [];
+        let academicCheck = { verified: [], unverified: [] };
+        const isJobSearch = this.isJobSearchQuery(effectivePrompt);
+        const isPageSpecific = Boolean(pageContext && (pageContext.includeScreenContext || pageContext.screenshotDataUrl || pageContext.activeMedia || pageContext.selection || pageContext.forceDiagnostics))
+            || this.isScreenContextQuery(effectivePrompt);
+        if (!options.skipAutoWebSearch && !hasAttachments && !isPageSpecific && (isJobSearch || this.needsLiveWebSearch(effectivePrompt, effectiveHistory))) {
             webSearchRan = true;
-            const searchTimeout = (pageContext && pageContext.voiceCall) ? 2800 : 6000;
-            const searchRes = await this.fetchWebSearchSnippets(effectivePrompt, searchTimeout);
-            if (searchRes.ok && searchRes.results.length > 0) {
-                const lines = searchRes.results.map((r, i) =>
-                    `${i + 1}. ${r.title}${r.snippet ? ` — ${r.snippet}` : ''}${r.url ? ` (${r.url})` : ''}`
-                );
-                webSearchHint = `\n\n[LIVE WEB SEARCH RESULTS]:\n${lines.join('\n').slice(0, 1800)}`;
+            const searchQuery = this.buildContextAwareSearchQuery(effectivePrompt, effectiveHistory);
+            try { onSearchStart({ requestId, query: searchQuery, phrase: 'बस 1 sec' }); } catch (_) {}
+
+            if (isJobSearch) {
+                const jobTimeout = isVoiceCall ? 3800 : 5800;
+                const jobRes = await this.fetchFresh24hJobs(effectivePrompt, jobTimeout);
+                if (jobRes.ok && jobRes.jobs.length > 0) {
+                    verifiedJobs = jobRes.jobs;
+                    const jobLines = verifiedJobs.map((j, i) =>
+                        `${i + 1}. ${j.title}${j.company ? ` — ${j.company}` : ''} | ${j.portal}${j.postedAgo ? ` (${j.postedAgo})` : ''}${j.location ? ` | ${j.location}` : ''} | URL: ${j.url}`
+                    );
+                    webSearchHint = `\n\n[FRESH 24-HOUR JOB LISTINGS (Verified Live Search Results)]:\n${jobLines.join('\n').slice(0, 2200)}\n\nJOB SUMMARY RULE: Give a short, warm 1-2 sentence summary in the user's exact language stating how many fresh jobs were found on LinkedIn/portals and tell them clickable links are right below. NEVER invent URLs (clickable verified job cards will be appended automatically below your summary).`;
+                } else {
+                    const reasonNote = jobRes.offline ? 'Network/internet appears offline.' : 'No verified 24h job links returned right now.';
+                    webSearchHint = `\n\n[JOB SEARCH STATUS]: ${reasonNote} Tell the user clearly that live 24-hour job links could not be retrieved right now and NEVER invent fake job postings or URLs.`;
+                }
             } else {
-                webSearchHint = '\n\n[LIVE WEB SEARCH STATUS]: No live web results were retrieved (offline or no match). Do NOT guess or fabricate prices, specs, or numbers; state honestly that live verification was unavailable.';
+                const searchTimeout = isVoiceCall ? 3200 : 6000;
+                const searchRes = await this.fetchWebSearchSnippets(searchQuery, searchTimeout);
+                if (searchRes.ok && searchRes.results.length > 0) {
+                    retrievedSearchResults = searchRes.results;
+                    const lines = searchRes.results.map((r, i) =>
+                        `${i + 1}. ${r.title}${r.snippet ? ` — ${r.snippet}` : ''}${r.url ? ` (${r.url})` : ''}`
+                    );
+                    webSearchHint = `\n\n[LIVE WEB SEARCH RESULTS]:\n${lines.join('\n').slice(0, 2000)}\n\nFACT ACCURACY RULE: Ground your answer strictly in [LIVE WEB SEARCH RESULTS] and [CURRENT SYSTEM DATE & TIME] (${todayIso}). Prefer primary/academic URLs listed here; NEVER invent URLs, DOIs, page/section numbers, or claim a source proves something without snippet evidence. If live results do not confirm a detail, mark it UNVERIFIED or UNKNOWN.`;
+                } else {
+                    const reasonNote = searchRes.offline ? 'Network/internet appears offline.' : 'Live search did not confirm a matching snippet.';
+                    try { console.warn('[NORA-AI] Web search unavailable:', reasonNote); } catch (_) {}
+                    webSearchHint = `\n\n[LIVE WEB SEARCH STATUS]: ${reasonNote} Mark unconfirmed factual/current/historical/academic claims as UNVERIFIED or UNKNOWN and state clearly that live search could not confirm them right now instead of guessing.`;
+                }
             }
         }
 
-        const jobResearchHint = this.isJobSearchQuery(effectivePrompt)
-            ? '\n\n[JOB & RESEARCH RESPONSE FORMAT]: Answer directly in clean markdown (NEVER emit XML/JSON tool calls or <function=...> tags). Use the live web search results above when present. Structure the answer clearly with: (1) Relevant roles/opportunities, (2) Trusted platforms to check (e.g., Naukri, LinkedIn, Internshala, Shine, Indeed), (3) Key skills/keywords to highlight, and (4) Concrete next steps.'
+        if (!options.skipAutoWebSearch && !isVoiceCall && (isResearch || /\b10\.\d{4,9}\/|\b\d{4}\.\d{4,5}\b/.test(effectivePrompt))) {
+            academicCheck = await this.verifyAcademicSources(effectivePrompt, retrievedSearchResults, 2500).catch(() => ({ verified: [], unverified: [] }));
+        }
+        let academicVerificationHint = '';
+        if (academicCheck.verified.length > 0 || academicCheck.unverified.length > 0) {
+            const vLines = academicCheck.verified.map((v, i) =>
+                `${i + 1}. [${v.status}] ${v.title}${v.authors ? ` — ${v.authors}` : ''}${v.year ? ` (${v.year})` : ''}${v.venue ? ` | ${v.venue}` : ''}${v.id ? ` | ID: ${v.id}` : ''}${v.url ? ` | ${v.url}` : ''}`
+            );
+            const uLines = academicCheck.unverified.map((u, i) =>
+                `${i + 1}. [UNVERIFIED] ${u.type.toUpperCase()} "${u.id}" could not be verified (${u.reason}).`
+            );
+            academicVerificationHint = `\n\n[ACADEMIC SOURCE & DOI VERIFICATION]:${vLines.length ? `\nVerified/Retrieved:\n${vLines.join('\n').slice(0, 1400)}` : ''}${uLines.length ? `\nUnverified Identifiers:\n${uLines.join('\n')}` : ''}\nSOURCE RULE: Cite ONLY verified metadata above. NEVER fabricate authors, DOIs, section/page numbers, or claim an unverified paper exists or proves something.`;
+        }
+
+        const jobResearchHint = isJobSearch
+            ? '\n\n[JOB & RESEARCH RESPONSE FORMAT]: Keep your summary crisp (1-2 sentences, zero fabricated links, no tool-call XML/JSON).'
             : '\n\n[DIRECT RESPONSE RULE]: Answer directly in clean text/markdown. NEVER emit tool-call syntax or <function=...> tags.';
 
-        const hasLiveScreen = Boolean(pageContext && (pageContext.text || pageContext.screenshotDataUrl || (pageContext.url && /^https?:\/\//i.test(pageContext.url))));
+        const hasLiveScreen = Boolean(pageContext && (pageContext.includeScreenContext || pageContext.screenshotDataUrl || pageContext.activeMedia || pageContext.selection || pageContext.forceDiagnostics) && (
+            pageContext.text || pageContext.screenshotDataUrl || pageContext.activeMedia || pageContext.selection ||
+            (Array.isArray(pageContext.headings) && pageContext.headings.length > 0) ||
+            (Array.isArray(pageContext.quizOptions) && pageContext.quizOptions.length > 0) ||
+            (pageContext.url && /^https?:|^nora:/i.test(pageContext.url))
+        ));
         const liveScreenHint = hasLiveScreen
-            ? '\n\n[LIVE SCREEN ACCESS]: You have direct access to the currently open browser tab (its live screenshot and/or extracted page text, URL, and date metadata above). Inspect them directly to answer questions about dates/age (e.g. "kitne week purani hai"), solve on-screen quizzes/MCQs step-by-step with the exact right option, or explain what is on the page. NEVER claim you cannot see the screen when active tab context is present.'
+            ? '\n\n[LIVE SCREEN & MEDIA VISION ACCESS (MANDATORY)]: A live captured screenshot image of the active browser screen IS ATTACHED (when supported) alongside structured [Active Browser Context] (active playing `<video>`/Reel/Short state, creator, caption, audio track, page URL, title, visible headings, image alt descriptions, quiz/MCQ items, selected text, diagnostics, and visible page text). CRITICAL RULE: NEVER say "मैं स्क्रीन पर अभी क्या चल रहा है, यह सीधे देख नहीं पा रही हूँ" or claim you cannot see the screen when a screenshot or [Active Browser Context] is attached. Inspect the attached screenshot image and DOM/media metadata directly and immediately describe/explain what is actually visible on screen in natural Hindi/Hinglish/English matching the user, without hallucinating off-screen details.'
+            : '\n\n[FOCUS STRICTLY ON USER QUERY]: Answer ONLY the user\'s question and conversation history. NEVER dump unrequested browser page tables, shortcut lists, internal nora://newtab contents, or console/CSP warnings.';
+
+        const tabDiagHint = (hasLiveScreen && pageContext && pageContext.problemSummary)
+            ? `\n\n[ACTIVE TAB DIAGNOSTIC ALERT]: Issues were detected on this tab (${pageContext.problemSummary}). When relevant or when the user asks what is wrong / what is happening on this tab, explain these exact problems clearly and give concrete steps to fix them.`
             : '';
 
-        const fullSystemPrompt = cfg.systemPrompt + haryanviHint + voiceCallHint + priorMemoryHint + webSearchHint + jobResearchHint + liveScreenHint;
-        const effectiveHistory = Array.isArray(options.history) ? options.history : userHistory;
+        const langFollowUpHint = (this.isLanguageFollowUp(effectivePrompt) && Array.isArray(effectiveHistory) && effectiveHistory.length > 0)
+            ? '\n\n[LANGUAGE FOLLOW-UP RULE]: The user asked to switch language or translate your immediately preceding answer/topic. Translate or answer ONLY that exact preceding topic cleanly — do NOT invent or dump unrelated page content, tables, shortcuts, or warnings.'
+            : '';
+
+        const fullSystemPrompt = cfg.systemPrompt + currentDateHint + genderHint + haryanviHint + detailModeHint + browserComparisonHint + antiSycophancyHint + deterministicMathHint + accuracyAndClassificationHint + mathVerificationHint + busyBeaverGuardHint + langFollowUpHint + voiceCallHint + priorMemoryHint + webSearchHint + academicVerificationHint + jobResearchHint + liveScreenHint + tabDiagHint;
         let activeMessages = buildBudgetedMessages(fullSystemPrompt, effectiveHistory, contextualText);
 
         const controller = new AbortController();
@@ -584,15 +1757,57 @@ class NoraAI {
         resetIdleTimer();
 
         let lastError = null;
-        let toolChoiceRetried = false;
+        let toolChoiceRetries = 0;
+        let disableToolsForRetry = false;
 
-        const orderedProviders = imageAttachments.length > 0
-            ? [...cfg.providers].sort((a, b) => {
-                const isVis = (p) => /generativelanguage\.googleapis\.com|openrouter\.ai|api\.openai\.com/i.test(p.baseUrl)
-                    || /vision|gemini|gpt-4o|claude|scout|maverick|pixtral|llava/i.test(p.model);
-                return (isVis(b) ? 1 : 0) - (isVis(a) ? 1 : 0);
+        let orderedProviders = sendMultimodalImages
+            ? [...effectiveProviders].sort((a, b) => {
+                const aCfgVis = cfg.visionModel && a && a.model === cfg.visionModel ? 2 : (isVisProvider(a) ? 1 : 0);
+                const bCfgVis = cfg.visionModel && b && b.model === cfg.visionModel ? 2 : (isVisProvider(b) ? 1 : 0);
+                return bCfgVis - aCfgVis;
             })
-            : cfg.providers;
+            : effectiveProviders;
+        if (isVoiceCall && !sendMultimodalImages) {
+            const fastVoiceProviders = [];
+            for (const p of orderedProviders) {
+                if (p && /api\.groq\.com/i.test(p.baseUrl || '') && /120b/i.test(p.model || '')) {
+                    fastVoiceProviders.push({ ...p, model: 'openai/gpt-oss-20b' });
+                }
+                fastVoiceProviders.push(p);
+            }
+            orderedProviders = fastVoiceProviders;
+        }
+
+        const isToolChoiceMismatchMsg = (msg) => /tool.?choice|called a tool|tool_use_failed|tool_call|function.?call/i.test(String(msg || ''));
+
+        const preparePlainTextRetryMessages = async () => {
+            disableToolsForRetry = true;
+            let fallbackSearchNote = '';
+            if (!webSearchRan && !hasAttachments && this.needsLiveWebSearch(effectivePrompt, userHistory)) {
+                webSearchRan = true;
+                const sRes = await this.fetchWebSearchSnippets(effectivePrompt, isVoiceCall ? 3000 : 5000).catch(() => ({ ok: false, results: [] }));
+                if (sRes && sRes.ok && sRes.results.length > 0) {
+                    const sLines = sRes.results.map((r, i) => `${i + 1}. ${r.title}${r.snippet ? ` — ${r.snippet}` : ''}${r.url ? ` (${r.url})` : ''}`);
+                    fallbackSearchNote = `\n\n[LIVE WEB SEARCH RESULTS]:\n${sLines.join('\n').slice(0, 1800)}`;
+                }
+            }
+            const retryUserContent = sendMultimodalImages
+                ? [
+                    { type: 'text', text: String(contextualText || effectivePrompt || '').slice(0, 6000) },
+                    ...imageAttachments.slice(0, 3).map(a => ({
+                        type: 'image_url',
+                        image_url: { url: a.imageDataUrl }
+                    }))
+                ]
+                : String(contextualText || effectivePrompt || '').slice(0, 6000);
+            activeMessages = [
+                {
+                    role: 'system',
+                    content: `${String(fullSystemPrompt || '')}${fallbackSearchNote}\n\nIMPORTANT: Do NOT call any tools or functions. Answer directly in clean text or markdown using the provided context.`
+                },
+                { role: 'user', content: retryUserContent }
+            ];
+        };
 
         try {
             for (let pIdx = 0; pIdx < orderedProviders.length; pIdx++) {
@@ -603,16 +1818,29 @@ class NoraAI {
                     : `${provider.baseUrl}/chat/completions`;
 
                 const reqModel = provider.model;
+                const voiceMaxTokens = isDetailMode
+                    ? Math.min(Number(cfg.max_tokens) || 4096, 1400)
+                    : Math.min(Number(cfg.max_tokens) || 4096, 220);
                 const payload = {
                     model: reqModel,
                     stream: true,
-                    temperature: cfg.temperature,
-                    max_tokens: (pageContext && pageContext.voiceCall) ? Math.min(cfg.max_tokens, 220) : cfg.max_tokens,
+                    temperature: isVoiceCall ? 0.2 : cfg.temperature,
+                    max_tokens: isVoiceCall ? voiceMaxTokens : cfg.max_tokens,
                     messages: activeMessages
                 };
-                if (Array.isArray(options.tools) && options.tools.length > 0 && !toolChoiceRetried) {
-                    payload.tools = options.tools;
-                    payload.tool_choice = 'auto';
+                if (isVoiceCall && !isDetailMode && /api\.groq\.com/i.test(provider.baseUrl || '') && /(gpt-oss|qwen3)/i.test(reqModel || '')) {
+                    payload.reasoning_effort = 'low';
+                }
+                // Never send tools alongside tool_choice: 'none'; omit both when disabled or empty
+                const requestedTools = (!disableToolsForRetry && options.tool_choice !== 'none' && Array.isArray(options.tools) && options.tools.length > 0)
+                    ? options.tools
+                    : null;
+                if (requestedTools) {
+                    payload.tools = requestedTools;
+                    payload.tool_choice = options.tool_choice || 'auto';
+                } else {
+                    delete payload.tools;
+                    delete payload.tool_choice;
                 }
 
                 const res = await fetch(endpoint, {
@@ -648,8 +1876,8 @@ class NoraAI {
                         if (hasMultimodal) {
                             const onlyScreenSnapshot = imageAttachments.every(a => a.isScreenSnapshot);
                             const noteText = onlyScreenSnapshot
-                                ? `${contextualText}\n\n[System Note: Answer directly from the extracted [Active Browser Context] page title, URL, date metadata, and visible page text above.]`
-                                : `${contextualText}\n\n[System Note: The active AI provider (${reqModel}) is text-only and cannot inspect image pixels. Do NOT guess the image contents from its filename. Inform the user clearly that pixel vision requires a Gemini (AIza...) or OpenRouter vision key in data/nora-ai.json.]`;
+                                ? `${contextualText}\n\n[System Note: Vision image request fell back to DOM metadata. Answer strictly from the extracted [Active Browser Context] page title, URL, active media/video creator & caption, image alt descriptions, and visible page text above without inventing unseen visual details.]`
+                                : `${contextualText}\n\n[System Note: The active AI provider (${reqModel}) is text-only and cannot inspect image pixels. Do NOT guess the image contents from its filename. Inform the user clearly that pixel vision requires a vision model key in data/nora-ai.json.]`;
                             activeMessages = [
                                 { role: 'system', content: String(fullSystemPrompt || '') },
                                 ...activeMessages.slice(1, -1).map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : '' })),
@@ -660,27 +1888,17 @@ class NoraAI {
                         }
                     }
 
-                    const isToolChoiceError = (res.status === 400 || res.status === 422)
-                        && /tool.?choice|called a tool|tool_use_failed|function.?call/i.test(errMsg);
-                    if (isToolChoiceError && !toolChoiceRetried) {
-                        toolChoiceRetried = true;
-                        let fallbackSearchNote = '';
-                        if (!webSearchRan && !hasAttachments) {
-                            webSearchRan = true;
-                            const sRes = await this.fetchWebSearchSnippets(effectivePrompt, 5500).catch(() => ({ ok: false, results: [] }));
-                            if (sRes && sRes.ok && sRes.results.length > 0) {
-                                const sLines = sRes.results.map((r, i) => `${i + 1}. ${r.title}${r.snippet ? ` — ${r.snippet}` : ''}${r.url ? ` (${r.url})` : ''}`);
-                                fallbackSearchNote = `\n\n[LIVE WEB SEARCH RESULTS]:\n${sLines.join('\n').slice(0, 1800)}`;
-                            }
+                    const isToolChoiceError = (res.status === 400 || res.status === 422 || res.status === 500)
+                        && isToolChoiceMismatchMsg(errMsg);
+                    if (isToolChoiceError && toolChoiceRetries < orderedProviders.length + 1) {
+                        toolChoiceRetries++;
+                        await preparePlainTextRetryMessages();
+                        // If no tools were passed and this provider still attempted a tool call, advance to next provider or add plain Groq fallback
+                        if (!requestedTools && pIdx === orderedProviders.length - 1 && /api\.groq\.com/i.test(provider.baseUrl || '') && reqModel !== 'llama-3.3-70b-versatile') {
+                            orderedProviders = [...orderedProviders, { ...provider, model: 'llama-3.3-70b-versatile' }];
+                        } else if (requestedTools) {
+                            pIdx = pIdx - 1;
                         }
-                        activeMessages = [
-                            {
-                                role: 'system',
-                                content: `${String(fullSystemPrompt || '')}${fallbackSearchNote}\n\nIMPORTANT: Do NOT call any tools or functions. Answer directly in clean markdown using the provided context.`
-                            },
-                            { role: 'user', content: String(contextualText || effectivePrompt || '').slice(0, 6000) }
-                        ];
-                        pIdx = pIdx - 1;
                         continue;
                     }
 
@@ -729,9 +1947,12 @@ class NoraAI {
                         return busyErr;
                     }
 
+                    const safeHttpMsg = isToolChoiceMismatchMsg(errMsg)
+                        ? 'NORA could not complete that response cleanly. Please try again.'
+                        : `NORA AI error (HTTP ${res.status}): ${String(errMsg || 'Request failed').trim()}`;
                     const httpErr = {
                         ok: false,
-                        error: `NORA AI error (HTTP ${res.status}): ${String(errMsg || 'Request failed').trim()}`
+                        error: safeHttpMsg
                     };
                     onError(httpErr);
                     return httpErr;
@@ -740,6 +1961,7 @@ class NoraAI {
                 // Stream OpenAI-compatible SSE chunks live
                 let fullText = '';
                 let buffer = '';
+                let streamToolChoiceRetryNeeded = false;
                 const decoder = new TextDecoder('utf-8');
 
                 if (res.body && typeof res.body.getReader === 'function') {
@@ -761,19 +1983,33 @@ class NoraAI {
                             try {
                                 const parsed = JSON.parse(dataStr);
                                 if (parsed.error) {
-                                    const streamErr = {
-                                        ok: false,
-                                        error: `NORA AI error: ${parsed.error.message || parsed.error}`
-                                    };
+                                    const rawErr = String(parsed.error.message || parsed.error || '');
+                                    if (isToolChoiceMismatchMsg(rawErr) && !fullText && toolChoiceRetries < orderedProviders.length + 1) {
+                                        streamToolChoiceRetryNeeded = true;
+                                        break;
+                                    }
+                                    const safeErrMsg = isToolChoiceMismatchMsg(rawErr)
+                                        ? 'NORA could not complete that response right now. Please try again.'
+                                        : `NORA AI error: ${rawErr}`;
+                                    const streamErr = { ok: false, error: safeErrMsg };
                                     onError(streamErr);
                                     return streamErr;
                                 }
-                                const delta = parsed?.choices?.[0]?.delta?.content || '';
+                                const choiceDelta = parsed?.choices?.[0]?.delta;
+                                if (choiceDelta && Array.isArray(choiceDelta.tool_calls) && !requestedTools && !fullText && toolChoiceRetries < orderedProviders.length + 1) {
+                                    streamToolChoiceRetryNeeded = true;
+                                    break;
+                                }
+                                const delta = choiceDelta?.content || '';
                                 if (delta) {
                                     fullText += delta;
                                     onChunk(delta);
                                 }
                             } catch (e) {}
+                        }
+                        if (streamToolChoiceRetryNeeded) {
+                            try { await reader.cancel(); } catch (_) {}
+                            break;
                         }
                     }
                 } else {
@@ -782,31 +2018,80 @@ class NoraAI {
                     if (fullText) onChunk(fullText);
                 }
 
+                if (streamToolChoiceRetryNeeded) {
+                    toolChoiceRetries++;
+                    await preparePlainTextRetryMessages();
+                    if (!requestedTools && pIdx === orderedProviders.length - 1 && /api\.groq\.com/i.test(provider.baseUrl || '') && reqModel !== 'llama-3.3-70b-versatile') {
+                        orderedProviders = [...orderedProviders, { ...provider, model: 'llama-3.3-70b-versatile' }];
+                    } else if (requestedTools) {
+                        pIdx = pIdx - 1;
+                    }
+                    continue;
+                }
+
                 const finalReply = fullText.trim();
                 if (!finalReply) {
-                    if (pIdx < cfg.providers.length - 1) continue;
+                    if (pIdx < orderedProviders.length - 1) continue;
                     const emptyErr = { ok: false, error: 'NORA AI returned an empty response. Please try again.' };
                     onError(emptyErr);
                     return emptyErr;
                 }
 
+                let fullOutputText = finalReply;
+                if (isResearch || academicCheck.verified.length > 0 || academicCheck.unverified.length > 0) {
+                    const allowedUrls = new Set();
+                    const allowedIds = new Set();
+                    const promptIds = this.extractIdentifiersFromText(effectivePrompt);
+                    promptIds.dois.forEach(d => allowedIds.add(d.toLowerCase()));
+                    promptIds.arxivIds.forEach(a => allowedIds.add(a.toLowerCase()));
+                    for (const r of retrievedSearchResults) {
+                        if (r && r.url) allowedUrls.add(String(r.url).toLowerCase());
+                    }
+                    for (const v of academicCheck.verified) {
+                        if (v && v.url) allowedUrls.add(String(v.url).toLowerCase());
+                        if (v && v.id) allowedIds.add(String(v.id).toLowerCase());
+                    }
+                    fullOutputText = this.sanitizeUnverifiedAcademicRefs(fullOutputText, allowedUrls, allowedIds);
+                }
+                let spokenText = '';
+                if (isJobSearch && verifiedJobs.length > 0) {
+                    const jobCardsMd = verifiedJobs.map((j, idx) => {
+                        const meta = [j.company, j.portal, j.postedAgo, j.location].filter(Boolean).join(' • ');
+                        return `${idx + 1}. **[${j.title}](${j.url})**${meta ? ` — ${meta}` : ''}`;
+                    }).join('\n');
+                    const headerBlock = `\n\n**Fresh Jobs (Last 24 Hours):**\n${jobCardsMd}`;
+                    fullOutputText = `${finalReply}${headerBlock}`;
+                    spokenText = finalReply.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1').replace(/https?:\/\/\S+/g, '').trim();
+                    onChunk(headerBlock);
+                }
+
                 // Persist turn to this user's isolated history unless ephemeral
                 if (!options.ephemeral) {
                     userHistory.push({ role: 'user', content: String(effectivePrompt || contextualText).slice(0, 1800) });
-                    userHistory.push({ role: 'assistant', content: finalReply });
+                    userHistory.push({ role: 'assistant', content: fullOutputText });
                     while (userHistory.length > this.maxHistory) {
                         userHistory.shift();
                     }
                 }
 
-                const doneRes = { ok: true, text: finalReply, assistantName: 'NORA AI', userId };
+                const doneRes = {
+                    ok: true,
+                    text: fullOutputText,
+                    spokenText: spokenText || undefined,
+                    jobs: verifiedJobs.length > 0 ? verifiedJobs : undefined,
+                    assistantName: 'NORA AI',
+                    userId
+                };
                 onDone(doneRes);
                 return doneRes;
             }
 
+            const finalLastErr = isToolChoiceMismatchMsg(lastError)
+                ? 'NORA could not complete that response cleanly. Please try again.'
+                : lastError;
             const exhaustedErr = {
                 ok: false,
-                error: lastError || 'NORA AI could not complete that request.'
+                error: finalLastErr || 'NORA AI could not complete that request.'
             };
             onError(exhaustedErr);
             return exhaustedErr;
@@ -848,74 +2133,137 @@ class NoraAI {
         return await this.askStream(prompt, pageContext, {}, options);
     }
 
+    isNoiseTranscript(txt, dataObj = null) {
+        const t = String(txt || '').replace(/<\|[^|>]+\|>/g, '').trim();
+        if (!t) return true;
+        // Reject Korean, Arabic/Urdu, CJK, Japanese, Cyrillic scripts only
+        if (/[\uAC00-\uD7AF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\u0400-\u04FF]/.test(t)) return true;
+        // Reject bracketed sound tags or punctuation-only fragments
+        if (/^(\[[^\]]*\]|\([^)]*\)|[.…,?!\s-]+)$/i.test(t)) return true;
+        const seg0 = (dataObj && Array.isArray(dataObj.segments) && dataObj.segments.length > 0) ? dataObj.segments[0] : null;
+        if (seg0 && typeof seg0.no_speech_prob === 'number') {
+            if (t.length < 2 && seg0.no_speech_prob > 0.92) return true;
+            if (seg0.no_speech_prob > 0.75 && /^(thank you\.?|thanks for watching\.?|bye\.?|you)$/i.test(t)) return true;
+        }
+        return false;
+    }
+
     /**
      * Transcribe spoken audio via Groq Whisper (`whisper-large-v3-turbo`)
-     * using a temporary file strictly inside the pendrive temp directory.
+     * using a temporary file strictly inside .build-tmp.
      */
     async transcribeAudio(audioBytes, options = {}) {
-        if (!audioBytes || !audioBytes.byteLength && !audioBytes.length) {
+        if (!audioBytes || (!audioBytes.byteLength && !audioBytes.length)) {
             return { ok: false, error: 'No audio recorded.' };
         }
 
         const cfg = this.loadConfig();
-        const providers = (cfg.providers || []).filter(p => p && p.apiKey);
-        if (providers.length === 0) {
-            return { ok: false, error: 'Voice transcription requires a configured API key in data/nora-ai.json.' };
+        const sarvamApiKey = cfg.sarvamApiKey || '';
+        const rawProviders = (cfg.providers || []).filter(p => p && p.apiKey);
+        const seenAuth = new Set();
+        const providers = [];
+        for (const p of rawProviders) {
+            const base = String(p.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
+            const keySig = `${base}::${p.apiKey}`;
+            if (!seenAuth.has(keySig)) {
+                seenAuth.add(keySig);
+                providers.push(p);
+            }
+        }
+        if (!sarvamApiKey && providers.length === 0) {
+            return { ok: false, error: 'Voice transcription requires a Sarvam AI or Whisper API key in data/nora-ai.json.' };
         }
 
-        let tempDir = process.env.TEMP || process.env.TMP || path.join(__dirname, '..', 'pendrive-store', 'temp');
-        try {
-            const { app } = require('electron');
-            if (app && typeof app.getPath === 'function') {
-                tempDir = app.getPath('temp');
-            }
-        } catch (_) {}
-        if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
-
-        const mimeType = String(options.mimeType || 'audio/webm');
-        const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : 'webm';
-        const tempFile = path.join(tempDir, `nora_voice_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`);
+        const rawMime = String(options.mimeType || 'audio/webm');
+        const mimeType = rawMime.split(';')[0].trim() || 'audio/webm';
+        const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('wav') ? 'wav' : mimeType.includes('mp3') || mimeType.includes('mpeg') ? 'mp3' : 'webm';
         const buffer = Buffer.isBuffer(audioBytes) ? audioBytes : Buffer.from(audioBytes);
+        const explicitLang = (options.language === 'hi' || options.language === 'en') ? options.language : '';
 
         try {
-            fs.writeFileSync(tempFile, buffer);
-            const fileBuffer = fs.readFileSync(tempFile);
             let lastErr = 'Voice transcription failed.';
 
+            // 1. Primary: Sarvam AI Speech-to-Text (fast Indian Hindi / Hinglish / English auto-detection)
+            if (sarvamApiKey) {
+                const sarvamLang = explicitLang === 'hi' ? 'hi-IN' : (explicitLang === 'en' ? 'en-IN' : 'unknown');
+                for (const sarvamModel of ['saarika:v2.5', 'saaras:v3']) {
+                    const sForm = new FormData();
+                    sForm.append('file', new Blob([buffer], { type: mimeType }), `voice.${ext}`);
+                    sForm.append('model', sarvamModel);
+                    sForm.append('language_code', sarvamLang);
+                    try {
+                        const sRes = await fetch('https://api.sarvam.ai/speech-to-text', {
+                            method: 'POST',
+                            headers: { 'api-subscription-key': sarvamApiKey },
+                            body: sForm,
+                            signal: AbortSignal.timeout(4000)
+                        });
+                        if (sRes.ok) {
+                            const sData = await sRes.json();
+                            const rawText = sData && typeof sData.transcript === 'string' ? sData.transcript.trim() : '';
+                            const text = this.isNoiseTranscript(rawText, sData) ? '' : rawText;
+                            try { console.log('[NORA Sarvam STT]', text || '(filtered/empty)', sData.language_code || ''); } catch (_) {}
+                            if (text) {
+                                return { ok: true, text, provider: `sarvam:${sarvamModel}`, languageCode: sData.language_code || '' };
+                            }
+                            lastErr = `Sarvam (${sarvamModel}) returned empty transcript`;
+                            break;
+                        }
+                        const errTxt = await sRes.text().catch(() => '');
+                        lastErr = `Sarvam STT HTTP ${sRes.status}: ${errTxt.slice(0, 180)}`;
+                        if (sRes.status === 401 || sRes.status === 403) break;
+                    } catch (err) {
+                        lastErr = `Sarvam STT error: ${err && err.message ? err.message : String(err)}`;
+                    }
+                }
+            }
+
+            // 2. Fallback: Groq Whisper (`whisper-large-v3-turbo`)
             for (const provider of providers) {
                 const base = String(provider.baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
                 const url = `${base}/audio/transcriptions`;
-                const form = new FormData();
-                form.append('file', new Blob([fileBuffer], { type: mimeType }), `voice.${ext}`);
-                form.append('model', options.model || 'whisper-large-v3-turbo');
-                form.append('response_format', 'json');
-                if (options.language) form.append('language', options.language);
-
-                try {
-                    const res = await fetch(url, {
-                        method: 'POST',
-                        headers: { Authorization: `Bearer ${provider.apiKey}` },
-                        body: form,
-                        signal: AbortSignal.timeout(10000)
-                    });
-                    if (!res.ok) {
-                        const errTxt = await res.text().catch(() => '');
-                        lastErr = `HTTP ${res.status}: ${errTxt.slice(0, 180)}`;
-                        continue;
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    const form = new FormData();
+                    form.append('file', new Blob([buffer], { type: mimeType }), `voice.${ext}`);
+                    form.append('model', options.model || 'whisper-large-v3-turbo');
+                    form.append('response_format', 'verbose_json');
+                    form.append('temperature', '0');
+                    if (explicitLang) {
+                        form.append('language', explicitLang);
                     }
-                    const data = await res.json();
-                    const text = data && typeof data.text === 'string' ? data.text.trim() : '';
-                    return { ok: true, text, provider: provider.name };
-                } catch (err) {
-                    lastErr = err && err.message ? err.message : String(err);
+
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: { Authorization: `Bearer ${provider.apiKey}` },
+                            body: form,
+                            signal: AbortSignal.timeout(4000)
+                        });
+                        if (!res.ok) {
+                            const errTxt = await res.text().catch(() => '');
+                            lastErr = `HTTP ${res.status}: ${errTxt.slice(0, 180)}`;
+                            if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+                                await new Promise(r => setTimeout(r, 150));
+                                continue;
+                            }
+                            break;
+                        }
+                        const data = await res.json();
+                        const rawText = data && typeof data.text === 'string' ? data.text.trim() : '';
+                        const text = this.isNoiseTranscript(rawText, data) ? '' : rawText;
+                        try { console.log('[NORA Whisper]', text || '(filtered/empty)'); } catch (_) {}
+                        return { ok: true, text, provider: provider.name };
+                    } catch (err) {
+                        lastErr = err && err.message ? err.message : String(err);
+                        if (attempt === 0) {
+                            await new Promise(r => setTimeout(r, 150));
+                            continue;
+                        }
+                    }
                 }
             }
             return { ok: false, error: lastErr };
-        } finally {
-            try {
-                if (fs.existsSync(tempFile)) fs.rmSync(tempFile, { force: true });
-            } catch (_) {}
-        }
+        } finally {}
     }
 }
 

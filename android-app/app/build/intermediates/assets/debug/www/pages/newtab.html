@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New Tab</title>
+    <link rel="icon" type="image/png" href="../assets/icons/favicon-32.png">
+    <link rel="stylesheet" href="newtab.css">
+</head>
+<body class="bg-navy">
+    <div class="home-bg-layer" id="home-bg-layer"></div>
+    <div class="home-overlay-layer" id="home-overlay-layer"></div>
+
+    <!-- Top Bar: Clock, Date & Tools -->
+    <header class="top-bar">
+        <div class="datetime-widget">
+            <div class="time-display" id="time-display">--:--</div>
+            <div class="date-display" id="date-display">--------</div>
+        </div>
+
+        <div class="top-actions">
+            <button class="icon-btn" id="btn-theme-toggle" title="Toggle Dark/Light Theme">
+                <!-- Moon icon (default dark) -->
+                <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+            </button>
+            <button class="icon-btn" id="btn-bg-customize" title="Customize Background">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M12 2a14.5 14.5 0 0 0 0 20 10 10 0 0 0 0-20"></path>
+                    <path d="M2 12h20"></path>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Hero & Search Section -->
+    <main class="hero-section">
+        <div class="nora-logo-badge">
+            <div class="nora-emblem" title="NORA Black Wolf">
+                <img src="../assets/nora-wolf.svg" alt="NORA Wolf" width="42" height="42">
+            </div>
+            <span class="nora-wordmark">NORA</span>
+        </div>
+
+        <!-- Google Search Box -->
+        <div class="search-box-wrapper">
+            <form id="search-form" class="search-box" autocomplete="off">
+                <span class="search-icon-left">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                </span>
+                <input type="text" id="search-input" class="search-input" placeholder="Search Google or enter URL..." autofocus>
+                <button type="submit" class="search-submit-btn" title="Search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </button>
+                <button type="button" id="btn-nora-ai-mode" class="nora-ai-mode-btn" title="Ask NORA AI Mode">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l1.9 4.7L18.6 9.6l-4.7 1.9L12 16.2l-1.9-4.7-4.7-1.9 4.7-1.9L12 3z"></path>
+                    </svg>
+                    <span>NORA AI</span>
+                </button>
+            </form>
+            <div class="nt-suggest-dropdown" id="nt-suggest-dropdown" role="listbox" aria-label="Search suggestions"></div>
+        </div>
+    </main>
+
+    <!-- Custom Website Shortcuts -->
+    <section class="shortcuts-section">
+        <div class="section-header">
+            <span class="section-title">Shortcuts</span>
+        </div>
+        <div class="shortcuts-grid" id="shortcuts-grid">
+            <!-- Dynamically populated -->
+        </div>
+    </section>
+
+    <!-- Content Sections (Frequent, Recent, Bookmarks, Closed Tabs) -->
+    <section class="content-tabs-wrapper">
+        <nav class="content-nav-bar">
+            <button class="nav-tab-btn active" data-tab="frequent">Frequently Visited</button>
+            <button class="nav-tab-btn" data-tab="recent">Recently Visited</button>
+            <button class="nav-tab-btn" data-tab="bookmarks">Bookmarks</button>
+            <button class="nav-tab-btn" data-tab="closed">Recently Closed</button>
+        </nav>
+
+        <!-- Pane 1: Frequently Visited -->
+        <div class="tab-pane active" id="pane-frequent">
+            <div class="items-list" id="list-frequent">
+                <div class="empty-state">No browsing history yet. Visit websites to see your top sites here.</div>
+            </div>
+        </div>
+
+        <!-- Pane 2: Recently Visited -->
+        <div class="tab-pane" id="pane-recent">
+            <div class="items-list" id="list-recent">
+                <div class="empty-state">No recent visits recorded.</div>
+            </div>
+        </div>
+
+        <!-- Pane 3: Bookmarks -->
+        <div class="tab-pane" id="pane-bookmarks">
+            <div class="items-list" id="list-bookmarks">
+                <div class="empty-state">No bookmarks saved yet. Star a page to add it here.</div>
+            </div>
+        </div>
+
+        <!-- Pane 4: Recently Closed Tabs -->
+        <div class="tab-pane" id="pane-closed">
+            <div class="items-list" id="list-closed">
+                <div class="empty-state">No recently closed tabs.</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Add/Edit Shortcut Modal -->
+    <div class="modal-backdrop" id="modal-shortcut">
+        <div class="modal-window">
+            <h3 class="modal-title" id="modal-shortcut-title">Add Shortcut</h3>
+            <form id="form-shortcut">
+                <input type="hidden" id="shortcut-edit-id">
+                <div class="form-group">
+                    <label class="form-label" for="shortcut-name">Name</label>
+                    <input type="text" id="shortcut-name" class="form-input" placeholder="e.g. GitHub" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="shortcut-url">URL</label>
+                    <input type="text" id="shortcut-url" class="form-input" placeholder="https://example.com" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" id="btn-cancel-shortcut">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btn-save-shortcut">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Background Customizer Modal -->
+    <div class="modal-backdrop" id="modal-bg">
+        <div class="modal-window">
+            <h3 class="modal-title">Customize Background</h3>
+            <div class="bg-swatches-grid">
+                <button type="button" class="bg-swatch-btn swatch-navy active" data-bg="navy">Deep Navy</button>
+                <button type="button" class="bg-swatch-btn swatch-midnight" data-bg="midnight">Midnight</button>
+                <button type="button" class="bg-swatch-btn swatch-slate" data-bg="slate">Slate</button>
+                <button type="button" class="bg-swatch-btn swatch-pure" data-bg="pure">Pure Dark</button>
+                <button type="button" class="bg-swatch-btn swatch-aurora" data-bg="aurora">Aurora</button>
+                <button type="button" class="bg-swatch-btn swatch-daylight" data-bg="daylight">Daylight</button>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" id="btn-close-bg">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="newtab.js"></script>
+</body>
+</html>

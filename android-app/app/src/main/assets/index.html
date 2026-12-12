@@ -1,0 +1,200 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#0B1020" />
+  <title>NORA Browser</title>
+  <link rel="icon" type="image/png" href="apple-touch-icon.png" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .clock-wrap { text-align: center; margin-bottom: 10px; }
+    .clock-time { font-size: 34px; font-weight: 700; letter-spacing: 0.03em; color: #f8fafc; line-height: 1.1; }
+    .clock-date { font-size: 12px; color: #38bdf8; margin-top: 4px; font-weight: 600; }
+    .wolf-hero { width: 56px; height: 56px; border-radius: 14px; margin: 0 auto 8px; display: block; box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <img src="apple-touch-icon.png" alt="NORA" class="brand-icon" />
+        <div class="brand-text">
+          <span class="brand-title">NORA</span>
+          <span class="brand-sub">NORA Engine &bull; Mobile</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-ai" class="icon-btn" title="NORA AI Mode" aria-label="NORA AI Mode">AI</button>
+        <button id="btn-bookmarks" class="icon-btn" title="Bookmarks" aria-label="Bookmarks">&#9733;</button>
+        <button id="btn-help" class="icon-btn" title="Help &amp; Feedback" aria-label="Help and Feedback">?</button>
+      </div>
+    </header>
+
+    <main class="main-view">
+      <section id="home-panel" class="panel active">
+        <div class="hero">
+          <img src="apple-touch-icon.png" alt="NORA Wolf" class="wolf-hero" />
+          <div class="clock-wrap">
+            <div id="live-clock" class="clock-time">--:--</div>
+            <div id="live-date" class="clock-date">Loading date...</div>
+          </div>
+          <h1 class="hero-title">NORA Browser</h1>
+          <p class="hero-subtitle">Fast, private mobile browsing with NORA Engine</p>
+
+          <form id="search-form" class="search-box">
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Search with NORA Engine or enter URL..."
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+            />
+            <button type="submit" class="search-btn">Go</button>
+          </form>
+
+          <div class="engine-row">
+            <label for="engine-select">Engine:</label>
+            <select id="engine-select">
+              <option value="nora" selected>NORA Engine</option>
+              <option value="google">Standard Web Search</option>
+              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="bing">Bing</option>
+              <option value="wikipedia">Wikipedia</option>
+            </select>
+          </div>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Quick Shortcuts</h2>
+            <button id="btn-add-shortcut" class="text-btn" type="button">+ Add Shortcut</button>
+          </div>
+          <div id="shortcuts-grid" class="shortcuts-grid"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2>Noting Window (Local Only)</h2>
+            <span id="note-status" class="muted">Saved on this device</span>
+          </div>
+          <textarea id="quick-notes" rows="3" placeholder="Write private notes stored locally on this device..."></textarea>
+        </section>
+      </section>
+
+      <section id="ai-panel" class="panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>NORA AI Mode</h2>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button class="text-btn" id="btn-ai-voice-call" type="button" title="1:1 Voice Call">Voice Call</button>
+              <button class="text-btn" id="btn-ai-new-chat" type="button">New Chat</button>
+              <button class="text-btn" id="btn-ai-history-toggle" type="button">History</button>
+              <button class="text-btn" id="btn-back-home-ai" type="button">Done</button>
+            </div>
+          </div>
+          <div id="mobile-vc-overlay" style="display:none;position:fixed;top:64px;right:16px;z-index:99999;width:124px;height:124px;align-items:center;justify-content:center;border-radius:50%;touch-action:none;user-select:none;" title="Drag to move • Double-tap to end">
+            <canvas id="mobile-vc-canvas" width="120" height="120" style="width:120px;height:120px;border-radius:50%;background:radial-gradient(circle, rgba(14,165,233,0.16), rgba(10,15,28,0.78) 70%, transparent);"></canvas>
+          </div>
+          <p class="muted">Ask a question, summarize a topic, or launch a NORA Engine search.</p>
+          <div id="ai-history-drawer" style="display:none;background:#0a0f1c;border:1px solid rgba(148,163,184,0.22);border-radius:10px;padding:8px;margin:8px 0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:12px;color:#f8fafc;">Chat History</strong>
+              <button type="button" id="btn-ai-clear-history" class="text-btn" style="color:#f87171;font-size:12px;">Clear All</button>
+            </div>
+            <div id="ai-history-list" class="list" style="max-height:160px;overflow-y:auto;"></div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0;">
+            <select id="ai-voice-select" style="flex:1;min-width:140px;background:#0a0f1c;color:#f8fafc;border:1px solid rgba(148,163,184,0.22);border-radius:8px;padding:6px 8px;font-size:12px;">
+              <option value="voice2">1. Male (Indian Male)</option>
+              <option value="voice1">2. Female (Indian Female)</option>
+              <option value="voice3">3. Haryanvi (Desi Tone)</option>
+              <option value="voice4">4. Warm Neural</option>
+            </select>
+            <button type="button" id="btn-ai-voice-test" class="secondary-btn" style="padding:6px 10px;font-size:12px;">Speak</button>
+            <button type="button" id="btn-ai-voice-stop" class="secondary-btn" style="padding:6px 10px;font-size:12px;">Stop</button>
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#94a3b8;">
+              <input type="checkbox" id="chk-ai-autospeak" checked /> Speak
+            </label>
+            <span id="ai-tts-status" style="font-size:11px;color:#38bdf8;margin-left:auto;"></span>
+          </div>
+          <div id="ai-messages" class="list"></div>
+          <form id="ai-form" class="feedback-form">
+            <input id="ai-input" type="text" placeholder="Ask NORA AI anything..." required />
+            <div class="btn-row">
+              <button type="submit" class="primary-btn">Ask NORA</button>
+              <button type="button" id="btn-ai-search" class="secondary-btn">Search Web</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section id="bookmarks-panel" class="panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Saved Bookmarks</h2>
+            <button class="text-btn" id="btn-back-home-bm" type="button">Done</button>
+          </div>
+          <div id="bookmarks-list" class="list"></div>
+        </div>
+      </section>
+
+      <section id="help-panel" class="panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Help &amp; Feedback</h2>
+            <button class="text-btn" id="btn-back-home-help" type="button">Done</button>
+          </div>
+          <p class="muted">
+            Send bug reports or suggestions directly to <strong>aaduverma55@gmail.com</strong>.
+          </p>
+
+          <form id="feedback-form" class="feedback-form">
+            <label>
+              Category
+              <select id="fb-category">
+                <option value="Bug / Glitch">Bug / Glitch</option>
+                <option value="Page Not Loading">Page Not Loading</option>
+                <option value="Feature Request">Feature Request</option>
+                <option value="UI / Mobile Feedback">UI / Mobile Feedback</option>
+              </select>
+            </label>
+            <label>
+              Subject
+              <input id="fb-subject" type="text" placeholder="Short summary..." required />
+            </label>
+            <label>
+              Details
+              <textarea id="fb-details" rows="4" placeholder="Describe what happened..." required></textarea>
+            </label>
+            <div class="btn-row">
+              <button type="button" id="btn-send-gmail" class="primary-btn">Send via Gmail</button>
+              <button type="submit" class="secondary-btn">Mail App</button>
+              <button type="button" id="btn-copy-feedback" class="secondary-btn">Copy Report</button>
+            </div>
+            <p id="fb-status" class="status-msg"></p>
+          </form>
+        </div>
+
+        <div class="card about-card">
+          <h3>About NORA Browser</h3>
+          <p class="muted">NORA Browser Mobile (Android)</p>
+          <p class="creator-line">Created by <strong>Aditya Verma</strong></p>
+          <p class="muted">Support: <a href="mailto:aaduverma55@gmail.com">aaduverma55@gmail.com</a></p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="home-panel" type="button">Home</button>
+      <button class="nav-btn" data-tab="ai-panel" type="button">NORA AI</button>
+      <button class="nav-btn" data-tab="bookmarks-panel" type="button">Bookmarks</button>
+      <button class="nav-btn" data-tab="help-panel" type="button">Help</button>
+    </nav>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

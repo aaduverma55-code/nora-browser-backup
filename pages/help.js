@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const tester = testerEl ? testerEl.value.trim() : '';
         const desc = descEl ? descEl.value.trim() : '';
         const lines = [
-            `NORA Browser Feedback Report`,
+            `NORA Browser की समस्या यह है:`,
             `=============================`,
             `Category: ${category}`,
             tester ? `Tester / Contact: ${tester}` : null,
@@ -81,7 +81,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (bridge.helpSaveReport) await bridge.helpSaveReport(body).catch(() => {});
             const subject = `[NORA Browser Feedback] ${category}`;
             const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=aaduverma55@gmail.com&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-            window.location.href = gmailUrl;
+            if (bridge.openUrl) {
+                await bridge.openUrl(gmailUrl, true).catch(() => {});
+            } else if (bridge.helpOpenExternal) {
+                await bridge.helpOpenExternal(gmailUrl).catch(() => {});
+            } else {
+                window.open(gmailUrl, '_blank');
+            }
+            if (statusEl) statusEl.textContent = 'Opened Gmail compose for aaduverma55@gmail.com.';
         });
     }
 
@@ -92,23 +99,38 @@ document.addEventListener('DOMContentLoaded', async () => {
             const subject = `[NORA Browser Feedback] ${category}`;
             const mailtoUrl = `mailto:aaduverma55@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
             if (bridge.helpOpenExternal) {
-                await bridge.helpOpenExternal(mailtoUrl);
+                await bridge.helpOpenExternal(mailtoUrl).catch(() => {});
             } else {
                 window.location.href = mailtoUrl;
             }
-            statusEl.textContent = 'Opened default mail app with pre-filled report.';
+            if (statusEl) statusEl.textContent = 'Opened default mail app with pre-filled report for aaduverma55@gmail.com.';
         });
     }
 
     if (btnCopy) {
         btnCopy.addEventListener('click', async () => {
             const { body } = await buildFormattedReport();
+            let copied = false;
             try {
                 await navigator.clipboard.writeText(body);
-                if (bridge.helpSaveReport) await bridge.helpSaveReport(body).catch(() => {});
-                statusEl.textContent = 'Full report copied to clipboard and saved to pendrive!';
+                copied = true;
             } catch (_) {
-                statusEl.textContent = 'Could not copy report.';
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = body;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    copied = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                } catch (_) {}
+            }
+            if (copied) {
+                if (bridge.helpSaveReport) await bridge.helpSaveReport(body).catch(() => {});
+                if (statusEl) statusEl.textContent = 'Copied full report to clipboard and saved to pendrive!';
+            } else {
+                if (statusEl) statusEl.textContent = 'Could not copy report.';
             }
         });
     }

@@ -1,11 +1,17 @@
-# Heavy build & runtime folders (kept local / pendrive-only)
+.build-tmp/
 node_modules/
 dist/
-pendrive-store/
+jdk-17/
+piper/
 _SAFE_SNAPSHOT/
-.build-tmp/
-
-# Sensitive local credentials & logs
+backup_*/
 data/nora-auth.json
-.env
-*.log
+data/nora-vault.enc
+**/nora-auth.json
+**/nora-vault.enc
+**/nora-history.json
+**/nora-search-history.json
+**/nora-crash-recovery.json
+**/nora-google-auth/
+**/nora_acc_*/
+**/Partitions/nora_acc_*/

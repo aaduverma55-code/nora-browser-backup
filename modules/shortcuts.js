@@ -3,13 +3,38 @@
  * Module 6: Keyboard Shortcut Manager
  * Handles conflict detection, duplicate detection, validation, modifier keys, and real action execution.
  */
-const { globalShortcut } = require("electron");
+const { globalShortcut } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+function normalizeKeyToken(rawKey) {
+    if (!rawKey) return '';
+    let key = String(rawKey).trim();
+    if (!key) return '';
+    const lower = key.toLowerCase();
+    if (lower === ' ') return 'Space';
+    if (lower === 'arrowleft' || lower === 'left') return 'Left';
+    if (lower === 'arrowright' || lower === 'right') return 'Right';
+    if (lower === 'arrowup' || lower === 'up') return 'Up';
+    if (lower === 'arrowdown' || lower === 'down') return 'Down';
+    if (lower === 'escape' || lower === 'esc') return 'Escape';
+    if (/^f\d{1,2}$/i.test(key)) return key.toUpperCase();
+    if (key.length === 1) return key.toUpperCase();
+    return key.charAt(0).toUpperCase() + key.slice(1);
+}
 
 class ShortcutManager {
-    constructor(actions = {}, settingsManager = null) {
+    constructor(actions = {}, settingsManager = null, options = {}) {
         this.actions = actions;
         this.settingsManager = settingsManager;
+        this.dataDir = options.dataDir
+            ? path.resolve(options.dataDir)
+            : (process.env.NORA_DATA_DIR
+                ? path.resolve(process.env.NORA_DATA_DIR)
+                : path.join(__dirname, '..', 'data'));
+        this.shortcutsFile = path.join(this.dataDir, 'nora-shortcuts.json');
         this.registeredShortcuts = [];
+        this.isRecording = false;
 
         this.defaultBindings = {
             'new-tab': 'Ctrl+T',
@@ -46,16 +71,135 @@ class ShortcutManager {
             'home': 'Go to Homepage',
             'fullscreen': 'Toggle Fullscreen'
         };
+
+        this.loadSavedFromDisk();
+    }
+
+    setRecording(flag) {
+        this.isRecording = Boolean(flag);
+        return this.isRecording;
+    }
+
+    loadSavedFromDisk() {
+        try {
+            if (fs.existsSync(this.shortcutsFile)) {
+                const parsed = JSON.parse(fs.readFileSync(this.shortcutsFile, 'utf8'));
+                const bindings = parsed && typeof parsed.bindings === 'object' ? parsed.bindings : parsed;
+                if (bindings && typeof bindings === 'object' && this.settingsManager) {
+                    const merged = { ...this.defaultBindings, ...bindings };
+                    this.settingsManager.set('shortcuts.bindings', merged);
+                }
+            }
+        } catch (err) {
+            console.warn('[ShortcutManager] Failed to load nora-shortcuts.json:', err.message);
+        }
+    }
+
+    saveToDisk(bindings) {
+        try {
+            if (!fs.existsSync(this.dataDir)) fs.mkdirSync(this.dataDir, { recursive: true });
+            const tmp = `${this.shortcutsFile}.tmp`;
+            fs.writeFileSync(tmp, JSON.stringify({
+                version: '1.0',
+                bindings: { ...this.defaultBindings, ...(bindings || {}) },
+                updatedAt: new Date().toISOString()
+            }, null, 2) + '\n', 'utf8');
+            fs.renameSync(tmp, this.shortcutsFile);
+        } catch (err) {
+            console.warn('[ShortcutManager] Failed to save nora-shortcuts.json:', err.message);
+        }
+    }
+
+    normalizeCombo(shortcutStr) {
+        if (!shortcutStr || typeof shortcutStr !== 'string') return '';
+        const parts = shortcutStr.trim().split('+').map(p => p.trim()).filter(Boolean);
+        if (parts.length === 0) return '';
+        const mods = [];
+        let hasCtrl = false;
+        let hasAlt = false;
+        let hasShift = false;
+        let hasMeta = false;
+        let mainKey = '';
+        for (const p of parts) {
+            const low = p.toLowerCase();
+            if (low === 'ctrl' || low === 'control' || low === 'commandorcontrol') hasCtrl = true;
+            else if (low === 'alt') hasAlt = true;
+            else if (low === 'shift') hasShift = true;
+            else if (low === 'meta' || low === 'cmd' || low === 'super') hasMeta = true;
+            else mainKey = normalizeKeyToken(p);
+        }
+        if (hasCtrl) mods.push('Ctrl');
+        if (hasAlt) mods.push('Alt');
+        if (hasShift) mods.push('Shift');
+        if (hasMeta) mods.push('Meta');
+        if (!mainKey) return '';
+        mods.push(mainKey);
+        return mods.join('+');
+    }
+
+    inputToCombo(input) {
+        if (!input || !input.key) return '';
+        const rawKey = String(input.key);
+        if (['Control', 'Alt', 'Shift', 'Meta', 'OS', 'Super'].includes(rawKey)) {
+            return '';
+        }
+        const parts = [];
+        if (input.control || input.meta) parts.push('Ctrl');
+        if (input.alt) parts.push('Alt');
+        if (input.shift) parts.push('Shift');
+        const normalizedKey = normalizeKeyToken(rawKey);
+        if (!normalizedKey) return '';
+        parts.push(normalizedKey);
+        return parts.join('+');
     }
 
     getBindings() {
+        let base = { ...this.defaultBindings };
+        if (fs.existsSync(this.shortcutsFile)) {
+            try {
+                const parsed = JSON.parse(fs.readFileSync(this.shortcutsFile, 'utf8'));
+                const diskBindings = parsed && typeof parsed.bindings === 'object' ? parsed.bindings : null;
+                if (diskBindings) base = { ...base, ...diskBindings };
+            } catch (_) {}
+        }
         if (this.settingsManager) {
             const saved = this.settingsManager.get('shortcuts.bindings');
             if (saved && typeof saved === 'object') {
-                return { ...this.defaultBindings, ...saved };
+                base = { ...base, ...saved };
             }
         }
-        return { ...this.defaultBindings };
+        return base;
+    }
+
+    matchInputToAction(input) {
+        if (this.isRecording) return null;
+        const combo = this.inputToCombo(input);
+        if (!combo) return null;
+        const targetNorm = combo.toLowerCase();
+        const bindings = this.getBindings();
+
+        for (const [actionId, assigned] of Object.entries(bindings)) {
+            const normAssigned = this.normalizeCombo(assigned).toLowerCase();
+            if (normAssigned && normAssigned === targetNorm) {
+                return { actionId, combo };
+            }
+        }
+
+        const builtinMap = {
+            'f1': 'help-feedback',
+            'ctrl+f': 'find',
+            'ctrl+shift+n': 'new-nothing-window',
+            'ctrl+shift+a': 'search-tabs',
+            'ctrl+\\': 'split-screen',
+            'ctrl+=': 'zoom-in',
+            'ctrl++': 'zoom-in',
+            'ctrl+-': 'zoom-out',
+            'ctrl+0': 'zoom-reset'
+        };
+        if (builtinMap[targetNorm]) {
+            return { actionId: builtinMap[targetNorm], combo };
+        }
+        return null;
     }
 
     getAllShortcutsInfo() {
@@ -73,17 +217,15 @@ class ShortcutManager {
             return { valid: false, error: 'Shortcut must be a non-empty string' };
         }
 
-        const normalized = shortcutStr.trim();
-        const parts = normalized.split('+').map(p => p.trim());
-
-        if (parts.length === 0 || parts.some(p => !p)) {
+        const normalized = this.normalizeCombo(shortcutStr);
+        if (!normalized) {
             return { valid: false, error: 'Invalid shortcut format (e.g. Ctrl+T)' };
         }
 
-        const validModifiers = ['Ctrl', 'Alt', 'Shift', 'CommandOrControl', 'Meta'];
+        const parts = normalized.split('+');
         const key = parts[parts.length - 1];
 
-        if (parts.length === 1 && !['F11', 'F12', 'Escape'].includes(key)) {
+        if (parts.length === 1 && !/^F\d{1,2}$/.test(key) && key !== 'Escape') {
             return { valid: false, error: 'Single-key shortcuts must be function keys (e.g. F11)' };
         }
 
@@ -92,11 +234,12 @@ class ShortcutManager {
 
     detectConflict(actionId, shortcutStr) {
         const bindings = this.getBindings();
-        const target = shortcutStr.toLowerCase().replace(/\s+/g, '');
+        const target = this.normalizeCombo(shortcutStr).toLowerCase();
+        if (!target) return { hasConflict: false };
 
         for (const [otherAction, otherShortcut] of Object.entries(bindings)) {
             if (otherAction === actionId) continue;
-            if (otherShortcut.toLowerCase().replace(/\s+/g, '') === target) {
+            if (this.normalizeCombo(otherShortcut).toLowerCase() === target) {
                 return {
                     hasConflict: true,
                     conflictingAction: otherAction,
@@ -129,15 +272,18 @@ class ShortcutManager {
         if (this.settingsManager) {
             this.settingsManager.set('shortcuts.bindings', bindings);
         }
+        this.saveToDisk(bindings);
 
         return bindings;
     }
 
     resetDefaults() {
+        const defaults = { ...this.defaultBindings };
         if (this.settingsManager) {
-            this.settingsManager.set('shortcuts.bindings', { ...this.defaultBindings });
+            this.settingsManager.set('shortcuts.bindings', defaults);
         }
-        return { ...this.defaultBindings };
+        this.saveToDisk(defaults);
+        return defaults;
     }
 
     exportShortcuts() {
@@ -151,28 +297,31 @@ class ShortcutManager {
 
     importShortcuts(data) {
         const parsed = typeof data === 'string' ? JSON.parse(data) : data;
-        const bindings = parsed.bindings || parsed;
+        const rawBindings = parsed.bindings || parsed;
 
-        if (!bindings || typeof bindings !== 'object') {
+        if (!rawBindings || typeof rawBindings !== 'object') {
             throw new Error('Invalid shortcuts file format');
         }
 
-        // Validate all incoming bindings
-        for (const [actionId, shortcut] of Object.entries(bindings)) {
+        const merged = { ...this.defaultBindings };
+        for (const [actionId, shortcut] of Object.entries(rawBindings)) {
             if (this.defaultBindings[actionId]) {
-                this.validateShortcut(shortcut);
+                const v = this.validateShortcut(shortcut);
+                if (!v.valid) throw new Error(v.error);
+                merged[actionId] = v.normalized;
             }
         }
 
         if (this.settingsManager) {
-            this.settingsManager.set('shortcuts.bindings', bindings);
+            this.settingsManager.set('shortcuts.bindings', merged);
         }
+        this.saveToDisk(merged);
 
         return this.getBindings();
     }
 
     register(shortcut, callback) {
-        if (typeof callback !== "function") return false;
+        if (typeof callback !== 'function') return false;
         try {
             const success = globalShortcut.register(shortcut, callback);
             if (success) this.registeredShortcuts.push(shortcut);

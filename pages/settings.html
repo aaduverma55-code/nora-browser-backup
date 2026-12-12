@@ -86,6 +86,34 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
                     Browser Tools
                 </button>
+                <button class="nav-item" data-section="nora-ai">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L15 8.5L22 9.3L17 14L18.2 21L12 17.7L5.8 21L7 14L2 9.3L9 8.5L12 2Z"></path></svg>
+                    NORA AI
+                </button>
+                <button class="nav-item" data-section="passwords">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-1.5 1.5L16 7l-1.5-1.5M7 11a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 0l11 11 3-3-11-11"></path></svg>
+                    Passwords &amp; Autofill
+                </button>
+                <button class="nav-item" data-section="default-browser">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line></svg>
+                    Default Browser
+                </button>
+                <button class="nav-item" data-section="languages">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"></path></svg>
+                    Languages
+                </button>
+                <button class="nav-item" data-section="accessibility">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"></circle><path d="M5 9h14M12 9v12M8 21l4-7 4 7"></path></svg>
+                    Accessibility
+                </button>
+                <button class="nav-item" data-section="system">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect></svg>
+                    System &amp; Performance
+                </button>
+                <button class="nav-item" data-section="extensions">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path></svg>
+                    Extensions &amp; Reset
+                </button>
             </nav>
 
             <div class="sidebar-footer">
@@ -576,10 +604,11 @@
                                 <span class="setting-sub">Used when typing search queries in the omnibox</span>
                             </div>
                             <select class="setting-select" id="sel-search-engine">
-                                <option value="nora">NORA Search (AI + Web)</option>
-                                <option value="google">Google</option>
-                                <option value="bing">Bing</option>
+                                <option value="nora">NORA Engine (AI + Web)</option>
+                                <option value="google">Standard Web Search</option>
                                 <option value="duckduckgo">DuckDuckGo</option>
+                                <option value="bing">Bing</option>
+                                <option value="wikipedia">Wikipedia</option>
                                 <option value="brave">Brave</option>
                                 <option value="ecosia">Ecosia</option>
                             </select>
@@ -609,6 +638,26 @@
                                 <span class="setting-sub">Destination when clicking the Home button</span>
                             </div>
                             <input type="text" class="setting-text-input" id="inp-homepage" value="nora://newtab">
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Show Home Button</span>
+                                <span class="setting-sub">Display the Home button in the top navigation bar</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-show-home-btn" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Show Clock &amp; Shortcuts on New Tab</span>
+                                <span class="setting-sub">Display live clock and customizable shortcuts grid</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-newtab-clock" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
                         </div>
                     </div>
                 </section>
@@ -683,6 +732,33 @@
                                 <span class="toggle-slider"></span>
                             </label>
                         </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Tracking Prevention Level</span>
+                                <span class="setting-sub">Control strictness of third-party tracker blocking</span>
+                            </div>
+                            <select class="setting-select" id="sel-tracking-level">
+                                <option value="standard">Balanced (Recommended)</option>
+                                <option value="strict">Strict Zero-Tracker</option>
+                            </select>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">DNS-over-HTTPS (DoH)</span>
+                                <span class="setting-sub">Encrypt DNS lookups via Cloudflare / Google DoH</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-doh-enabled" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Clear Browsing Data</span>
+                                <span class="setting-sub">Clear cached images/files, cookies, and history</span>
+                            </div>
+                            <button type="button" class="btn btn-secondary" id="btn-clear-browsing-data">Clear Now</button>
+                        </div>
                     </div>
                 </section>
 
@@ -738,6 +814,240 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- Section: NORA AI -->
+                <section class="settings-section" id="sec-nora-ai">
+                    <h2 class="section-title">NORA AI</h2>
+                    <p class="section-desc">Configure Ask NORA AI assistant, NORA Engine integration, and response preferences.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Ask NORA AI Sidebar &amp; Mode</span>
+                                <span class="setting-sub">Keep NORA AI assistant accessible from toolbar and search</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-ai-sidebar" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">NORA Engine AI Integration</span>
+                                <span class="setting-sub">Show AI summaries alongside NORA Engine web results</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-ai-nora-engine" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Page Summary Shortcut</span>
+                                <span class="setting-sub">Enable quick 1-click page summary prompts in NORA AI</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-ai-summary-shortcut" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">AI Response Style</span>
+                                <span class="setting-sub">Preferred tone and detail level for NORA AI replies</span>
+                            </div>
+                            <select class="setting-select" id="sel-ai-style">
+                                <option value="balanced">Balanced</option>
+                                <option value="concise">Concise</option>
+                                <option value="detailed">Detailed</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Passwords & Autofill -->
+                <section class="settings-section" id="sec-passwords">
+                    <h2 class="section-title">Passwords &amp; Autofill</h2>
+                    <p class="section-desc">Manage saved credentials in your encrypted pendrive vault (`data/nora-vault.enc`).</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Offer to Save Passwords</span>
+                                <span class="setting-sub">Prompt to store login credentials securely on your pendrive</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-pw-offer-save" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Autofill Addresses &amp; Forms</span>
+                                <span class="setting-sub">Automatically fill saved login fields on trusted sites</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-pw-autofill" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Encrypted Password Vault</span>
+                                <span class="setting-sub">View, copy, or manage credentials in data/nora-vault.enc</span>
+                            </div>
+                            <button type="button" class="btn btn-primary" id="btn-open-vault">Open Password Vault</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Default Browser -->
+                <section class="settings-section" id="sec-default-browser">
+                    <h2 class="section-title">Default Browser</h2>
+                    <p class="section-desc">Set NORA Browser by Aditya Verma as your default web browser.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Make NORA Browser Default</span>
+                                <span class="setting-sub" id="lbl-default-browser-status">Click to open Windows Default Apps settings</span>
+                            </div>
+                            <button type="button" class="btn btn-primary" id="btn-set-default-browser">Set NORA as Default Browser</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Languages -->
+                <section class="settings-section" id="sec-languages">
+                    <h2 class="section-title">Languages</h2>
+                    <p class="section-desc">Choose preferred display/web language and translation behavior.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Preferred Language</span>
+                                <span class="setting-sub">Primary language for NORA UI and web requests</span>
+                            </div>
+                            <select class="setting-select" id="sel-display-lang">
+                                <option value="en-US">English (United States)</option>
+                                <option value="en-IN">English (India)</option>
+                                <option value="hi-IN">Hindi (India)</option>
+                                <option value="es-ES">Spanish</option>
+                                <option value="fr-FR">French</option>
+                                <option value="de-DE">German</option>
+                            </select>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Auto-Translate Prompt</span>
+                                <span class="setting-sub">Offer to translate pages written in other languages</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-auto-translate">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Accessibility -->
+                <section class="settings-section" id="sec-accessibility">
+                    <h2 class="section-title">Accessibility</h2>
+                    <p class="section-desc">Adjust default page zoom, readability contrast, and keyboard focus outlines.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Default Page Zoom</span>
+                                <span class="setting-sub">Baseline zoom level for newly opened pages</span>
+                            </div>
+                            <select class="setting-select" id="sel-default-zoom">
+                                <option value="80">80%</option>
+                                <option value="90">90%</option>
+                                <option value="100" selected>100% (Default)</option>
+                                <option value="110">110%</option>
+                                <option value="125">125%</option>
+                                <option value="150">150%</option>
+                            </select>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">High-Contrast / Readability Boost</span>
+                                <span class="setting-sub">Enhance text contrast and border clarity</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-high-contrast">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Smooth Focus Outlines</span>
+                                <span class="setting-sub">Show clear focus rings when navigating with Tab</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-focus-outline" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: System & Performance -->
+                <section class="settings-section" id="sec-system">
+                    <h2 class="section-title">System &amp; Performance</h2>
+                    <p class="section-desc">Optimize NORA Browser for 8GB RAM laptops and pendrive-only storage.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Memory Saver (Sleep Inactive Tabs)</span>
+                                <span class="setting-sub">Free RAM from background tabs automatically</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-memory-saver" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Hardware Acceleration</span>
+                                <span class="setting-sub">Use GPU acceleration when available</span>
+                            </div>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="chk-hw-accel" checked>
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Startup Performance Mode</span>
+                                <span class="setting-sub">Balance startup speed and background resource usage</span>
+                            </div>
+                            <select class="setting-select" id="sel-perf-mode">
+                                <option value="balanced">Balanced (Recommended)</option>
+                                <option value="fast">Fast Launch</option>
+                                <option value="eco">Low-RAM Eco Mode</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Section: Extensions & Reset -->
+                <section class="settings-section" id="sec-extensions">
+                    <h2 class="section-title">Extensions &amp; Reset Settings</h2>
+                    <p class="section-desc">Manage built-in NORA modules or restore settings while keeping bookmarks and notes.</p>
+                    <div class="settings-card">
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Built-in NORA Modules</span>
+                                <span class="setting-sub">Zero-Ad Engine, NORA AI, Password Vault, Noting Window, and VPN are active</span>
+                            </div>
+                            <span style="color:#38bdf8;font-weight:600;font-size:0.85rem;">All Active</span>
+                        </div>
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <span class="setting-label">Reset Settings to Default</span>
+                                <span class="setting-sub">Restores default preferences while preserving saved bookmarks and notes</span>
+                            </div>
+                            <button type="button" class="btn btn-danger" id="btn-reset-settings-inline">Reset Settings to Default</button>
+                        </div>
+                    </div>
+                </section>
             </div>
         </main>
     </div>
@@ -752,7 +1062,7 @@
                 <p style="font-size:0.85rem;color:var(--text-secondary);margin-bottom:12px;">Press the desired key combination (e.g. Ctrl+Alt+T) or enter text.</p>
                 <input type="hidden" id="edit-shortcut-action-id">
                 <div style="font-size:0.9rem;font-weight:600;margin-bottom:6px;" id="edit-shortcut-action-desc">Action Name</div>
-                <input type="text" class="setting-text-input" id="inp-shortcut-keys" placeholder="Press keys..." style="width:100%;font-family:monospace;font-size:1.1rem;text-align:center;">
+                <input type="text" class="setting-text-input" id="inp-shortcut-keys" placeholder="Press new shortcut keys..." readonly style="width:100%;font-family:monospace;font-size:1.1rem;text-align:center;cursor:pointer;">
                 <div id="shortcut-conflict-warning" style="display:none;color:#f87171;font-size:0.8rem;margin-top:8px;"></div>
             </div>
             <div class="modal-footer">

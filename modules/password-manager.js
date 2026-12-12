@@ -17,7 +17,7 @@ const { URL } = require('url');
 
 class PasswordManager {
     constructor(options = {}) {
-        this.dataDir = options.dataDir || path.join(__dirname, '../data');
+        this.dataDir = options.dataDir || process.env.NORA_DATA_DIR || path.join(__dirname, '../data');
         this.vaultFile = path.join(this.dataDir, 'nora-vault.enc');
         this.autoLockMinutes = (typeof options.autoLockMinutes === 'number') ? options.autoLockMinutes : 15;
 

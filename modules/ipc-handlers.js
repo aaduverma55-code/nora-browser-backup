@@ -1,7 +1,7 @@
 const { ipcMain, shell, clipboard, app } = require("electron");
 const fs = require("fs");
 const path = require("path");
-const { synthesizeNeural } = require("./nora-tts");
+const { synthesizeNeural, synthesizeLocalWav, cancelActiveTts } = require("./nora-tts");
 
 class IPCHandlers {
     constructor(managers = {}) {
@@ -71,13 +71,34 @@ class IPCHandlers {
         const getCtx = (event) => {
             try {
                 const { BrowserWindow } = require("electron");
-                const senderWin = event && event.sender ? BrowserWindow.fromWebContents(event.sender) : null;
+                const senderWc = event && event.sender ? event.sender : null;
+                const senderWin = senderWc ? BrowserWindow.fromWebContents(senderWc) : null;
                 if (senderWin && global.noraWindowContexts && global.noraWindowContexts.has(senderWin.id)) {
-                    return global.noraWindowContexts.get(senderWin.id);
+                    const ctx = global.noraWindowContexts.get(senderWin.id);
+                    return { ...ctx, windowId: senderWin.id };
+                }
+                if (senderWc && global.noraWindowContexts) {
+                    for (const [winId, ctx] of global.noraWindowContexts.entries()) {
+                        if (!ctx || !ctx.win || ctx.win.isDestroyed()) continue;
+                        if (ctx.win.webContents === senderWc) {
+                            return { ...ctx, windowId: winId };
+                        }
+                        if (ctx.viewManager && ctx.viewManager.views) {
+                            for (const view of ctx.viewManager.views.values()) {
+                                try {
+                                    if (view && view.webContents === senderWc) {
+                                        return { ...ctx, windowId: winId };
+                                    }
+                                } catch (_) {}
+                            }
+                        }
+                    }
                 }
             } catch (_) {}
+            const mainWin = windowManager?.getMainWindow ? windowManager.getMainWindow() : null;
             return {
-                win: windowManager?.getMainWindow ? windowManager.getMainWindow() : null,
+                win: mainWin,
+                windowId: (mainWin && !mainWin.isDestroyed()) ? mainWin.id : null,
                 tabs,
                 viewManager,
                 navigation,
@@ -96,6 +117,24 @@ class IPCHandlers {
             const w = (ctx && ctx.win) || (windowManager?.getMainWindow ? windowManager.getMainWindow() : null);
             if (w && !w.isDestroyed()) {
                 w.webContents.send(channel, ...args);
+            }
+        };
+
+        const broadcastAllWindows = (channel, ...args) => {
+            const sentIds = new Set();
+            const mainWin = windowManager?.getMainWindow ? windowManager.getMainWindow() : null;
+            if (mainWin && !mainWin.isDestroyed()) {
+                sentIds.add(mainWin.id);
+                mainWin.webContents.send(channel, ...args);
+            }
+            if (global.noraWindowContexts) {
+                for (const ctx of global.noraWindowContexts.values()) {
+                    const w = ctx && ctx.win;
+                    if (w && !w.isDestroyed() && !sentIds.has(w.id)) {
+                        sentIds.add(w.id);
+                        w.webContents.send(channel, ...args);
+                    }
+                }
             }
         };
 
@@ -219,6 +258,9 @@ class IPCHandlers {
                 if (nextActive && vm) {
                     vm.switchView(nextActive.id);
                 }
+                if (nextActive) {
+                    broadcastCtx(ctx, "tab:switched", nextActive);
+                }
 
                 return closed;
             });
@@ -232,120 +274,163 @@ class IPCHandlers {
                 if (vm && switched) {
                     vm.switchView(tabId);
                 }
+                if (switched) {
+                    const active = tMgr.getActiveTab();
+                    if (active) broadcastCtx(ctx, "tab:switched", active);
+                }
 
                 return switched;
             });
 
-            this.handle("tabs:duplicate", (_, tabId) => {
-                const tab = tabs.duplicateTab(tabId);
+            this.handle("tabs:duplicate", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const tab = tMgr.duplicateTab(tabId);
 
-                if (viewManager && tab) {
-                    viewManager.createView(tab);
-                    viewManager.switchView(tab.id);
+                if (vm && tab) {
+                    vm.createView(tab, ctx.session ? { session: ctx.session } : {});
+                    vm.switchView(tab.id);
                 }
 
-                broadcast("tab:created", tab);
+                broadcastCtx(ctx, "tab:created", tab);
                 return tab;
             });
 
             // PLAN C: Tab Groups
-            this.handle("tabs:create-group", (_, name, color) => {
-                return tabs.createGroup(name, color);
+            this.handle("tabs:create-group", (event, name, color) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).createGroup(name, color);
             });
 
-            this.handle("tabs:get-groups", () => {
-                return tabs.getGroups();
+            this.handle("tabs:get-groups", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).getGroups();
             });
 
-            this.handle("tabs:update-group", (_, id, updates) => {
-                return tabs.updateGroup(id, updates);
+            this.handle("tabs:update-group", (event, id, updates) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).updateGroup(id, updates);
             });
 
-            this.handle("tabs:delete-group", (_, id) => {
-                return tabs.deleteGroup(id);
+            this.handle("tabs:delete-group", (event, id) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).deleteGroup(id);
             });
 
-            this.handle("tabs:add-to-group", (_, tabId, groupId) => {
-                const ok = tabs.addTabToGroup(tabId, groupId);
-                if (ok && viewManager) viewManager.notifyTabUpdated(tabId);
+            this.handle("tabs:add-to-group", (event, tabId, groupId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const ok = tMgr.addTabToGroup(tabId, groupId);
+                if (ok && vm) vm.notifyTabUpdated(tabId);
                 return ok;
             });
 
-            this.handle("tabs:remove-from-group", (_, tabId) => {
-                const ok = tabs.removeTabFromGroup(tabId);
-                if (ok && viewManager) viewManager.notifyTabUpdated(tabId);
+            this.handle("tabs:remove-from-group", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const ok = tMgr.removeTabFromGroup(tabId);
+                if (ok && vm) vm.notifyTabUpdated(tabId);
                 return ok;
             });
 
-            this.handle("tabs:toggle-group-collapse", (_, groupId) => {
-                return tabs.toggleGroupCollapse(groupId);
+            this.handle("tabs:toggle-group-collapse", (event, groupId) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).toggleGroupCollapse(groupId);
             });
 
             // PLAN C: Advanced Tab Controls
-            this.handle("tabs:pin", (_, tabId) => {
-                const ok = tabs.pinTab(tabId);
-                if (ok && viewManager) viewManager.notifyTabUpdated(tabId);
+            this.handle("tabs:pin", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const ok = tMgr.pinTab(tabId);
+                if (ok && vm) vm.notifyTabUpdated(tabId);
                 return ok;
             });
 
-            this.handle("tabs:unpin", (_, tabId) => {
-                const ok = tabs.unpinTab(tabId);
-                if (ok && viewManager) viewManager.notifyTabUpdated(tabId);
+            this.handle("tabs:unpin", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const ok = tMgr.unpinTab(tabId);
+                if (ok && vm) vm.notifyTabUpdated(tabId);
                 return ok;
             });
 
-            this.handle("tabs:lock", (_, tabId) => {
-                const ok = tabs.lockTab(tabId);
-                if (ok && viewManager) viewManager.notifyTabUpdated(tabId);
+            this.handle("tabs:lock", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const ok = tMgr.lockTab(tabId);
+                if (ok && vm) vm.notifyTabUpdated(tabId);
                 return ok;
             });
 
-            this.handle("tabs:unlock", (_, tabId) => {
-                const ok = tabs.unlockTab(tabId);
-                if (ok && viewManager) viewManager.notifyTabUpdated(tabId);
+            this.handle("tabs:unlock", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const ok = tMgr.unlockTab(tabId);
+                if (ok && vm) vm.notifyTabUpdated(tabId);
                 return ok;
             });
 
-            this.handle("tabs:set-muted", (_, tabId, isMuted) => {
-                if (viewManager) {
-                    return viewManager.setAudioMuted(tabId, isMuted);
-                } else if (tabs) {
-                    return tabs.setTabMuted(tabId, isMuted);
+            this.handle("tabs:set-muted", (event, tabId, isMuted) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                if (vm) {
+                    return vm.setAudioMuted(tabId, isMuted);
+                } else if (tMgr) {
+                    return tMgr.setTabMuted(tabId, isMuted);
                 }
                 return false;
             });
 
-            this.handle("tabs:discard", (_, tabId) => {
-                if (viewManager && typeof viewManager.discardView === 'function') {
-                    return viewManager.discardView(tabId);
+            this.handle("tabs:discard", (event, tabId) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                if (vm && typeof vm.discardView === 'function') {
+                    return vm.discardView(tabId);
                 }
-                return tabs.discardTab(tabId);
+                return tMgr.discardTab(tabId);
             });
 
-            this.handle("tabs:undiscard", (_, tabId) => {
-                return tabs.undiscardTab(tabId);
+            this.handle("tabs:undiscard", (event, tabId) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).undiscardTab(tabId);
             });
 
-            this.handle("tabs:search", (_, query) => {
-                return tabs.searchTabs(query);
+            this.handle("tabs:search", (event, query) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).searchTabs(query);
             });
 
-            this.handle("tabs:reorder", (_, tabId, targetIndex) => {
-                return tabs.moveTab(tabId, targetIndex);
+            this.handle("tabs:reorder", (event, tabId, targetIndex) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).moveTab(tabId, targetIndex);
             });
 
-            this.handle("tabs:restore-last-closed", () => {
-                const tab = tabs.restoreLastClosedTab();
-                if (tab && viewManager) {
-                    viewManager.createView(tab);
-                    viewManager.switchView(tab.id);
-                    broadcast("tab:created", tab);
+            this.handle("tabs:restore-last-closed", (event) => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                const tab = tMgr.restoreLastClosedTab();
+                if (tab && vm) {
+                    vm.createView(tab, ctx.session ? { session: ctx.session } : {});
+                    vm.switchView(tab.id);
+                    broadcastCtx(ctx, "tab:created", tab);
                 }
                 return tab;
             });
 
-            this.handle("tabs:get-recently-closed", () => {
-                return tabs.getClosedTabs();
+            this.handle("tabs:get-recently-closed", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.tabs || tabs).getClosedTabs();
             });
         }
 
@@ -683,6 +768,10 @@ class IPCHandlers {
                 broadcast("settings:changed", "shortcuts", res, settings.getAll());
                 return res;
             });
+
+            this.handle("shortcuts:set-recording", (_, isRec) => {
+                return shortcutManager.setRecording(Boolean(isRec));
+            });
         }
 
         // Module 8: Backup & Restore
@@ -751,7 +840,7 @@ class IPCHandlers {
         this.handle("shell:open-external", async (_, url) => {
             const parsedURL = new URL(url);
 
-            if (!["https:", "http:"].includes(parsedURL.protocol)) {
+            if (!["https:", "http:", "mailto:"].includes(parsedURL.protocol)) {
                 throw new Error("Unsupported external URL");
             }
 
@@ -882,72 +971,89 @@ class IPCHandlers {
             });
 
             // PLAN C: Page Experience (Find, Zoom, DevTools, Print, Save, Reader, PiP)
-            this.handle("view:find-in-page", (_, text, options, tabId) => {
-                return viewManager.findInPage(tabId, text, options);
+            this.handle("view:find-in-page", (event, text, options, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.findInPage(tabId, text, options);
             });
 
-            this.handle("view:stop-find", (_, action, tabId) => {
-                return viewManager.stopFindInPage(tabId, action);
+            this.handle("view:stop-find", (event, action, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.stopFindInPage(tabId, action);
             });
 
-            this.handle("zoom:in", (_, tabId) => {
-                return viewManager.zoomIn(tabId);
+            this.handle("zoom:in", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.zoomIn(tabId);
             });
 
-            this.handle("zoom:out", (_, tabId) => {
-                return viewManager.zoomOut(tabId);
+            this.handle("zoom:out", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.zoomOut(tabId);
             });
 
-            this.handle("zoom:reset", (_, tabId) => {
-                return viewManager.zoomReset(tabId);
+            this.handle("zoom:reset", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.zoomReset(tabId);
             });
 
-            this.handle("zoom:get", (_, tabId) => {
-                return Math.round(viewManager.getZoomFactor(tabId) * 100);
+            this.handle("zoom:get", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return Math.round(vm.getZoomFactor(tabId) * 100);
             });
 
-            this.handle("zoom:set", (_, factor, tabId) => {
-                return viewManager.setZoomFactor(factor, tabId);
+            this.handle("zoom:set", (event, factor, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.setZoomFactor(factor, tabId);
             });
 
-            this.handle("view:zoom-in", (_, tabId) => {
-                return viewManager.zoomIn(tabId);
+            this.handle("view:zoom-in", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.zoomIn(tabId);
             });
 
-            this.handle("view:zoom-out", (_, tabId) => {
-                return viewManager.zoomOut(tabId);
+            this.handle("view:zoom-out", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.zoomOut(tabId);
             });
 
-            this.handle("view:zoom-reset", (_, tabId) => {
-                return viewManager.zoomReset(tabId);
+            this.handle("view:zoom-reset", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.zoomReset(tabId);
             });
 
-            this.handle("view:get-zoom", (_, tabId) => {
-                return Math.round(viewManager.getZoomFactor(tabId) * 100);
+            this.handle("view:get-zoom", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return Math.round(vm.getZoomFactor(tabId) * 100);
             });
 
-            this.handle("view:set-zoom", (_, level, tabId) => {
-                return viewManager.setZoomFactor(level, tabId);
+            this.handle("view:set-zoom", (event, level, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.setZoomFactor(level, tabId);
             });
 
-            this.handle("view:open-devtools", (_, tabId) => {
-                return viewManager.openDevTools(tabId);
+            this.handle("view:open-devtools", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.openDevTools(tabId);
             });
 
-            this.handle("view:print", (_, tabId) => {
-                return viewManager.printPage(tabId);
+            this.handle("view:print", (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return vm.printPage(tabId);
             });
 
-            this.handle("view:save-page", async (_, filePath, tabId) => {
-                return await viewManager.savePage(tabId, filePath);
+            this.handle("view:save-page", async (event, filePath, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return await vm.savePage(tabId, filePath);
             });
 
-            this.handle("view:extract-reader", async (_, tabId) => {
-                return await viewManager.extractReaderContent(tabId);
+            this.handle("view:extract-reader", async (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return await vm.extractReaderContent(tabId);
             });
 
-            this.handle("view:toggle-pip", async (_, tabId) => {
-                return await viewManager.togglePictureInPicture(tabId);
+            this.handle("view:toggle-pip", async (event, tabId) => {
+                const vm = getCtx(event).viewManager || viewManager;
+                return await vm.togglePictureInPicture(tabId);
             });
         }
 
@@ -1222,8 +1328,9 @@ class IPCHandlers {
 
             this.handle("help:open-external", async (_, url) => {
                 const { shell } = require("electron");
-                if (url && /^mailto:/i.test(String(url))) {
-                    await shell.openExternal(String(url));
+                const raw = String(url || '');
+                if (/^(mailto:|https:\/\/mail\.google\.com\/|ms-settings:)/i.test(raw)) {
+                    await shell.openExternal(raw);
                     return true;
                 }
                 return false;
@@ -1389,6 +1496,7 @@ class IPCHandlers {
             });
 
             this.handle("search:web-query", async (_, query, category = 'all', page = 1) => {
+                const SearchManager = require('./search');
                 const q = String(query || '').trim();
                 const cat = String(category || 'all').toLowerCase();
                 const pageNum = Math.max(1, Number(page) || 1);
@@ -1400,6 +1508,10 @@ class IPCHandlers {
                     .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
                     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/gi, "'").replace(/&nbsp;/g, ' ')
                     .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+                const cleanUrl = (raw) => {
+                    const unwrapped = SearchManager.unwrapSearchUrl(raw);
+                    return (unwrapped && !SearchManager.isFilteredSearchEngineUrl(unwrapped)) ? unwrapped : '';
+                };
 
                 try {
                     if (cat === 'images') {
@@ -1417,9 +1529,10 @@ class IPCHandlers {
                                     const decoded = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
                                     const obj = JSON.parse(decoded);
                                     if (obj && obj.murl) {
+                                        const targetUrl = cleanUrl(obj.purl || obj.murl) || obj.murl;
                                         results.push({
                                             title: obj.t || q,
-                                            url: obj.purl || obj.murl,
+                                            url: targetUrl,
                                             imageUrl: obj.murl,
                                             thumbUrl: obj.turl || obj.murl,
                                             snippet: ''
@@ -1508,7 +1621,8 @@ class IPCHandlers {
                                 try {
                                     const obj = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
                                     if (obj && obj.murl) {
-                                        out.push({ title: obj.t || imgQuery, url: obj.purl || obj.murl, imageUrl: obj.murl, thumbUrl: obj.turl || obj.murl });
+                                        const targetUrl = cleanUrl(obj.purl || obj.murl) || obj.murl;
+                                        out.push({ title: obj.t || imgQuery, url: targetUrl, imageUrl: obj.murl, thumbUrl: obj.turl || obj.murl });
                                     }
                                 } catch (_) {}
                             }
@@ -1566,9 +1680,15 @@ class IPCHandlers {
                         (cat === 'all' && pageNum === 1) ? fetchQuickImages(q, 6) : Promise.resolve([])
                     ]);
                     if (webRes && webRes.ok && Array.isArray(webRes.results) && webRes.results.length > 0) {
-                        const thumbTasks = webRes.results.slice(0, 6).map(r => fetchPageThumb(r.url));
+                        const filtered = webRes.results
+                            .map(r => ({ ...r, url: cleanUrl(r.url) }))
+                            .filter(r => r.url);
+                        const ordered = (cat === 'all' && pageNum === 1)
+                            ? SearchManager.rankSearchResults(q, filtered)
+                            : filtered;
+                        const thumbTasks = ordered.slice(0, 6).map(r => fetchPageThumb(r.url));
                         const thumbs = await Promise.all(thumbTasks);
-                        const enriched = webRes.results.map((r, idx) => ({
+                        const enriched = ordered.map((r, idx) => ({
                             ...r,
                             thumbUrl: thumbs[idx] || ''
                         }));
@@ -1584,13 +1704,9 @@ class IPCHandlers {
                         const links = [...html.matchAll(/<a[^>]*class="result-link"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
                         const snips = [...html.matchAll(/<td[^>]*class="result-snippet"[^>]*>([\s\S]*?)<\/td>/gi)];
                         const results = [];
-                        for (let i = 0; i < Math.min(links.length, 15); i++) {
-                            let href = links[i][1] || '';
-                            const uddg = href.match(/uddg=([^&]+)/);
-                            if (uddg && uddg[1]) {
-                                try { href = decodeURIComponent(uddg[1]); } catch (_) {}
-                            }
-                            if (/^https?:\/\//i.test(href)) {
+                        for (let i = 0; i < Math.min(links.length, 20); i++) {
+                            const href = cleanUrl(links[i][1] || '');
+                            if (href) {
                                 let thumbUrl = '';
                                 if (cat === 'videos') {
                                     const yt = href.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
@@ -1604,7 +1720,10 @@ class IPCHandlers {
                                 });
                             }
                         }
-                        return { ok: true, query: q, category: cat, page: pageNum, results, previewImages };
+                        const rankedLite = (cat === 'all' && pageNum === 1)
+                            ? SearchManager.rankSearchResults(q, results)
+                            : results;
+                        return { ok: true, query: q, category: cat, page: pageNum, results: rankedLite, previewImages };
                     }
                 } catch (_) {}
                 return { ok: false, query: q, category: cat, results: [] };
@@ -1663,8 +1782,8 @@ class IPCHandlers {
                     const isFollowUp = Array.isArray(history) && history.length > 0;
                     const activeTopic = String(mainQuery || (isFollowUp && history[0] && history[0].content) || q).trim();
                     const groundedPrompt = isFollowUp
-                        ? `[ACTIVE SEARCH TOPIC]: "${activeTopic}"\n[CONVERSATIONAL FOLLOW-UP]: "${q}"${regionHint}\n\nCRITICAL RULE: The user is asking a follow-up about the active search topic "${activeTopic}" and your previous answer in this conversation. Any short or Hindi/Hinglish follow-up (such as "kyu", "matlab", "mtlb", "kaise", "kya hai", "example", "use") refers directly to "${activeTopic}" and your prior answer—NEVER define the follow-up word "${q}" itself in isolation unless the user explicitly asks to define that new word. Answer clearly using the conversation thread and these sources when relevant:\n\n${snippetLines}`
-                        : `Answer the user's query "${q}" clearly in structured markdown grounded in these numbered live web sources. Cite sources inline using [1], [2], etc. where relevant:${regionHint}\n\n${snippetLines}`;
+                        ? `[ACTIVE SEARCH TOPIC]: "${activeTopic}"\n[CONVERSATIONAL FOLLOW-UP]: "${q}"${regionHint}\n\nCRITICAL RULE: The user is asking a follow-up about the active search topic "${activeTopic}" and your previous answer in this conversation. Any short or Hindi/Hinglish follow-up (such as "kyu", "matlab", "mtlb", "kaise", "kya hai", "example", "use") refers directly to "${activeTopic}" and your prior answer—NEVER define the follow-up word "${q}" itself in isolation unless the user explicitly asks to define that new word. Cite ONLY verified URLs/sources below (never invent DOIs/links/page numbers), classify uncertain claims honestly (VERIFIED / PARTIALLY VERIFIED / UNVERIFIED / DISPUTED / UNKNOWN), and explicitly self-correct if a prior claim had an error:\n\n${snippetLines}`
+                        : `Answer the user's query "${q}" clearly in structured markdown grounded strictly in these numbered live web sources. Cite sources inline using [1], [2], etc. ONLY when supported by the snippet below; NEVER fabricate links, DOIs, or unverified claims, and distinguish VERIFIED vs PARTIALLY VERIFIED vs UNVERIFIED facts:${regionHint}\n\n${snippetLines}`;
                     const res = await noraAI.askStream(
                         groundedPrompt,
                         { title: 'NORA AI Search', url: `nora://search?q=${encodeURIComponent(activeTopic)}&mode=ai` },
@@ -1800,17 +1919,23 @@ class IPCHandlers {
                 return result;
             });
 
-            this.handle("privacy:create-private-tab", (_, url = 'nora://newtab') => {
-                if (!tabs || !viewManager) return null;
-                const privTab = tabs.createTab(url, { isPrivate: true, title: 'Nothing Tab' });
-                const privSess = privacyManager.getPrivateSession(privTab.id);
+            this.handle("privacy:create-private-tab", (event, url = 'nora://newtab') => {
+                const ctx = getCtx(event);
+                const tMgr = ctx.tabs || tabs;
+                const vm = ctx.viewManager || viewManager;
+                if (!tMgr || !vm) return null;
+                const privTab = tMgr.createTab(url, { isPrivate: true, title: 'Nothing Tab' });
+                const privSess = ctx.session || privacyManager.getPrivateSession(privTab.id);
                 // Register nora:// protocol on this private partition if needed
-                if (global.registerNoraOnPartition) {
+                if (!ctx.session && global.registerNoraOnPartition) {
                     global.registerNoraOnPartition(`nora_private_${privTab.id}`);
                 }
-                viewManager.createView(privTab, { session: privSess });
-                viewManager.switchView(privTab.id);
-                broadcast("tab:created", privTab);
+                if (vpnManager && typeof vpnManager.applyProxyToSession === 'function') {
+                    vpnManager.applyProxyToSession(privSess).catch(() => {});
+                }
+                vm.createView(privTab, { session: privSess });
+                vm.switchView(privTab.id);
+                broadcastCtx(ctx, "tab:created", privTab);
                 return privTab;
             });
         }
@@ -2332,29 +2457,72 @@ class IPCHandlers {
         // ASK NORA AI (GEMINI) & PANEL RESIZING HANDLERS
         // ==============================================================
         if (noraAI) {
-            this.handle("nora-ai:ask", async (_, prompt, pageContext, requestId, userId, sessionId) => {
-                const ctx = pageContext && typeof pageContext === 'object' ? { ...pageContext } : {};
+            this.handle("nora-ai:ask", async (event, prompt, pageContext, requestId, userId, sessionId, tabId = null) => {
+                const winCtx = getCtx(event);
+                const vm = (winCtx && winCtx.viewManager) || viewManager;
+                const windowId = (winCtx && winCtx.windowId != null)
+                    ? winCtx.windowId
+                    : ((winCtx && winCtx.win && !winCtx.win.isDestroyed()) ? winCtx.win.id : null);
+                const isNothingMode = Boolean(winCtx && winCtx.isNothingMode);
+                let ctx = pageContext && typeof pageContext === 'object' ? { ...pageContext } : {};
+                const effectiveTabId = (tabId !== null && tabId !== undefined)
+                    ? tabId
+                    : ((ctx.tabId !== null && ctx.tabId !== undefined)
+                        ? ctx.tabId
+                        : (vm ? vm.activeTabId : null));
+                if (effectiveTabId !== null && effectiveTabId !== undefined) {
+                    ctx.tabId = effectiveTabId;
+                }
+                if (windowId !== null && windowId !== undefined) {
+                    ctx.windowId = windowId;
+                }
+                if (isNothingMode) {
+                    ctx.isPrivate = true;
+                }
+                const isScreenQuery = Boolean(ctx.includeScreenContext)
+                    || (typeof noraAI.isScreenContextQuery === 'function' && noraAI.isScreenContextQuery(prompt));
+                if (isScreenQuery) {
+                    ctx.includeScreenContext = true;
+                }
                 try {
-                    if (!ctx.text && viewManager && viewManager.activeTabId) {
-                        const activeView = viewManager.getView ? viewManager.getView(viewManager.activeTabId) : null;
-                        if (activeView && activeView.webContents && !activeView.webContents.isDestroyed()) {
-                            if (!ctx.url) ctx.url = activeView.webContents.getURL();
-                            if (!ctx.title) ctx.title = activeView.webContents.getTitle();
-                            if (ctx.url && !ctx.url.startsWith('nora://') && !ctx.url.startsWith('about:')) {
-                                const pageText = await activeView.webContents.executeJavaScript(
-                                    'document.body ? document.body.innerText.slice(0, 6000) : ""',
-                                    true
-                                ).catch(() => '');
-                                if (pageText) ctx.text = pageText;
-                            }
+                    const shouldCaptureScreen = Boolean(ctx.includeScreenContext);
+                    if (shouldCaptureScreen && (!ctx.text || !ctx.screenshotDataUrl) && vm && typeof vm.captureActiveScreenContext === 'function') {
+                        const captured = await vm.captureActiveScreenContext({
+                            includeScreenshot: true,
+                            tabId: effectiveTabId
+                        }).catch(() => null);
+                        if (captured && typeof captured === 'object') {
+                            ctx = {
+                                ...captured,
+                                ...ctx,
+                                tabId: effectiveTabId,
+                                windowId: windowId ?? ctx.windowId,
+                                includeScreenContext: true,
+                                url: ctx.url || captured.url,
+                                title: ctx.title || captured.title,
+                                text: ctx.text || captured.text,
+                                selection: ctx.selection || captured.selection,
+                                metadata: ctx.metadata || captured.metadata,
+                                activeMedia: ctx.activeMedia || captured.activeMedia,
+                                imageDescriptions: (Array.isArray(ctx.imageDescriptions) && ctx.imageDescriptions.length) ? ctx.imageDescriptions : captured.imageDescriptions,
+                                headings: (Array.isArray(ctx.headings) && ctx.headings.length) ? ctx.headings : captured.headings,
+                                quizOptions: (Array.isArray(ctx.quizOptions) && ctx.quizOptions.length) ? ctx.quizOptions : captured.quizOptions,
+                                forms: (Array.isArray(ctx.forms) && ctx.forms.length) ? ctx.forms : captured.forms,
+                                buttons: (Array.isArray(ctx.buttons) && ctx.buttons.length) ? ctx.buttons : captured.buttons,
+                                diagnostics: ctx.diagnostics || captured.diagnostics,
+                                problemSummary: ctx.problemSummary || captured.problemSummary,
+                                screenshotDataUrl: ctx.screenshotDataUrl || captured.screenshotDataUrl
+                            };
                         }
                     }
                 } catch (e) {}
+                let effectiveUserId = userId;
                 try {
-                    if (noraChatStore && typeof noraChatStore.getMemoryContext === 'function') {
-                        const mem = noraChatStore.getMemoryContext(userId, sessionId, 3);
-                        if (mem.activeMessages && mem.activeMessages.length > 0 && typeof noraAI.setChatHistory === 'function') {
-                            noraAI.setChatHistory(userId, mem.activeMessages);
+                    if (!isNothingMode && noraChatStore && typeof noraChatStore.getMemoryContext === 'function') {
+                        const mem = noraChatStore.getMemoryContext(userId, sessionId, 5, prompt);
+                        if (mem.resolvedUserId) effectiveUserId = mem.resolvedUserId;
+                        if (sessionId && mem.activeMessages && mem.activeMessages.length > 0 && typeof noraAI.setChatHistory === 'function') {
+                            noraAI.setChatHistory(effectiveUserId, mem.activeMessages, effectiveTabId, windowId);
                         }
                         if (mem.priorSummary) {
                             ctx.priorChatSummary = mem.priorSummary;
@@ -2364,12 +2532,19 @@ class IPCHandlers {
                 try {
                     let savedSession = null;
                     const res = await noraAI.askStream(prompt, ctx, {
-                        onChunk: (chunk) => broadcast("nora-ai:stream-chunk", { requestId, chunk }),
+                        onSearchStart: (info) => broadcastCtx(winCtx, "nora-ai:search-status", {
+                            requestId,
+                            tabId: effectiveTabId,
+                            phase: 'searching',
+                            phrase: (info && info.phrase) || 'बस 1 sec',
+                            query: info && info.query ? info.query : ''
+                        }),
+                        onChunk: (chunk) => broadcastCtx(winCtx, "nora-ai:stream-chunk", { requestId, tabId: effectiveTabId, chunk }),
                         onDone: (doneRes) => {
-                            if (noraChatStore && doneRes && doneRes.text) {
+                            if (!isNothingMode && noraChatStore && doneRes && doneRes.text) {
                                 try {
                                     savedSession = noraChatStore.appendExchange(
-                                        userId,
+                                        effectiveUserId,
                                         sessionId,
                                         prompt,
                                         doneRes.text,
@@ -2377,30 +2552,49 @@ class IPCHandlers {
                                     );
                                 } catch (e) {}
                             }
-                            broadcast("nora-ai:stream-done", {
+                            broadcastCtx(winCtx, "nora-ai:stream-done", {
                                 requestId,
+                                tabId: effectiveTabId,
                                 ...doneRes,
                                 sessionId: savedSession ? savedSession.id : sessionId,
                                 sessionTitle: savedSession ? savedSession.title : undefined
                             });
                         },
-                        onError: (errRes) => broadcast("nora-ai:stream-error", { requestId, ...errRes })
-                    }, { requestId, userId });
+                        onError: (errRes) => {
+                            const rawErr = errRes && errRes.error ? String(errRes.error) : '';
+                            const safeErr = /tool.?choice|called a tool|tool_use_failed|function.?call/i.test(rawErr)
+                                ? 'NORA could not complete that response cleanly. Please try again.'
+                                : rawErr;
+                            broadcastCtx(winCtx, "nora-ai:stream-error", { requestId, tabId: effectiveTabId, ...errRes, error: safeErr || errRes?.error });
+                        }
+                    }, { requestId, userId: effectiveUserId, tabId: effectiveTabId, windowId });
                     return {
                         ...res,
+                        error: (res && res.error && /tool.?choice|called a tool|tool_use_failed|function.?call/i.test(String(res.error)))
+                            ? 'NORA could not complete that response cleanly. Please try again.'
+                            : res?.error,
                         requestId,
+                        tabId: effectiveTabId,
                         sessionId: savedSession ? savedSession.id : sessionId,
                         streamed: true
                     };
                 } catch (err) {
-                    const errPayload = { ok: false, error: `Request error: ${err && err.message ? err.message : String(err)}`, requestId, streamed: true };
-                    broadcast("nora-ai:stream-error", errPayload);
+                    const rawCatch = err && err.message ? err.message : String(err);
+                    const safeCatch = /tool.?choice|called a tool|tool_use_failed|function.?call/i.test(rawCatch)
+                        ? 'NORA could not complete that response cleanly. Please try again.'
+                        : `Request error: ${rawCatch}`;
+                    const errPayload = { ok: false, error: safeCatch, requestId, tabId: effectiveTabId, streamed: true };
+                    broadcastCtx(winCtx, "nora-ai:stream-error", errPayload);
                     return errPayload;
                 }
             });
 
-            this.handle("nora-ai:clear", (_, userId) => {
-                return noraAI.clearChat(userId);
+            this.handle("nora-ai:clear", (event, userId, tabId = null) => {
+                const winCtx = getCtx(event);
+                const windowId = (winCtx && winCtx.windowId != null)
+                    ? winCtx.windowId
+                    : ((winCtx && winCtx.win && !winCtx.win.isDestroyed()) ? winCtx.win.id : null);
+                return noraAI.clearChat(userId, tabId, windowId);
             });
 
             this.handle("nora-ai:cancel", (_, requestId) => {
@@ -2411,11 +2605,34 @@ class IPCHandlers {
                 return noraAI.getStatus();
             });
 
-            this.handle("nora-ai:transcribe-audio", async (_, audioBytes, mimeType) => {
+            this.handle("nora-ai:transcribe-audio", async (_, audioBytes, mimeType, language) => {
                 if (typeof noraAI.transcribeAudio !== 'function') {
                     return { ok: false, error: 'Audio transcription is not available.' };
                 }
-                return await noraAI.transcribeAudio(audioBytes, { mimeType });
+                let buf = null;
+                if (Buffer.isBuffer(audioBytes)) {
+                    buf = audioBytes;
+                } else if (audioBytes instanceof Uint8Array || ArrayBuffer.isView(audioBytes)) {
+                    buf = Buffer.from(audioBytes.buffer, audioBytes.byteOffset, audioBytes.byteLength);
+                } else if (audioBytes instanceof ArrayBuffer) {
+                    buf = Buffer.from(audioBytes);
+                } else if (typeof audioBytes === 'string' && audioBytes.length > 0) {
+                    const cleanB64 = audioBytes.replace(/^data:[^;]+;base64,/, '');
+                    buf = Buffer.from(cleanB64, 'base64');
+                } else if (audioBytes && typeof audioBytes === 'object' && typeof audioBytes.base64 === 'string') {
+                    buf = Buffer.from(audioBytes.base64, 'base64');
+                } else if (Array.isArray(audioBytes)) {
+                    buf = Buffer.from(audioBytes);
+                } else if (audioBytes && typeof audioBytes === 'object') {
+                    const vals = Object.values(audioBytes);
+                    if (vals.length > 0 && typeof vals[0] === 'number') {
+                        buf = Buffer.from(vals);
+                    }
+                }
+                if (!buf || buf.length === 0) {
+                    return { ok: false, error: 'No valid audio bytes received over IPC.' };
+                }
+                return await noraAI.transcribeAudio(buf, { mimeType, language });
             });
 
             this.handle("nora-ai:extract-file-text", async (_, payload) => {
@@ -2491,7 +2708,33 @@ class IPCHandlers {
             });
 
             this.handle("nora:speak-neural", async (_, text, options) => {
-                return await synthesizeNeural(text, options || {});
+                const res = await synthesizeNeural(text, options || {});
+                if (res && res.ok && (!res.base64 || String(res.base64).trim().length < 16)) {
+                    return { ok: false, error: 'TTS returned empty audio buffer.' };
+                }
+                if (res && res.error && /MEDIA_ELEMENT_ERROR|Empty\s+src\s+attribute/i.test(String(res.error))) {
+                    return { ...res, error: '' };
+                }
+                return res;
+            });
+            this.handle("nora:tts-cancel", () => {
+                return cancelActiveTts();
+            });
+            this.handle("nora:tts:stop", () => {
+                return cancelActiveTts();
+            });
+            this.handle("nora:stop-audio", () => {
+                return cancelActiveTts();
+            });
+            this.handle("nora:tts-speak-local", async (_, text, options) => {
+                const res = await synthesizeLocalWav(text, options || {});
+                if (res && res.ok && (!res.base64 || String(res.base64).trim().length < 16)) {
+                    return { ok: false, error: 'TTS returned empty audio buffer.' };
+                }
+                if (res && res.error && /MEDIA_ELEMENT_ERROR|Empty\s+src\s+attribute/i.test(String(res.error))) {
+                    return { ...res, error: '' };
+                }
+                return res;
             });
         }
 
@@ -2512,18 +2755,41 @@ class IPCHandlers {
                 return res;
             });
             this.handle("nora-chat:list-sessions", (_, userId) => noraChatStore.listSessions(userId));
-            this.handle("nora-chat:get-session", (_, userId, sessionId) => {
+            this.handle("nora-chat:get-session", (event, userId, sessionId, tabId = null) => {
+                const winCtx = getCtx(event);
+                const windowId = (winCtx && winCtx.windowId != null)
+                    ? winCtx.windowId
+                    : ((winCtx && winCtx.win && !winCtx.win.isDestroyed()) ? winCtx.win.id : null);
                 const session = noraChatStore.getSession(userId, sessionId);
                 if (session && noraAI && typeof noraAI.setChatHistory === 'function') {
-                    noraAI.setChatHistory(userId, session.messages);
+                    noraAI.setChatHistory(userId, session.messages, tabId, windowId);
                 }
                 return session;
             });
-            this.handle("nora-chat:new-session", (_, userId, title) => {
-                if (noraAI) noraAI.clearChat(userId);
+            this.handle("nora-chat:new-session", (event, userId, title, tabId = null) => {
+                const winCtx = getCtx(event);
+                const windowId = (winCtx && winCtx.windowId != null)
+                    ? winCtx.windowId
+                    : ((winCtx && winCtx.win && !winCtx.win.isDestroyed()) ? winCtx.win.id : null);
+                if (noraAI) noraAI.clearChat(userId, tabId, windowId);
+                if (winCtx && winCtx.isNothingMode) {
+                    return { id: `nothing_${Date.now()}`, title: title || 'Nothing Chat', messages: [], ephemeral: true };
+                }
                 return noraChatStore.createSession(userId, title);
             });
-            this.handle("nora-chat:record-exchange", (_, userId, sessionId, userText, assistantText) => {
+            this.handle("nora-chat:record-exchange", (event, userId, sessionId, userText, assistantText, tabId = null) => {
+                const winCtx = getCtx(event);
+                const windowId = (winCtx && winCtx.windowId != null)
+                    ? winCtx.windowId
+                    : ((winCtx && winCtx.win && !winCtx.win.isDestroyed()) ? winCtx.win.id : null);
+                if (winCtx && winCtx.isNothingMode) {
+                    if (noraAI) {
+                        const hist = noraAI.getUserHistory(userId, tabId, windowId);
+                        if (userText) hist.push({ role: 'user', content: String(userText) });
+                        if (assistantText) hist.push({ role: 'assistant', content: String(assistantText) });
+                    }
+                    return { ok: true, sessionId: sessionId || `nothing_${Date.now()}`, ephemeral: true };
+                }
                 const session = noraChatStore.appendExchange(
                     userId,
                     sessionId,
@@ -2532,7 +2798,7 @@ class IPCHandlers {
                     { model: 'action-router' }
                 );
                 if (session && noraAI && typeof noraAI.setChatHistory === 'function') {
-                    noraAI.setChatHistory(userId, session.messages);
+                    noraAI.setChatHistory(userId, session.messages, tabId, windowId);
                 }
                 return { ok: true, sessionId: session ? session.id : sessionId };
             });
@@ -2729,17 +2995,21 @@ class IPCHandlers {
                 }
             });
 
-            this.handle("view:set-right-panel", (_, width) => {
-                if (typeof viewManager.setRightPanelWidth === 'function') {
-                    return viewManager.setRightPanelWidth(width);
+            this.handle("view:set-right-panel", (event, width) => {
+                const ctx = getCtx(event);
+                const vm = (ctx && ctx.viewManager) || viewManager;
+                if (vm && typeof vm.setRightPanelWidth === 'function') {
+                    return vm.setRightPanelWidth(width);
                 }
                 return false;
             });
 
-            this.handle("view:scroll", async (_, direction = 'down') => {
+            this.handle("view:scroll", async (event, direction = 'down') => {
                 try {
-                    if (!viewManager.activeTabId) return false;
-                    const activeView = viewManager.getView ? viewManager.getView(viewManager.activeTabId) : null;
+                    const ctx = getCtx(event);
+                    const vm = (ctx && ctx.viewManager) || viewManager;
+                    if (!vm || !vm.activeTabId) return false;
+                    const activeView = vm.getView ? vm.getView(vm.activeTabId) : null;
                     if (!activeView || !activeView.webContents || activeView.webContents.isDestroyed()) return false;
                     const delta = direction === 'up' ? -520 : 520;
                     await activeView.webContents.executeJavaScript(`window.scrollBy({ top: ${delta}, behavior: 'smooth' })`, true);
@@ -2749,14 +3019,16 @@ class IPCHandlers {
                 }
             });
 
-            this.handle("view:get-active-context", async () => {
+            this.handle("view:get-active-context", async (event, options = true) => {
                 try {
-                    if (typeof viewManager.captureActiveScreenContext === 'function') {
-                        return await viewManager.captureActiveScreenContext(true);
+                    const winCtx = getCtx(event);
+                    const vm = (winCtx && winCtx.viewManager) || viewManager;
+                    if (vm && typeof vm.captureActiveScreenContext === 'function') {
+                        return await vm.captureActiveScreenContext(options);
                     }
-                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', screenshotDataUrl: '' };
+                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', headings: [], quizOptions: [], forms: [], buttons: [], screenshotDataUrl: '' };
                 } catch (err) {
-                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', screenshotDataUrl: '', error: err.message };
+                    return { ok: false, url: 'nora://newtab', title: 'NORA Tab', text: '', selection: '', metadata: '', headings: [], quizOptions: [], forms: [], buttons: [], screenshotDataUrl: '', error: err.message };
                 }
             });
         }
@@ -2881,6 +3153,10 @@ class IPCHandlers {
                 return await vpnManager.testConnection(host, port);
             });
 
+            this.handle("vpn:verify-provider", async (_, targetIp = 'myip') => {
+                return await vpnManager.verifyIpWithInternetData(targetIp);
+            });
+
             this.handle("vpn:get-client-public-key", () => {
                 return vpnManager.getClientPublicKey();
             });
@@ -2930,6 +3206,35 @@ class IPCHandlers {
         // NORA GOOGLE OAUTH 2.0 (PKCE) ACCOUNT HANDLERS
         // ==============================================================
         if (noraAuth) {
+            const syncActiveAccountSession = () => {
+                try {
+                    const { session } = require("electron");
+                    const part = noraAuth.getActivePartition();
+                    if (global.registerNoraOnPartition) {
+                        global.registerNoraOnPartition(part);
+                    }
+                    const nextSess = session.fromPartition(part);
+                    if (vpnManager && typeof vpnManager.registerSession === 'function') {
+                        vpnManager.registerSession(nextSess);
+                        if (vpnManager.status === 'connected' && typeof vpnManager.applyProxyToSession === 'function') {
+                            vpnManager.applyProxyToSession(nextSess).catch(() => {});
+                        }
+                    }
+                    if (viewManager && typeof viewManager.setAccountSession === 'function') {
+                        viewManager.setAccountSession(nextSess);
+                    }
+                    if (global.noraWindowContexts) {
+                        for (const wCtx of global.noraWindowContexts.values()) {
+                            if (wCtx && !wCtx.isNothingMode && wCtx.viewManager && wCtx.viewManager !== viewManager && typeof wCtx.viewManager.setAccountSession === 'function') {
+                                wCtx.viewManager.setAccountSession(nextSess);
+                            }
+                        }
+                    }
+                } catch (err) {
+                    console.warn('[NORA Auth] Session switch sync note:', err.message);
+                }
+            };
+
             this.handle("nora-auth:status", () => {
                 return noraAuth.getStatus();
             });
@@ -2937,7 +3242,8 @@ class IPCHandlers {
             this.handle("nora-auth:signin", async () => {
                 const res = await noraAuth.startGoogleOAuth('signin');
                 if (res && res.ok) {
-                    broadcast("nora-auth:updated", res.status || noraAuth.getStatus());
+                    syncActiveAccountSession();
+                    broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
                 }
                 return res;
             });
@@ -2945,29 +3251,59 @@ class IPCHandlers {
             this.handle("nora-auth:signup", async () => {
                 const res = await noraAuth.startGoogleOAuth('signup');
                 if (res && res.ok) {
-                    broadcast("nora-auth:updated", res.status || noraAuth.getStatus());
+                    syncActiveAccountSession();
+                    broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
                 }
                 return res;
             });
 
             this.handle("nora-auth:signout", () => {
                 const res = noraAuth.signOut();
-                broadcast("nora-auth:updated", res.status || noraAuth.getStatus());
+                syncActiveAccountSession();
+                broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
                 return res;
             });
 
-            this.handle("nora-auth:save-client-id", (_, clientId) => {
-                const res = noraAuth.saveClientId(clientId);
+            this.handle("nora-auth:local-signin", (_, payload) => {
+                const res = noraAuth.signInLocalAccount(payload || {});
                 if (res && res.ok) {
-                    broadcast("nora-auth:updated", res.status || noraAuth.getStatus());
+                    syncActiveAccountSession();
+                    broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
+                }
+                return res;
+            });
+
+            this.handle("nora-auth:switch-account", (_, email) => {
+                const res = noraAuth.switchAccount(email);
+                if (res && res.ok) {
+                    syncActiveAccountSession();
+                    broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
+                }
+                return res;
+            });
+
+            this.handle("nora-auth:remove-account", (_, email) => {
+                const res = noraAuth.removeAccount(email);
+                if (res && res.ok) {
+                    syncActiveAccountSession();
+                    broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
+                }
+                return res;
+            });
+
+            this.handle("nora-auth:save-client-id", (_, clientId, clientSecret) => {
+                const res = noraAuth.saveClientId(clientId, clientSecret);
+                if (res && res.ok) {
+                    broadcastAllWindows("nora-auth:updated", res.status || noraAuth.getStatus());
                 }
                 return res;
             });
         }
 
         // Open main shell panel from internal nora:// pages (e.g. Settings / New Tab)
-        this.handle("ui:open-panel", (_, payload) => {
-            broadcast("ui:open-panel", payload);
+        this.handle("ui:open-panel", (event, payload) => {
+            const ctx = getCtx(event);
+            broadcastCtx(ctx, "ui:open-panel", payload);
             return { ok: true };
         });
 

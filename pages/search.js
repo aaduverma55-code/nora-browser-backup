@@ -124,6 +124,64 @@ document.addEventListener('DOMContentLoaded', async () => {
         try { return new URL(url).hostname; } catch (_) { return url || ''; }
     };
 
+    const unwrapAndCleanUrl = (rawHref) => {
+        let href = String(rawHref || '').trim().replace(/&amp;/g, '&');
+        if (!href) return '';
+        if (href.startsWith('//')) href = `https:${href}`;
+        if (/^\/?l\/\?/i.test(href)) href = `https://duckduckgo.com/${href.replace(/^\//, '')}`;
+        for (let hop = 0; hop < 3; hop++) {
+            let nextHref = '';
+            try {
+                if (/bing\.com\/ck\/a/i.test(href)) {
+                    const uMatch = href.match(/[?&]u=([^&]+)/i);
+                    if (uMatch && uMatch[1]) {
+                        const rawU = uMatch[1];
+                        if (/^a1/i.test(rawU)) {
+                            let b64 = decodeURIComponent(rawU.slice(2)).replace(/-/g, '+').replace(/_/g, '/');
+                            while (b64.length % 4 !== 0) b64 += '=';
+                            const decoded = atob(b64);
+                            if (/^https?:\/\//i.test(decoded)) nextHref = decoded;
+                        } else {
+                            const dec = decodeURIComponent(rawU);
+                            if (/^https?:\/\//i.test(dec)) nextHref = dec;
+                        }
+                    }
+                }
+                if (!nextHref && /[?&]uddg=/i.test(href)) {
+                    const uddg = href.match(/[?&]uddg=([^&]+)/i);
+                    if (uddg && uddg[1]) {
+                        const dec = decodeURIComponent(uddg[1]);
+                        if (/^https?:\/\//i.test(dec)) nextHref = dec;
+                    }
+                }
+                if (!nextHref && /google\.[^/]+\/url/i.test(href)) {
+                    const gm = href.match(/[?&](?:q|url)=([^&]+)/i);
+                    if (gm && gm[1]) {
+                        const dec = decodeURIComponent(gm[1]);
+                        if (/^https?:\/\//i.test(dec)) nextHref = dec;
+                    }
+                }
+            } catch (_) {}
+            if (nextHref && nextHref !== href) {
+                href = nextHref;
+            } else {
+                break;
+            }
+        }
+        if (!/^https?:\/\//i.test(href)) return '';
+        try {
+            const u = new URL(href);
+            const host = u.hostname.toLowerCase().replace(/^www\./, '');
+            const p = (u.pathname || '/').toLowerCase();
+            if (host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com')) return '';
+            if ((host === 'bing.com' || host.endsWith('.bing.com')) && (p.startsWith('/ck') || p.startsWith('/search'))) return '';
+            if ((host === 'google.com' || host.endsWith('.google.com')) && (p === '/search' || p === '/url')) return '';
+        } catch (_) {
+            return '';
+        }
+        return href;
+    };
+
     const formatSiteAndBreadcrumb = (url) => {
         try {
             const u = new URL(url);
@@ -141,7 +199,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     let activeSpeakBtn = null;
     const stopSpeaking = () => {
         if (activeAudio) {
-            try { activeAudio.pause(); } catch (_) {}
+            try {
+                activeAudio.onended = null;
+                activeAudio.onerror = null;
+                activeAudio.pause();
+                activeAudio.currentTime = 0;
+                activeAudio.removeAttribute('src');
+            } catch (_) {}
             activeAudio = null;
         }
         if (window.speechSynthesis) {
@@ -161,28 +225,41 @@ document.addEventListener('DOMContentLoaded', async () => {
                 stopSpeaking();
                 return;
             }
-            const raw = String(getText() || '').replace(/[#*_`|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+            const raw = String(getText() || '')
+                .replace(/【[^】]*】/g, ' ')
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1')
+                .replace(/https?:\/\/\S+/g, ' ')
+                .replace(/[#*_`|\[\]—–]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
             if (!raw) return;
             stopSpeaking();
             activeSpeakBtn = btn;
             btn.classList.add('speaking');
             btn.textContent = '⏹ Stop';
 
+            const isHindi = /[\u0900-\u097F]/.test(raw);
             if (bridge.speakNeural) {
                 try {
-                    const res = await bridge.speakNeural(raw.slice(0, 1200), {});
-                    if (res && res.ok && res.audioBase64 && activeSpeakBtn === btn) {
-                        const audio = new Audio(`data:${res.mimeType || 'audio/mpeg'};base64,${res.audioBase64}`);
+                    const res = await bridge.speakNeural(raw.slice(0, 1200), { speedRate: 1.18 });
+                    const b64 = res && (res.audioBase64 || res.base64);
+                    if (res && res.ok && typeof b64 === 'string' && b64.trim().length >= 16 && activeSpeakBtn === btn) {
+                        const audio = new Audio(`data:${res.mimeType || 'audio/mpeg'};base64,${b64}`);
+                        audio.playbackRate = res.playbackRate || 1.18;
                         activeAudio = audio;
                         audio.onended = () => stopSpeaking();
                         audio.onerror = () => stopSpeaking();
-                        await audio.play();
-                        return;
+                        if (audio.src) {
+                            await audio.play();
+                            return;
+                        }
                     }
                 } catch (_) {}
             }
             if (window.speechSynthesis && activeSpeakBtn === btn) {
                 const utter = new SpeechSynthesisUtterance(raw.slice(0, 1200));
+                utter.lang = isHindi ? 'hi-IN' : 'en-IN';
+                utter.rate = 1.18;
                 utter.onend = () => stopSpeaking();
                 utter.onerror = () => stopSpeaking();
                 window.speechSynthesis.speak(utter);
@@ -230,15 +307,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         const res = await bridge.noraSearchWeb(query, cat, pageNum).catch(() => null);
         const list = (res && Array.isArray(res.results)) ? res.results : [];
         if (cat === 'all' && pageNum === 1 && res && Array.isArray(res.previewImages)) {
-            previewImagesCache = res.previewImages;
+            previewImagesCache = res.previewImages
+                .map(p => ({ ...p, url: unwrapAndCleanUrl(p.url) || p.imageUrl || '' }))
+                .filter(p => Boolean(p.url));
         }
         if (!tabSeenUrls[cat]) tabSeenUrls[cat] = new Set();
         const fresh = [];
         for (const item of list) {
-            const normUrl = String(item.url || '').replace(/\/+$/, '');
+            const cleanTarget = cat === 'maps' ? String(item.url || '') : unwrapAndCleanUrl(item.url);
+            const normUrl = String(cleanTarget || '').replace(/\/+$/, '');
             if (!normUrl || tabSeenUrls[cat].has(normUrl)) continue;
             tabSeenUrls[cat].add(normUrl);
-            fresh.push(item);
+            fresh.push({ ...item, url: cleanTarget });
         }
         if (pageNum === 1) {
             tabCache[cat] = fresh;
@@ -519,6 +599,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             aiHistory.push({ role: 'user', content: q }, { role: 'assistant', content: ans });
         });
     }
+
+    document.addEventListener('click', (e) => {
+        const anchor = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+        if (!anchor || anchor.classList.contains('ns-map-place-link')) return;
+        const rawHref = anchor.getAttribute('href') || '';
+        if (!rawHref || /^nora:\/\//i.test(rawHref)) return;
+        const cleanHref = unwrapAndCleanUrl(rawHref);
+        e.preventDefault();
+        if (!cleanHref) return;
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+            window.open(cleanHref, '_blank', 'noopener');
+        } else {
+            window.location.assign(cleanHref);
+        }
+    });
 
     if (!query) {
         if (aiBody) aiBody.textContent = 'Type a query above to search the web with NORA AI + live web results.';

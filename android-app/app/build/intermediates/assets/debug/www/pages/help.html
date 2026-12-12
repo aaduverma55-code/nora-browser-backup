@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Help &amp; Feedback — NORA Browser</title>
+    <style>
+        :root {
+            --hf-bg: #070b14;
+            --hf-card: rgba(15, 23, 42, 0.84);
+            --hf-border: rgba(56, 189, 248, 0.24);
+            --hf-accent: #38bdf8;
+            --hf-text: #f1f5f9;
+            --hf-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at 18% 0%, rgba(14, 165, 233, 0.14), transparent 48%), var(--hf-bg);
+            color: var(--hf-text);
+            min-height: 100vh;
+            padding: 24px 32px 64px;
+        }
+        .hf-container { width: 100%; max-width: 980px; margin: 0 auto; }
+        .hf-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .hf-brand { display: flex; align-items: center; gap: 10px; }
+        .hf-brand h1 { font-size: 20px; font-weight: 800; color: #e0f2fe; }
+        .hf-brand span { font-size: 12px; color: var(--hf-muted); }
+        .hf-tabs {
+            display: flex;
+            gap: 8px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+            margin-bottom: 22px;
+        }
+        .hf-tab-btn {
+            background: transparent;
+            border: none;
+            border-bottom: 2.5px solid transparent;
+            color: var(--hf-muted);
+            font-size: 14px;
+            font-weight: 600;
+            padding: 10px 16px;
+            cursor: pointer;
+        }
+        .hf-tab-btn:hover { color: #e2e8f0; }
+        .hf-tab-btn.active { color: var(--hf-accent); border-bottom-color: var(--hf-accent); }
+        .hf-panel { display: none; }
+        .hf-panel.active { display: block; }
+        .hf-card {
+            background: var(--hf-card);
+            border: 1px solid var(--hf-border);
+            border-radius: 14px;
+            padding: 20px;
+            margin-bottom: 18px;
+        }
+        .hf-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+        .hf-field label { font-size: 12.5px; font-weight: 600; color: #cbd5e1; }
+        .hf-input, .hf-select, .hf-textarea {
+            background: rgba(2, 6, 23, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 10px;
+            padding: 10px 12px;
+            color: #f8fafc;
+            font-size: 13.5px;
+            font-family: inherit;
+            outline: none;
+        }
+        .hf-input:focus, .hf-select:focus, .hf-textarea:focus { border-color: var(--hf-accent); }
+        .hf-textarea { min-height: 115px; resize: vertical; }
+        .hf-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .hf-btn-primary {
+            background: linear-gradient(135deg, #38bdf8, #0284c7);
+            color: #020617;
+            border: none;
+            border-radius: 999px;
+            padding: 9px 18px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .hf-btn-secondary {
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.34);
+            color: #bae6fd;
+            border-radius: 999px;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .hf-btn-secondary:hover { background: rgba(56, 189, 248, 0.26); color: #ffffff; }
+        .hf-thumb-wrap {
+            display: none;
+            align-items: center;
+            gap: 12px;
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 10px;
+            background: rgba(2, 6, 23, 0.65);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+        }
+        .hf-thumb-wrap img {
+            width: 140px;
+            height: 82px;
+            object-fit: cover;
+            border-radius: 6px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+        }
+        .hf-status {
+            margin-top: 12px;
+            font-size: 12.5px;
+            color: #6ee7b7;
+            min-height: 18px;
+        }
+        .hf-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+        .hf-mini-card {
+            background: var(--hf-card);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+        .hf-mini-card h3 { font-size: 14px; color: #7dd3fc; margin-bottom: 6px; }
+        .hf-mini-card p { font-size: 12.5px; color: #cbd5e1; line-height: 1.5; }
+        .hf-kbd {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #bae6fd;
+            font-size: 11px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <div class="hf-container">
+        <header class="hf-header">
+            <div class="hf-brand">
+                <img src="nora://newtab/assets/nora-wolf.svg" onerror="this.style.display='none'" alt="" width="30" height="30">
+                <div>
+                    <h1>Help &amp; Feedback Center</h1>
+                    <span>NORA Browser Support • aaduverma55@gmail.com</span>
+                </div>
+            </div>
+        </header>
+
+        <nav class="hf-tabs" id="hf-tabs">
+            <button type="button" class="hf-tab-btn active" data-tab="feedback">Send Feedback</button>
+            <button type="button" class="hf-tab-btn" data-tab="shortcuts">Help &amp; Shortcuts</button>
+            <button type="button" class="hf-tab-btn" data-tab="about">About NORA</button>
+        </nav>
+
+        <!-- TAB 1: SEND FEEDBACK -->
+        <section class="hf-panel active" id="panel-feedback">
+            <div class="hf-card">
+                <div class="hf-field">
+                    <label for="hf-category">Category</label>
+                    <select class="hf-select" id="hf-category">
+                        <option value="Bug / Glitch">Bug / Glitch</option>
+                        <option value="Page Not Loading">Page Not Loading</option>
+                        <option value="NORA AI / Search Issue">NORA AI / Search Issue</option>
+                        <option value="Feature Suggestion">Feature Suggestion</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="hf-field">
+                    <label for="hf-tester">Your Name / Contact (Optional)</label>
+                    <input type="text" class="hf-input" id="hf-tester" placeholder="e.g. Aditya / tester@example.com">
+                </div>
+                <div class="hf-field">
+                    <label for="hf-desc">Describe the Issue or Feedback</label>
+                    <textarea class="hf-textarea" id="hf-desc" placeholder="What happened, what did you expect, and how can we reproduce it?"></textarea>
+                </div>
+                <div class="hf-field">
+                    <div class="hf-row">
+                        <button type="button" class="hf-btn-secondary" id="btn-hf-screenshot">📸 Attach Screenshot</button>
+                        <label style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;">
+                            <input type="checkbox" id="chk-hf-sysinfo" checked>
+                            <span>Include Auto System &amp; Browser Info</span>
+                        </label>
+                    </div>
+                    <div class="hf-thumb-wrap" id="hf-thumb-wrap">
+                        <img id="hf-thumb-img" src="" alt="Screenshot preview">
+                        <div>
+                            <div style="font-size:12.5px;font-weight:600;color:#e2e8f0;">Screenshot Captured</div>
+                            <div id="hf-thumb-path" style="font-size:11px;color:#94a3b8;word-break:break-all;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="hf-row" style="margin-top: 16px;">
+                    <button type="button" class="hf-btn-primary" id="btn-hf-gmail">Send via Gmail</button>
+                    <button type="button" class="hf-btn-secondary" id="btn-hf-mailto">Open Default Mail App</button>
+                    <button type="button" class="hf-btn-secondary" id="btn-hf-copy">Copy Full Report</button>
+                </div>
+                <div class="hf-status" id="hf-status"></div>
+            </div>
+        </section>
+
+        <!-- TAB 2: HELP & SHORTCUTS -->
+        <section class="hf-panel" id="panel-shortcuts">
+            <div class="hf-grid">
+                <div class="hf-mini-card">
+                    <h3>NORA Search &amp; AI Mode</h3>
+                    <p>Search directly from the address bar or New Tab, or click <strong>✧ NORA AI</strong> for grounded answers with clickable Sources and follow-up Q&amp;A.</p>
+                </div>
+                <div class="hf-mini-card">
+                    <h3>Split Screen <span class="hf-kbd">Ctrl+\</span></h3>
+                    <p>View two tabs side-by-side. Click either pane to focus it for the address bar, swap panes, or exit split mode anytime.</p>
+                </div>
+                <div class="hf-mini-card">
+                    <h3>Nothing Window <span class="hf-kbd">Ctrl+Shift+N</span></h3>
+                    <p>Opens a private ephemeral Nothing Window with zero browsing history, cookies, or disk cache persisted.</p>
+                </div>
+                <div class="hf-mini-card">
+                    <h3>Bookmarks <span class="hf-kbd">Ctrl+Shift+O</span></h3>
+                    <p>Click the address bar star (<span class="hf-kbd">Ctrl+D</span>) to save/remove pages or open the full Bookmarks manager.</p>
+                </div>
+                <div class="hf-mini-card">
+                    <h3>In-Page Translate &amp; Notes</h3>
+                    <p>Use the toolbar Translate icon to translate the current page in-place without leaving the tab, and Quick Notes for instant pendrive notes.</p>
+                </div>
+                <div class="hf-mini-card">
+                    <h3>Ask NORA Voice &amp; Screen</h3>
+                    <p>Use the toolbar <strong>Ask NORA</strong> panel for quick questions, Male/Female/Haryanvi neural voices, or screen quiz/page help.</p>
+                </div>
+            </div>
+
+            <div class="hf-card">
+                <h3 style="font-size:15px;color:#e0f2fe;margin-bottom:10px;">1-Click Quick Fix Tools</h3>
+                <div class="hf-row">
+                    <button type="button" class="hf-btn-secondary" id="btn-fix-cache">Clear Cache</button>
+                    <button type="button" class="hf-btn-secondary" id="btn-fix-bounds">Reset View Bounds</button>
+                    <button type="button" class="hf-btn-secondary" id="btn-fix-diag">Export Diagnostic Log</button>
+                </div>
+                <div class="hf-status" id="hf-fix-status"></div>
+            </div>
+        </section>
+
+        <!-- TAB 3: ABOUT NORA -->
+        <section class="hf-panel" id="panel-about">
+            <div class="hf-card">
+                <h2 style="font-size:18px;color:#e0f2fe;margin-bottom:8px;">NORA Browser v1.0.0</h2>
+                <p style="font-size:14px;color:#cbd5e1;line-height:1.65;">
+                    <strong>Created by:</strong> Aditya Verma<br>
+                    <strong>Support &amp; Feedback Email:</strong> <a href="mailto:aaduverma55@gmail.com" style="color:#38bdf8;">aaduverma55@gmail.com</a><br>
+                    <strong>Storage Architecture:</strong> 100% Pendrive-Only Storage (zero C: drive writes) &amp; 0% heavy local AI load.
+                </p>
+            </div>
+        </section>
+    </div>
+    <script src="help.js"></script>
+</body>
+</html>

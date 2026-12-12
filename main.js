@@ -60,13 +60,17 @@ try {
 
 // Fast 8GB RAM & GPU tuning + strict pendrive disk-cache lock
 try {
+    app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
     app.commandLine.appendSwitch('enable-gpu-rasterization');
     app.commandLine.appendSwitch('enable-zero-copy');
     app.commandLine.appendSwitch('ignore-gpu-blocklist');
     app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess,ParallelDownloading,BackForwardCache');
     app.commandLine.appendSwitch('disable-background-timer-throttling');
+    app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
     app.commandLine.appendSwitch('disk-cache-dir', path.join(pendriveSessionData, 'Cache'));
     app.commandLine.appendSwitch('disk-cache-size', String(128 * 1024 * 1024));
+    const chromeVer = (process.versions && process.versions.chrome) ? process.versions.chrome : '130.0.0.0';
+    app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`;
 } catch (_) {}
 
 // ==========================================
@@ -190,6 +194,9 @@ function setupNoraProtocol() {
             if (pathname.startsWith('/')) {
                 pathname = pathname.slice(1);
             }
+            if (pathname.endsWith('/')) {
+                pathname = pathname.slice(0, -1);
+            }
 
             // Map internal pages: newtab, search, help, history, bookmarks, downloads, settings, about
             const knownPages = ['newtab', 'search', 'help', 'history', 'bookmarks', 'downloads', 'settings', 'about', 'vpn-admin'];
@@ -261,11 +268,20 @@ function setupNoraProtocol() {
             if (partSess && partSess.protocol && !partSess.protocol.isProtocolHandled('nora')) {
                 partSess.protocol.handle('nora', handleNoraRequest);
             }
+            if (partSess && app && app.userAgentFallback && typeof partSess.setUserAgent === 'function') {
+                partSess.setUserAgent(app.userAgentFallback);
+            }
+            if (partSess && typeof partSess.setDownloadPath === 'function') {
+                try { partSess.setDownloadPath(pendriveDownloadsDir); } catch (_) {}
+            }
             if (privacyManager && partSess) {
                 privacyManager.attachToSession(partSess);
             }
             if (adBlocker && partSess) {
                 adBlocker.attachToSession(partSess, { privacyManager });
+            }
+            if (vpnManager && typeof vpnManager.registerSession === 'function' && partSess) {
+                vpnManager.registerSession(partSess);
             }
         } catch (e) {
             console.warn('Could not register nora protocol on partition:', partitionStr, e.message);
@@ -302,6 +318,7 @@ async function initializeApp() {
     const noraChatStore = new NoraChatStore();
     const noraAuth = new NoraAuth({
         userDataDir: pendriveUserData,
+        dataDir: process.env.NORA_DATA_DIR || path.join(__dirname, 'data'),
         getParentWindow: () => windowManager.getMainWindow()
     });
 
@@ -327,6 +344,34 @@ async function initializeApp() {
     mediaManager = new MediaManager();
 
     // 3d. PLAN D Privacy, Security & Productivity Managers
+    // Configure Chrome-equivalent DoH, clean Chrome User-Agent, and direct proxy on startup (VPN OFF)
+    try {
+        app.configureHostResolver({
+            enableBuiltInDns: true,
+            secureDnsMode: 'automatic',
+            secureDnsServers: [
+                'https://cloudflare-dns.com/dns-query',
+                'https://dns.google/dns-query'
+            ]
+        });
+    } catch (e) {
+        console.warn('[NORA DNS] configureHostResolver warning:', e.message);
+    }
+
+    try {
+        const rawUa = session.defaultSession.getUserAgent() || '';
+        const chromeMatch = rawUa.match(/Chrome\/[\d.]+/);
+        const chromeToken = chromeMatch ? chromeMatch[0] : 'Chrome/130.0.0.0';
+        const cleanChromeUa = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ${chromeToken} Safari/537.36`;
+        app.userAgentFallback = cleanChromeUa;
+        session.defaultSession.setUserAgent(cleanChromeUa);
+        session.defaultSession.setProxy({ mode: 'direct' })
+            .then(() => session.defaultSession.closeAllConnections())
+            .catch(() => {});
+    } catch (e) {
+        console.warn('[NORA Net] UA/Proxy init warning:', e.message);
+    }
+
     try {
         session.defaultSession.setDownloadPath(pendriveDownloadsDir);
     } catch (_) {}
@@ -347,6 +392,27 @@ async function initializeApp() {
             }
         }
     });
+    app.on('session-created', (sess) => {
+        if (!sess || sess === session.defaultSession) return;
+        try {
+            const storagePath = typeof sess.getStoragePath === 'function' ? String(sess.getStoragePath() || '') : '';
+            const isGoogleAuthPartition = /nora-google-auth$/i.test(storagePath);
+            if (!isGoogleAuthPartition) {
+                if (app && app.userAgentFallback && typeof sess.setUserAgent === 'function') {
+                    sess.setUserAgent(app.userAgentFallback);
+                }
+                if (typeof sess.setDownloadPath === 'function') {
+                    try { sess.setDownloadPath(pendriveDownloadsDir); } catch (_) {}
+                }
+                if (typeof global.installNoraPermissions === 'function') {
+                    global.installNoraPermissions(sess);
+                }
+                if (privacyManager) privacyManager.attachToSession(sess);
+                if (adBlocker) adBlocker.attachToSession(sess, { privacyManager });
+            }
+            if (vpnManager && typeof vpnManager.registerSession === 'function') vpnManager.registerSession(sess);
+        } catch (_) {}
+    });
     cookieManager = new CookieManager(session.defaultSession);
     securityCenter = new SecurityCenter();
     passwordManager = new PasswordManager();
@@ -365,6 +431,41 @@ async function initializeApp() {
     // 4. Security & permissions
     permissionManager = new PermissionManager();
     permissionManager.setup();
+    try {
+        const micPerms = new Set(['media', 'audioCapture', 'microphone', 'speaker']);
+        const installMicSessionHandlers = (targetSess) => {
+            if (!targetSess) return;
+            if (typeof targetSess.setPermissionRequestHandler === 'function') {
+                targetSess.setPermissionRequestHandler((webContents, permission, callback, details) => {
+                    if (micPerms.has(permission)) {
+                        callback(true);
+                        return;
+                    }
+                    const url = webContents && !webContents.isDestroyed() && webContents.getURL ? webContents.getURL() : '';
+                    const originDecision = permissionManager.getOriginPermission(url, permission);
+                    if (originDecision === 'allow') { callback(true); return; }
+                    if (originDecision === 'block') { callback(false); return; }
+                    callback(permissionManager.getPermission(permission));
+                });
+            }
+            if (typeof targetSess.setPermissionCheckHandler === 'function') {
+                targetSess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+                    if (micPerms.has(permission)) return true;
+                    const url = (webContents && !webContents.isDestroyed() && webContents.getURL)
+                        ? webContents.getURL()
+                        : (requestingOrigin || '');
+                    const originDecision = permissionManager.getOriginPermission(url, permission);
+                    if (originDecision === 'allow') return true;
+                    if (originDecision === 'block') return false;
+                    return permissionManager.getPermission(permission);
+                });
+            }
+        };
+        global.installNoraPermissions = installMicSessionHandlers;
+        installMicSessionHandlers(session.defaultSession);
+    } catch (permErr) {
+        console.warn('[NORA Mic Permission] Setup note:', permErr && permErr.message ? permErr.message : permErr);
+    }
     securityManager = new SecurityManager();
 
     // 5. Tab & Search engines
@@ -381,6 +482,9 @@ async function initializeApp() {
     pwaManager = new PWAManager();
     updateManager = new UpdateManager();
     vpnManager = new VPNManager({ session: session.defaultSession });
+    if (typeof vpnManager.registerSession === 'function') {
+        vpnManager.registerSession(session.defaultSession);
+    }
 
     // Handle authenticated proxy logins cleanly
     app.on('login', (event, webContents, authenticationResponseDetails, authInfo, callback) => {
@@ -404,14 +508,42 @@ async function initializeApp() {
         console.warn('[NORA] VPN Backend init note:', err.message);
     }
 
-    // 6. View & Navigation managers (instantiated before window)
+    // 6. View & Navigation managers (instantiated before window, bound to active NORA account partition)
+    const initialAccountPartition = noraAuth.getActivePartition();
+    if (global.registerNoraOnPartition) {
+        global.registerNoraOnPartition(initialAccountPartition);
+    }
+    const activeAccountSession = session.fromPartition(initialAccountPartition);
+
     viewManager = new ViewManager(
         () => windowManager.getMainWindow(),
         tabManager,
-        historyManager
+        historyManager,
+        null,
+        { session: activeAccountSession }
     );
     if (typeof viewManager.setAdBlocker === 'function') {
         viewManager.setAdBlocker(adBlocker);
+    }
+    if (typeof viewManager.setVpnManager === 'function') {
+        viewManager.setVpnManager(vpnManager);
+    }
+    if (typeof viewManager.setShortcutManager === 'function') {
+        viewManager.setShortcutManager(shortcutManager);
+    }
+    if (vpnManager && typeof vpnManager.setSessionCollector === 'function') {
+        vpnManager.setSessionCollector(() => {
+            const collected = new Set(viewManager.getAllTabSessions ? viewManager.getAllTabSessions() : []);
+            if (global.noraWindowContexts) {
+                for (const wCtx of global.noraWindowContexts.values()) {
+                    if (wCtx && wCtx.session) collected.add(wCtx.session);
+                    if (wCtx && wCtx.viewManager && typeof wCtx.viewManager.getAllTabSessions === 'function') {
+                        for (const s of wCtx.viewManager.getAllTabSessions()) collected.add(s);
+                    }
+                }
+            }
+            return Array.from(collected);
+        });
     }
 
     performanceOptimizer = new PerformanceOptimizer({ tabManager, settingsManager, viewManager });
@@ -490,6 +622,12 @@ async function initializeApp() {
             }
             if (privacyManager) privacyManager.attachToSession(winSession);
             if (adBlocker) adBlocker.attachToSession(winSession, { privacyManager });
+        } else {
+            const part = noraAuth.getActivePartition();
+            if (global.registerNoraOnPartition) {
+                global.registerNoraOnPartition(part);
+            }
+            winSession = session.fromPartition(part);
         }
 
         const winTabs = new TabManager();
@@ -501,6 +639,9 @@ async function initializeApp() {
             { session: winSession, isNothingMode: isNothing }
         );
         if (adBlocker) winViewManager.setAdBlocker(adBlocker);
+        if (vpnManager && typeof winViewManager.setVpnManager === 'function') winViewManager.setVpnManager(vpnManager);
+        if (shortcutManager && typeof winViewManager.setShortcutManager === 'function') winViewManager.setShortcutManager(shortcutManager);
+        if (vpnManager && winSession) vpnManager.registerSession(winSession);
         winViewManager.attachWindowEvents(win);
         const winNav = new NavigationManager(() => winViewManager.getActiveWebContents(), searchManager);
 
@@ -529,6 +670,9 @@ async function initializeApp() {
         win.on('closed', () => {
             winViewManager.destroyAllViews();
             global.noraWindowContexts.delete(win.id);
+            if (noraAI && typeof noraAI.clearWindowChats === 'function') {
+                try { noraAI.clearWindowChats(win.id); } catch (_) {}
+            }
             if (winSession) {
                 winSession.clearStorageData().catch(() => {});
                 winSession.clearCache().catch(() => {});
@@ -553,10 +697,13 @@ async function initializeApp() {
         closeTab: () => {
             const active = tabManager.getActiveTab();
             if (active) {
-                viewManager.closeView(active.id);
                 tabManager.closeTab(active.id);
+                viewManager.closeView(active.id);
+                const nextActive = tabManager.getActiveTab();
+                if (nextActive) viewManager.switchView(nextActive.id);
                 if (mainWindow && !mainWindow.isDestroyed()) {
                     mainWindow.webContents.send('tab:closed', active.id);
+                    if (nextActive) mainWindow.webContents.send('tab:switched', nextActive);
                 }
             }
         },
@@ -584,6 +731,10 @@ async function initializeApp() {
         if (!mainWindow.isDestroyed()) {
             mainWindow.webContents.send('tab:created', initialTab);
         }
+        try {
+            const { warmupPiperWorkers } = require('./modules/nora-tts');
+            if (typeof warmupPiperWorkers === 'function') warmupPiperWorkers();
+        } catch (_) {}
     });
 
     // 12. Periodic crash recovery state recording (every 5s)

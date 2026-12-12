@@ -1,0 +1,9 @@
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6InVzcl9iZTk3YWY5ZmJhNmE4MjI3IiwidXNlcm5hbWUiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTc5NTc5MzU0NzU4MH0.l_YcmeXfhsNvvcVDLSKYrP8zyt8pzP6rdIEKR8nJiDY",
+  "user": {
+    "id": "usr_be97af9fba6a8227",
+    "username": "admin",
+    "role": "admin"
+  },
+  "savedAt": "2026-11-26T15:32:27.580Z"
+}

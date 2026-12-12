@@ -1,8 +1,10 @@
 <resources>
     <style name="Theme.NORABrowser" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">#070B14</item>
-        <item name="colorPrimaryDark">#070B14</item>
+        <item name="colorPrimary">#0B1020</item>
+        <item name="colorPrimaryDark">#0B1020</item>
         <item name="colorAccent">#38BDF8</item>
-        <item name="android:windowBackground">#070B14</item>
+        <item name="android:windowBackground">#0B1020</item>
+        <item name="android:statusBarColor">#0B1020</item>
+        <item name="android:navigationBarColor">#0B1020</item>
     </style>
 </resources>

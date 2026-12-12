@@ -1,0 +1,57 @@
+[
+  {
+    "id": "ext_ublock_lite",
+    "name": "uBlock Lite Security Filter",
+    "version": "1.58.0",
+    "description": "Permission-based content blocker adhering strictly to Manifest V3 declarative rules.",
+    "manifestVersion": 3,
+    "permissions": [
+      "declarativeNetRequest",
+      "storage"
+    ],
+    "enabled": true,
+    "path": "D:\\nora brower\\extensions\\ublock-lite"
+  },
+  {
+    "id": "ext_dark_reader",
+    "name": "NORA Obsidian Theme Pro",
+    "version": "2.1.4",
+    "description": "High-contrast Obsidian Black inverted styles for all websites.",
+    "manifestVersion": 3,
+    "permissions": [
+      "activeTab",
+      "scripting",
+      "storage"
+    ],
+    "enabled": true,
+    "path": "D:\\nora brower\\extensions\\obsidian-pro"
+  },
+  {
+    "id": "ext_react_devtools",
+    "name": "React Developer Tools",
+    "version": "5.2.0",
+    "description": "Inspect React component trees, props, and states.",
+    "manifestVersion": 3,
+    "permissions": [
+      "tabs"
+    ],
+    "enabled": false,
+    "path": "D:\\nora brower\\extensions\\react-devtools"
+  },
+  {
+    "id": "ext_test_adblocker",
+    "name": "NORA AdShield Pro",
+    "version": "1.2.0",
+    "description": "Advanced ad and tracker blocking extension",
+    "manifestVersion": 3,
+    "permissions": [],
+    "path": "E:\\nora brower\\data\\test-repair-run\\extensions\\test-adblocker",
+    "iconPath": "",
+    "optionsUrl": "",
+    "popupUrl": "E:\\nora brower\\data\\test-repair-run\\extensions\\test-adblocker\\popup.html",
+    "homepageUrl": "",
+    "warnings": [],
+    "enabled": true,
+    "installedAt": "2026-11-26T16:16:10.381Z"
+  }
+]

@@ -1,0 +1,298 @@
+================================================================================
+NORA BROWSER — COMPLETE ALL-FILES GUIDE (DESKTOP + ANDROID)
+================================================================================
+Creator: Aditya Verma | Support Email: aaduverma55@gmail.com
+Workspace: E:\nora brower
+Note: Is file me har ek active file ka exact path, 1-line Hindi/Hinglish
+explanation, aur main functions/features ke exact line numbers diye gaye hain.
+================================================================================
+
+--------------------------------------------------------------------------------
+1. ROOT FILES (E:\nora brower\)
+--------------------------------------------------------------------------------
+- E:\nora brower\main.js (Lines 1-659)
+  Kya karta hai: Electron app ka main entry point; pendrive-only storage lock, DoH DNS, Chrome User-Agent, aur sabhi managers start karta hai.
+  Main lines: Lines 10-70 (Pendrive storage lock), Lines 183-275 (`setupNoraProtocol`), Lines 276-604 (`initializeApp` + Lines 330-356 DoH/Chrome UA/Direct Proxy).
+
+- E:\nora brower\preload.js (Lines 1-480)
+  Kya karta hai: Main window (`index.html`) aur `renderer.js` ke beech secure `window.noraAPI` IPC bridge deta hai.
+  Main lines: Lines 1-480 (Tabs, Navigation, Bookmarks, History, Downloads, VPN, AI, Notes, Vault, Auth APIs).
+
+- E:\nora brower\renderer.js (Lines 1-5783)
+  Kya karta hai: Desktop UI ke clicks, tab bar, address bar, zoom, VPN dashboard, Ask NORA drawer, Notes drawer, Auth modal, aur 3-dots menu handle karta hai.
+  Main lines: Lines 114-127 (`setOverlay` / `syncOverlayState`), Lines 189-233 (`updateMaximizeIcon` / `reportViewBounds`), Lines 272-528 (`loadTabs`, `renderTabs`, `updateActiveTabUI`).
+
+- E:\nora brower\index.html (Lines 1-1172)
+  Kya karta hai: Desktop browser ka main HTML shell (title bar, tabs, toolbar, Ask NORA, Notes, VPN modal, 3-dots menu).
+  Main lines: Lines 18-57 (Title bar & tabs), Lines 62-185 (Back/Fwd/Reload/Home, Omnibox, Zoom, VPN, Ask NORA, Sign In, Menu), Lines 305 (Notes list), Lines 346-415 (3-dots menu items), Lines 1005-1143 (VPN dashboard modal).
+
+- E:\nora brower\style.css (Lines 1-4732)
+  Kya karta hai: Desktop browser shell ke dark/light theme colors, glassmorphism, aur layout styles define karta hai.
+  Main lines: Lines 5-40 (`:root` color palette), Lines 56-95 (Window header & buttons), Lines 96-4732 (Toolbar, sidebars, AI/Notes/VPN modals).
+
+- E:\nora brower\package.json (Lines 1-20)
+  Kya karta hai: Project ka naam, version, main script (`main.js`), aur npm scripts/dependencies batata hai.
+
+- E:\nora brower\package-lock.json (Lines 1-1321)
+  Kya karta hai: Installed npm packages ke exact versions lock rakhta hai.
+
+- E:\nora brower\.gitignore (Lines 1-12)
+  Kya karta hai: Git commits me ignore hone wale folders (`node_modules`, `pendrive-store`, etc.) list karta hai.
+
+- E:\nora brower\BACKUP-NORA.bat (Lines 1-91)
+  Kya karta hai: NORA Browser project ka safe backup banane ke liye Windows batch script hai.
+
+- E:\nora brower\NORA-CODE-MAP.md (Lines 1-150)
+  Kya karta hai: Feature-wise code map aur quick-edit guide (Markdown format me).
+
+--------------------------------------------------------------------------------
+2. DESKTOP CORE MODULES (E:\nora brower\modules\) — All 45 Files
+--------------------------------------------------------------------------------
+- E:\nora brower\modules\window-manager.js (Lines 1-165)
+  Kya karta hai: Desktop `BrowserWindow` create, minimize, maximize, fullscreen, aur close handle karta hai.
+  Main lines: Line 16 (`WINDOW_CONFIG`), Line 40 (`createMainWindow`), Lines 100-138 (`minimizeWindow`, `maximizeWindow`, `toggleFullscreen`, `closeWindow`).
+
+- E:\nora brower\modules\view-manager.js (Lines 1-1443)
+  Kya karta hai: Har tab ka `WebContentsView`, bounds/resize sync, error/retry page, split-screen, aur pop-under blocking chalata hai.
+  Main lines: Line 14 (`isDecoyGooglePopup`), Lines 134-146 (`createView`), Lines 155-227 (loading/title/history), Lines 269-345 (`did-fail-load` + `render-process-gone`), Lines 447-496 (`setWindowOpenHandler`).
+
+- E:\nora brower\modules\view-preload.js (Lines 1-387)
+  Kya karta hai: `nora://` internal pages ko `window.noraPage` bridge deta hai aur Ctrl/Middle-click new-tab gesture track karta hai.
+  Main lines: Lines 7-335 (`nora://` bridge), Lines 336-368 (Password vault autofill), Lines 369-384 (Ctrl/Middle-click gesture).
+
+- E:\nora brower\modules\navigation.js (Lines 1-154)
+  Kya karta hai: Active tab me URL navigate, Back, Forward, Reload, Hard Reload, aur Stop actions chalata hai.
+  Main lines: Line 27 (`navigate`), Line 58 (`goBack`), Line 75 (`goForward`), Line 92 (`reload`), Line 100 (`hardReload`), Line 108 (`stop`).
+
+- E:\nora brower\modules\tabs.js (Lines 1-563)
+  Kya karta hai: Tabs create, close, switch, pin, lock, mute, duplicate, group, aur memory-discard manage karta hai.
+  Main lines: Line 6 (`TabManager`), Line 20 (`createTab`), Lines 61-85 (`getAllTabs`, `getTab`, `setActiveTab`).
+
+- E:\nora brower\modules\search.js (Lines 1-384)
+  Kya karta hai: Default search engines (`nora`, `google`, `bing`, `duckduckgo`, etc.), `@keywords`, aur search history manage karta hai.
+  Main lines: Lines 25-68 (`defaultEngines`), Line 94 (`setSearchEngine`), Line 122 (`getAllSearchEngines`).
+
+- E:\nora brower\modules\adblocker.js (Lines 1-348)
+  Kya karta hai: Built-in network-level ad/tracker blocking (`onBeforeRequest`), cosmetic CSS, aur YouTube ad-skipper chalata hai.
+  Main lines: Lines 12-103 (`AD_DOMAINS`, `AD_URL_PATTERNS`, `COSMETIC_CSS`), Line 165 (`getYouTubeAdSkipperScript`), Line 220 (`shouldBlock`), Line 311 (`attachToSession`).
+
+- E:\nora brower\modules\privacy-manager.js (Lines 1-410)
+  Kya karta hai: Tracker blocking, Do-Not-Track (DNT), GPC headers, aur third-party cookie blocking handle karta hai.
+  Main lines: Line 108 (`PrivacyManager`), Line 164 (`checkRequest`), Line 206 (`attachToSession`), Line 262 (`getPrivateSession`).
+
+- E:\nora brower\modules\security.js (Lines 1-109)
+  Kya karta hai: URL safety checks, permission check handler, aur basic popup/navigation protection deta hai.
+  Main lines: Line 20 (`isSafeURL`), Line 46 (`setupPermissions`), Line 73 (`setupPopupProtection`), Line 84 (`setupNavigationProtection`).
+
+- E:\nora brower\modules\security-center.js (Lines 1-450)
+  Kya karta hai: Suspicious/phishing websites detect karke warning page dikhata hai aur security events log karta hai.
+  Main lines: Line 26 (`SecurityCenter`), Line 83 (`logEvent`), Line 96 (`getEvents`).
+
+- E:\nora brower\modules\permissions.js (Lines 1-177)
+  Kya karta hai: Camera, mic, location, aur notifications ki site-wise permissions save/check karta hai.
+  Main lines: Line 25 (`loadPermissions`), Line 45 (`setPermission`), Line 68 (`setOriginPermission`).
+
+- E:\nora brower\modules\session-manager.js (Lines 1-370)
+  Kya karta hai: Open tabs ka session save/restore aur crash recovery handle karta hai.
+  Main lines: Line 57 (`saveSession`), Line 92 (`loadSession`), Line 127 (`saveCrashRecovery`), Line 145 (`restoreCrashRecovery`).
+
+- E:\nora brower\modules\ipc-handlers.js (Lines 1-2988)
+  Kya karta hai: Frontend UI aur main process ke beech saare `ipcMain.handle` aur `ipcMain.on` endpoints register karta hai.
+  Main lines: Line 31 (`registerAll`), Line 1936 (`vault:login-submitted`), Line 2571 (`BROWSER_UA`), Line 2978 (`removeAll`).
+
+- E:\nora brower\modules\error-handler.js (Lines 1-139)
+  Kya karta hai: App crashes aur renderer errors ko pendrive logs me record aur rotate karta hai.
+  Main lines: Line 39 (`log`), Line 68 (`rotateLogIfNeeded`), Line 91 (`setupGlobalHandlers`).
+
+- E:\nora brower\modules\history.js (Lines 1-148)
+  Kya karta hai: Visited websites ki history save, search, delete, aur clear karta hai.
+  Main lines: Line 24 (`loadHistory`), Line 42 (`addEntry`), Line 83 (`searchHistory`), Line 114 (`clearHistory`).
+
+- E:\nora brower\modules\bookmarks.js (Lines 1-190)
+  Kya karta hai: Bookmarks add, update, search, aur delete karke `nora-bookmarks.json` me save karta hai.
+  Main lines: Line 41 (`loadBookmarks`), Line 59 (`addBookmark`), Line 124 (`deleteBookmark`), Line 139 (`updateBookmark`).
+
+- E:\nora brower\modules\downloads.js (Lines 1-417)
+  Kya karta hai: File downloads track, categorize, aur scheduled/completed downloads manage karta hai.
+  Main lines: Line 41 (`setupDownloadFolder`), Line 49 (`categorizeFile`), Line 57 (`loadHistory`).
+
+- E:\nora brower\modules\settings.js (Lines 1-284)
+  Kya karta hai: Browser ke saare user settings load, merge, get/set, aur save karta hai.
+  Main lines: Line 156 (`deepMerge`), Line 177 (`load`), Line 207 (`get`), Line 224 (`set`), Line 256 (`save`).
+
+- E:\nora brower\modules\shortcuts.js (Lines 1-217)
+  Kya karta hai: Keyboard shortcuts validate, conflict-check, update, aur export/import karta hai.
+  Main lines: Line 51 (`getBindings`), Line 71 (`validateShortcut`), Line 111 (`updateBinding`), Line 136 (`resetDefaults`).
+
+- E:\nora brower\modules\menu.js (Lines 1-169)
+  Kya karta hai: Desktop application menu aur right-click context menu banata hai.
+  Main lines: Line 11 (`createMenu`), Line 143 (`createContextMenu`), Line 161 (`showContextMenu`).
+
+- E:\nora brower\modules\workspaces.js (Lines 1-200)
+  Kya karta hai: Alag-alag tab workspaces create, load, aur switch karta hai.
+  Main lines: Line 40 (`loadWorkspaces`), Line 58 (`saveWorkspaces`), Line 92 (`getActiveWorkspace`).
+
+- E:\nora brower\modules\split-screen.js (Lines 1-150)
+  Kya karta hai: Dual split-screen tabs ke bounds, ratio, aur orientation calculate karta hai.
+  Main lines: Line 16 (`enable`), Line 34 (`disable`), Line 42 (`setRatio`), Line 58 (`swapPanels`), Line 67 (`calculateBounds`).
+
+- E:\nora brower\modules\ai-assistant.js (Lines 1-204)
+  Kya karta hai: Ask NORA sidebar assistant ke messages aur local fallback replies handle karta hai.
+  Main lines: Line 36 (`configure`), Line 46 (`addMessage`), Line 102 (`generateLocalResponse`), Line 185 (`clearConversation`).
+
+- E:\nora brower\modules\nora-ai.js (Lines 1-923)
+  Kya karta hai: NORA AI chat history, Groq/API config, context linking, aur live web search integration chalata hai.
+  Main lines: Line 36 (`resolveConfigPath`), Line 83 (`loadConfig`), Line 192 (`getUserHistory`), Line 242 (`getInstantResponse`), Line 293 (`needsLiveWebSearch`).
+
+- E:\nora brower\modules\nora-chat-store.js (Lines 1-383)
+  Kya karta hai: NORA AI ke user profiles aur chat threads ko disk par store/load karta hai.
+  Main lines: Line 41 (`loadUsersState`), Line 63 (`getState`), Line 73 (`createOrSelectUser`).
+
+- E:\nora brower\modules\nora-tts.js (Lines 1-159)
+  Kya karta hai: NORA AI ke answers ko voice (Text-to-Speech) me bolne ke liye audio synthesize karta hai.
+  Main lines: Line 9 (`resolveVoiceProfile`), Line 39 (`synthesizeMsEdge`), Line 106 (`synthesizeGoogleNeural`), Line 138 (`synthesizeNeural`).
+
+- E:\nora brower\modules\nora-auth.js (Lines 1-360)
+  Kya karta hai: Google Sign In / Sign Up OAuth flow aur local account status manage karta hai.
+  Main lines: Line 58 (`loadConfig`), Line 91 (`loadAccount`), Line 122 (`getStatus`), Line 326 (`signOut`).
+
+- E:\nora brower\modules\theme-manager.js (Lines 1-212)
+  Kya karta hai: Built-in aur custom dark/light themes manage aur apply karta hai.
+  Main lines: Line 84 (`getAllPresets`), Line 103 (`applyTheme`), Line 115 (`saveCustomTheme`).
+
+- E:\nora brower\modules\backup-manager.js (Lines 1-303)
+  Kya karta hai: Settings, themes, bookmarks, notes, aur vault ka checksum-verified backup banata/restore karta hai.
+  Main lines: Line 56 (`createBackup`), Line 124 (`listBackups`), Line 175 (`restoreBackup`).
+
+- E:\nora brower\modules\reading-list.js (Lines 1-168)
+  Kya karta hai: Read-later articles ko save, list, aur remove karta hai.
+  Main lines: Line 23 (`loadItems`), Line 49 (`addItem`), Line 87 (`removeItem`).
+
+- E:\nora brower\modules\media-manager.js (Lines 1-95)
+  Kya karta hai: Tabs me chal rahe audio/video mute state aur media info track karta hai.
+  Main lines: Line 19 (`setTabMuted`), Line 29 (`toggleTabMute`), Line 44 (`updateMediaState`).
+
+- E:\nora brower\modules\cookie-manager.js (Lines 1-153)
+  Kya karta hai: Browser session ki cookies read, format, aur delete karta hai.
+  Main lines: Line 18 (`setSession`), Line 132 (`formatCookie`).
+
+- E:\nora brower\modules\password-manager.js (Lines 1-498)
+  Kya karta hai: Master password se encrypted Password Vault (`nora-vault.enc`) lock/unlock aur autofill karta hai.
+  Main lines: Line 33 (`isConfigured`), Line 59 (`setupMasterPassword`), Line 78 (`unlock`), Line 114 (`lock`).
+
+- E:\nora brower\modules\notes-manager.js (Lines 1-150)
+  Kya karta hai: Notes create, edit, delete, pin, aur Quick Note save karta hai.
+  Main lines: Line 24 (`loadNotes`), Line 61 (`getAll`), Line 89 (`create`), Line 106 (`update`), Line 123 (`delete`), Line 138 (`getQuickNote`).
+
+- E:\nora brower\modules\productivity.js (Lines 1-307)
+  Kya karta hai: Collections, task shortcuts, aur productivity tools manage karta hai.
+  Main lines: Line 33 (`loadCollections`), Line 53 (`loadTaskShortcuts`), Line 79 (`getCollections`).
+
+- E:\nora brower\modules\performance-monitor.js (Lines 1-202)
+  Kya karta hai: Storage usage, crash reports, aur error logs monitor karta hai.
+  Main lines: Line 28 (`recordCrash`), Line 135 (`getStorageUsage`), Line 167 (`getErrorLogs`).
+
+- E:\nora brower\modules\performance-optimizer.js (Lines 1-169)
+  Kya karta hai: 8GB RAM laptop ke liye startup benchmark aur memory saver monitor chalata hai.
+  Main lines: Line 65 (`markWindowReady`), Line 75 (`getStartupBenchmark`), Line 87 (`startMemorySaverMonitor`).
+
+- E:\nora brower\modules\extension-manager.js (Lines 1-290)
+  Kya karta hai: Chrome/Electron extensions ka catalog load, parse, aur manage karta hai.
+  Main lines: Line 31 (`loadCatalog`), Line 61 (`parseManifest`), Line 231 (`getAllExtensions`).
+
+- E:\nora brower\modules\pwa-manager.js (Lines 1-209)
+  Kya karta hai: Websites ko desktop PWA app ke roop me install/launch/uninstall karta hai.
+  Main lines: Line 102 (`installApp`), Line 136 (`launchApp`), Line 184 (`uninstallApp`).
+
+- E:\nora brower\modules\windows-integration.js (Lines 1-197)
+  Kya karta hai: Windows Jump List, desktop notifications, aur default browser/startup status handle karta hai.
+  Main lines: Line 24 (`setupJumpList`), Line 72 (`showNotification`), Line 98 (`isDefaultBrowser`), Line 147 (`setStartupStatus`).
+
+- E:\nora brower\modules\update-manager.js (Lines 1-263)
+  Kya karta hai: App version compare aur update package checksum verify karta hai.
+  Main lines: Line 51 (`getCurrentAppVersion`), Line 84 (`compareVersions`), Line 142 (`verifyPackageChecksum`).
+
+- E:\nora brower\modules\vpn-manager.js (Lines 1-709)
+  Kya karta hai: NORA VPN connect/disconnect, direct proxy reset, kill switch, aur keys manage karta hai.
+  Main lines: Line 101 (`initClientKeys`), Line 150 (`loadConfig`), Line 662 (`disconnect`), Line 695 (`engageKillSwitch`).
+
+- E:\nora brower\modules\wireguard-engine.js (Lines 1-306)
+  Kya karta hai: WireGuard VPN tunnel configuration aur Windows tunnel start/stop handle karta hai.
+  Main lines: Line 14 (`class WireGuardEngine` & tunnel lifecycle methods).
+
+- E:\nora brower\modules\vpn-client.js (Lines 1-194)
+  Kya karta hai: Local `vpn-backend` service se API calls karke tunnel status aur servers fetch karta hai.
+  Main lines: Line 9 (`class VPNClient` & backend HTTP client methods).
+
+- E:\nora brower\modules\offline-cache.js (Lines 1-120)
+  Kya karta hai: Visited webpages ka offline HTML snapshot save karta hai taaki internet na hone par page dikh sake.
+  Main lines: Line 19 (`isCacheableUrl`), Line 34 (`saveSnapshot`), Line 59 (`getFreshSnapshot`), Line 84 (`pruneIfNeeded`).
+
+--------------------------------------------------------------------------------
+3. DESKTOP BUILT-IN PAGES (E:\nora brower\pages\) & CSS (E:\nora brower\css\)
+--------------------------------------------------------------------------------
+- E:\nora brower\pages\newtab.html (Lines 1-165) — Start Page HTML: top bar (Line 15), hero & wolf logo (Line 39), search form (Line 49), shortcuts grid (Line 75), shortcut modal (Line 126).
+- E:\nora brower\pages\newtab.js (Lines 1-855) — Start Page JS: live clock/date (`updateDateTime` Line 138), theme/wallpaper (`applyTheme` Line 196), shortcuts & `+ Add Shortcut` (`renderShortcuts` Line 389, `openAddShortcutModal` Line 481).
+- E:\nora brower\pages\newtab.css (Lines 1-797) — Start Page dark/light styling aur shortcut cards CSS.
+- E:\nora brower\pages\search.html (Lines 1-554) — NORA Engine Search HTML: header (Line 490), search bar (Line 495), tabs bar (Line 501), AI card (Line 514), results list (Line 544).
+- E:\nora brower\pages\search.js (Lines 1-531) — NORA Engine Search JS: `fetchCategory` (Line 227), `renderSources` (Line 268), `renderWebList` (Line 326), `ensureAiAnswer` (Line 436), `switchCategory` (Line 462).
+- E:\nora brower\pages\settings.html (Lines 1-768) — Settings HTML: sidebar (Line 31), Appearance Studio (Line 154), Toolbar/Sidebar/Tabs/NewTab/AdBlocker (Lines 262-652).
+- E:\nora brower\pages\settings.js (Lines 1-1302) — Settings JS: `updateSettingsAdBlockerUI` (Line 150), `switchSection` (Line 238), `applyAndSaveNoraTheme` (Line 339), `initAppearanceStudio` (Line 395).
+- E:\nora brower\pages\bookmarks.html (Lines 1-92) & E:\nora brower\pages\bookmarks.js (Lines 1-248) — Bookmarks manager UI & logic (`refreshBookmarks` Line 72, `renderBookmarks` Line 81, `openEditModal` Line 169).
+- E:\nora brower\pages\history.html (Lines 1-93) & E:\nora brower\pages\history.js (Lines 1-294) — History manager UI & logic (`refreshHistory` Line 64, `renderHistory` Line 75).
+- E:\nora brower\pages\downloads.html (Lines 1-81) & E:\nora brower\pages\downloads.js (Lines 1-175) — Downloads manager UI & logic (`refreshDownloads` Line 55, `renderDownloads` Line 60).
+- E:\nora brower\pages\help.html (Lines 1-267) & E:\nora brower\pages\help.js (Lines 1-142) — Help & Feedback Center (`panel-feedback` Line 167, `panel-shortcuts` Line 213, `panel-about` Line 253, `buildFormattedReport` Line 47).
+- E:\nora brower\pages\about.html (Lines 1-107) — About NORA static info page.
+- E:\nora brower\pages\vpn-admin.html (Lines 1-160), vpn-admin.css (Lines 1-485), vpn-admin.js (Lines 1-290) — VPN Admin Console UI (`loadServers` Line 73, `renderTable` Line 106).
+- E:\nora brower\css\tabs.css (Lines 1-212) — Tab strip aur active tab styling.
+- E:\nora brower\css\sidebar.css (Lines 1-153) — Left/right sidebar styling.
+- E:\nora brower\css\settings.css (Lines 1-792) — `pages/settings.html` ki styling.
+- E:\nora brower\css\history.css (Lines 1-468) — `pages/history.html` ki styling.
+- E:\nora brower\css\bookmarks.css (Lines 1-465) — `pages/bookmarks.html` ki styling.
+- E:\nora brower\css\downloads.css (Lines 1-402) & dowloads.css (Lines 1-2) — `pages/downloads.html` ki styling.
+- E:\nora brower\css\newtab.css (Lines 1-850) — Background presets (`bg-navy`, `bg-midnight`, `bg-aurora`, etc.) aur New Tab styling.
+
+--------------------------------------------------------------------------------
+4. ASSETS, DATA & SCRIPTS (E:\nora brower\assets\, data\, scripts\)
+--------------------------------------------------------------------------------
+- E:\nora brower\assets\nora-wolf.svg (2,753 bytes) & nora-wolf-mono.svg (2,701 bytes) — Geometric wolf SVG logos.
+- E:\nora brower\assets\nora-logo.svg (4,083 bytes), nora-logo-dark.svg (4,083 bytes), nora-logo-light.svg (4,013 bytes), nora-app-icon.svg (3,602 bytes) — NORA horizontal/app SVG logos.
+- E:\nora brower\assets\nora-wolf.png (64,369 bytes), nora-icon.png (296,678 bytes), nora-icon.ico (96,858 bytes) — Raster PNG & Windows ICO app icons.
+- E:\nora brower\data\nora-ai.json (Lines 1-32) — NORA AI provider config & API key settings.
+- E:\nora brower\data\nora-auth.json (Lines 1-4) — Google OAuth / NORA account config.
+- E:\nora brower\data\nora-settings.json (Lines 1-22) — Saved browser settings JSON.
+- E:\nora brower\data\nora-bookmarks.json (Lines 1-8) — Saved bookmarks JSON.
+- E:\nora brower\data\nora-history.json (Lines 1-1) — Saved browsing history JSON.
+- E:\nora brower\data\nora-search-history.json (Lines 1-8) — Saved search history JSON.
+- E:\nora brower\data\nora-notes.json (Lines 1-32) & nora-quicknote.txt (Lines 1-1) — Saved notes & quicknote text.
+- E:\nora brower\data\nora-vault.enc (297 bytes) — AES-encrypted Password Vault data.
+- E:\nora brower\data\nora-vpn.json (Lines 1-19) & vpn-auth.json (Lines 1-9) — VPN settings & auth tokens.
+- E:\nora brower\data\nora-privacy.json (Lines 1-25) — Privacy shield settings.
+- E:\nora brower\data\nora-pwas.json (Lines 1-35) — Installed PWAs list.
+- E:\nora brower\data\nora-workspaces.json (Lines 1-15) — Saved workspaces.
+- E:\nora brower\data\nora-extensions.json (Lines 1-57) — Installed extensions catalog.
+- E:\nora brower\data\nora-crash-recovery.json (Lines 1-19) — Last session crash recovery snapshot.
+- E:\nora brower\data\history, bookmarks, dowloads, settings (0 bytes) — Legacy placeholder files.
+- E:\nora brower\scripts\build-portable.js (Lines 1-152) — Portable Windows build (`dist\NORA-Browser-Portable-v1.0.0-win-x64`) banata hai.
+- E:\nora brower\scripts\build-installer.js (Lines 1-116) — Windows installer build karta hai.
+- E:\nora brower\scripts\generate-wolf-assets.js (Lines 1-396), build-raster-assets.js (Lines 1-126), generate-brand-concepts.js (Lines 1-323), render-brand-concepts.js (Lines 1-541), build-concept-a-production.js (Lines 1-297) — Logo/icon generation scripts.
+
+--------------------------------------------------------------------------------
+5. ANDROID APP FILES (E:\nora brower\android-app\)
+--------------------------------------------------------------------------------
+- E:\nora brower\android-app\build.gradle (Lines 1-15), settings.gradle (Lines 1-16), gradle.properties (Lines 1-4), app\build.gradle (Lines 1-42) — Gradle build config (`minSdk 26`, `targetSdk 34`, `com.norabrowser`).
+- E:\nora brower\android-app\gradlew (Lines 1-116), gradlew.bat (Lines 1-102), gradle\wrapper\gradle-wrapper.properties (Lines 1-5), build-apk.bat (Lines 1-59), README-ANDROID.md (Lines 1-44) — APK build scripts aur instructions.
+- E:\nora brower\android-app\app\src\main\AndroidManifest.xml (Lines 1-34) — App permissions (`INTERNET`, storage) aur wolf launcher icons (`@mipmap/ic_launcher`).
+- E:\nora brower\android-app\app\src\main\java\com\norabrowser\MainActivity.java (Lines 1-2024)
+  Kya karta hai: Poora Android mobile browser logic (multi-tab, split view, NORA Engine search bridge, AI Mode, Noting Window, Bookmarks, History, Downloads, Vault, Sign In/Up, Settings, aur pop-under blocking).
+  Main lines: Line 133 (`onCreate`), Line 171 (`setupToolbarActions`), Line 295 (`buildConfiguredWebView`), Line 377 (`renderWebViewLayout` / Split View), Line 521 (`buildSearchUrl`), Line 561 (`reloadCurrentPage`), Line 698 (`showTabsSwitcherDialog`), Line 765 (`showThreeDotsMenuDialog`), Line 825 (`showNotesWindowDialog`), Line 998 (`showBookmarksDialog`), Line 1109 (`showHistoryDialog`), Line 1169 (`showDownloadsDialog`), Line 1225 (`showPasswordVaultDialog`), Line 1381 (`showAuthDialog`), Line 1478 (`showSettingsDialog`), Line 1586 (`showNoraAiModeDialog`), Line 1675 (`NORAWebViewClient`), Line 1804 (`NORAWebChromeClient`), Line 1884 (`NoraAndroidBridge`).
+- E:\nora brower\android-app\app\src\main\java\com\norabrowser\AdBlocker.java (Lines 1-151)
+  Kya karta hai: Android WebView ke liye third-party ad/tracker domains, URL regex, aur cosmetic CSS hiding handle karta hai.
+  Main lines: Line 18 (`AD_DOMAINS`), Line 77 (`AD_URL_PATTERN`), Line 94 (`COSMETIC_BLOCK_JS`), Line 109 (`isAdUrl`), Line 143 (`emptyResponse`).
+- E:\nora brower\android-app\app\src\main\res\layout\activity_main.xml (Lines 1-260)
+  Kya karta hai: 2-row mobile browser toolbar aur WebView container layout define karta hai.
+  Main lines: Lines 14-112 (Row 1: Back, Fwd, Reload, Home, Address bar, Tabs, Menu), Lines 114-239 (Row 2: Profile, Shield, Star, Zoom, VPN, `+ NORA AI`), Line 242 (`page_progress`), Line 252 (`webview_container`).
+- E:\nora brower\android-app\app\src\main\res\values\strings.xml (Lines 1-5), styles.xml (Lines 1-11), colors.xml (Lines 1-5) — App name, support email (`aaduverma55@gmail.com`), creator (`Aditya Verma`), `#0B1020` dark theme.
+- E:\nora brower\android-app\app\src\main\res\mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}\ic_launcher.png & ic_launcher_round.png, drawable-nodpi\ic_launcher_wolf.png, mipmap-anydpi-v26\ic_launcher.xml & ic_launcher_round.xml, drawable\ic_launcher_background.xml & ic_launcher_foreground.xml — Geometric wolf launcher icons (48px se 432px tak).
+- E:\nora brower\android-app\app\src\main\assets\index.html (Lines 1-171), style.css (Lines 1-350), app.js (Lines 1-261), search.html (Lines 1-56), search.js (Lines 1-110), apple-touch-icon.png (64,369 bytes) — Bundled mobile start page (`file:///android_asset/index.html`) aur NORA Engine search page (`search.html`), plus `assets\www\` me desktop frontend mirror.
+================================================================================

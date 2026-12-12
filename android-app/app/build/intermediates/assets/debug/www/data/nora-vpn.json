@@ -1,0 +1,19 @@
+{
+  "enabled": false,
+  "mode": "browser",
+  "protocol": "socks5",
+  "serverHost": "",
+  "serverPort": 1080,
+  "serverId": "us-nyc-1",
+  "serverPublicKey": "",
+  "clientTunnelIP": "10.66.0.2/32",
+  "username": "",
+  "password": "",
+  "country": "United States",
+  "countryCode": "US",
+  "locationName": "USA — New York (Node 1)",
+  "killSwitch": false,
+  "dnsLeakProtection": true,
+  "ipv6Protection": true,
+  "connectOnStartup": false
+}
