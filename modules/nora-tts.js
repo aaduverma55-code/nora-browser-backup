@@ -98,8 +98,8 @@ function detectTtsLanguage(text, options = {}) {
     return { tl: 'en-IN', female: 'en-IN-NeerjaNeural', male: 'en-IN-PrabhatNeural' };
 }
 
-function resolveVoiceProfile({ mode = 'female', haryanviGender = 'male', speedRate = 1.18 } = {}, text = '') {
-    const rateMultiplier = Math.max(0.85, Math.min(1.6, Number(speedRate) || 1.18));
+function resolveVoiceProfile({ mode = 'female', haryanviGender = 'male', speedRate = 1.08 } = {}, text = '') {
+    const rateMultiplier = Math.max(0.85, Math.min(1.6, Number(speedRate) || 1.08));
     const basePct = Math.round((rateMultiplier - 1) * 100);
     const langMeta = detectTtsLanguage(text, { mode });
 
@@ -625,6 +625,18 @@ function loadSarvamApiKey() {
     if (cachedSarvamKey && now - cachedSarvamKeyAt < 30000) {
         return cachedSarvamKey;
     }
+    try {
+        const authPath = path.join(__dirname, '..', 'data', 'nora-auth.json');
+        if (fs.existsSync(authPath)) {
+            const authObj = JSON.parse(fs.readFileSync(authPath, 'utf8'));
+            const sKey = authObj && typeof authObj.sarvamApiKey === 'string' ? authObj.sarvamApiKey.trim() : '';
+            if (sKey && sKey !== 'PASTE_YOUR_SARVAM_API_KEY_HERE') {
+                cachedSarvamKey = sKey;
+                cachedSarvamKeyAt = now;
+                return sKey;
+            }
+        }
+    } catch (_) {}
     const candidates = [];
     if (process.env.NORA_DATA_DIR) {
         candidates.push(path.join(process.env.NORA_DATA_DIR, 'nora-ai.json'));
@@ -686,7 +698,7 @@ async function synthesizeSarvamTts(rawText, options = {}) {
     if (!clean) return { ok: false, error: 'Empty text for Sarvam TTS.' };
 
     const speaker = isMale ? 'shubh' : 'ritu';
-    const pace = Math.max(0.8, Math.min(1.4, Number(options.speedRate) || 1.14));
+    const pace = Math.max(0.8, Math.min(1.4, Number(options.speedRate) || 1.08));
     const cacheKey = clean.length <= 160 ? `${targetLang}::${speaker}::${pace.toFixed(2)}::${clean}` : '';
     if (cacheKey) {
         const hit = getCachedShortTts(cacheKey);

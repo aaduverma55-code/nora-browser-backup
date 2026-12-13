@@ -3080,23 +3080,6 @@ body.nothing-window .nav-toolbar {
     color: #38bdf8;
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
 }
-.ai-speed-pill {
-    height: 26px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: rgba(56, 189, 248, 0.1);
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    color: #7dd3fc;
-    font-size: 10.5px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-.ai-speed-pill:hover {
-    background: rgba(56, 189, 248, 0.22);
-    border-color: #38bdf8;
-    color: #ffffff;
-}
 .ai-action-pill.ai-action-accent {
     border-color: rgba(56, 189, 248, 0.38);
     color: #7dd3fc;

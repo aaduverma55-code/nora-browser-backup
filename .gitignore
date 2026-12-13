@@ -5,6 +5,8 @@ jdk-17/
 piper/
 _SAFE_SNAPSHOT/
 backup_*/
+.env
+.env.*
 data/nora-auth.json
 data/nora-vault.enc
 **/nora-auth.json

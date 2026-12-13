@@ -589,7 +589,7 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
             return { ok: false, msg: 'No login input or sign-in button found on this view' };
         };
 
-        const showChromeStyleAccountPrompt = async (focusedInput = null, forceShow = false) => {
+        const showNoraNativeAccountPrompt = async (focusedInput = null, forceShow = false) => {
             if (promptDismissedForPage && !forceShow) return;
             if (emailSuggestEl && !forceShow) return;
 
@@ -629,16 +629,16 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
                 'top:14px',
                 'left:auto',
                 'right:14px',
-                'width:min(336px, calc(100vw - 24px))',
+                'width:min(340px, calc(100vw - 24px))',
                 'max-width:calc(100vw - 24px)',
                 'box-sizing:border-box',
                 'overflow:hidden',
                 'z-index:2147483647',
                 'padding:14px 16px 15px',
                 'border-radius:14px',
-                'border:1px solid rgba(148,163,184,0.28)',
-                'background:#1e293b',
-                'box-shadow:0 18px 42px rgba(0,0,0,0.58)',
+                'border:1px solid rgba(56,189,248,0.35)',
+                'background:linear-gradient(180deg,#0f172a 0%,#1e293b 100%)',
+                'box-shadow:0 18px 42px rgba(0,0,0,0.65), 0 0 20px rgba(56,189,248,0.12)',
                 'color:#f8fafc',
                 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
                 'pointer-events:auto'
@@ -762,13 +762,15 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         };
 
         // Trigger prompt cleanly on login/signup pages and whenever email/login inputs receive focus
-        showChromeStyleAccountPrompt(null, false);
-        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 150);
-        setTimeout(() => { showChromeStyleAccountPrompt(null, false); }, 800);
+        showNoraNativeAccountPrompt(null, false);
+        setTimeout(() => { showNoraNativeAccountPrompt(null, false); }, 150);
+        setTimeout(() => { showNoraNativeAccountPrompt(null, false); }, 800);
 
         // Exposed for browser-UI / IPC trigger (1-Click Sign-In from NORA menu / toolbar)
+        window.showNoraNativeAccountPrompt = showNoraNativeAccountPrompt;
+        window.showChromeStyleAccountPrompt = showNoraNativeAccountPrompt;
         window.__noraTriggerOneTap = async () => {
-            try { await showChromeStyleAccountPrompt(null, true); } catch (_) {}
+            try { await showNoraNativeAccountPrompt(null, true); } catch (_) {}
         };
         window.__noraIsOneTapVisible = () => Boolean(document.getElementById('nora-floating-account-prompt'));
 
@@ -776,7 +778,7 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
             clearTimeout(hideSuggestTimer);
             const target = e.target;
             if (isEmailOrLoginInput(target)) {
-                showChromeStyleAccountPrompt(target, true);
+                showNoraNativeAccountPrompt(target, true);
             }
         }, true);
 

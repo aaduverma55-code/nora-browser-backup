@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DEFAULT_BASE_URL = 'https://api.groq.com/openai/v1';
-const DEFAULT_MODEL = 'llama-3.3-70b-versatile';
+const DEFAULT_MODEL = 'openai/gpt-oss-120b';
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_TEMPERATURE = 0.2;
 const DEFAULT_MAX_TOKENS = 4096;
@@ -117,10 +117,34 @@ class NoraAI {
             });
         };
 
-        // 1. Environment overrides take top priority
-        if (this.isValidKey(process.env.AI_API_KEY)) {
+        // 1. Environment overrides and local untracked auth/env take top priority
+        let authCfg = {};
+        try {
+            const authPath = path.join(__dirname, '..', 'data', 'nora-auth.json');
+            if (fs.existsSync(authPath)) {
+                authCfg = JSON.parse(fs.readFileSync(authPath, 'utf8')) || {};
+            }
+        } catch (_) {}
+
+        let dotenvKey = '';
+        try {
+            const envPath = path.join(__dirname, '..', '.env');
+            if (fs.existsSync(envPath)) {
+                const envTxt = fs.readFileSync(envPath, 'utf8');
+                const mKey = envTxt.match(/^(?:AI_API_KEY|GROQ_API_KEY)\s*=\s*(.+)$/m);
+                if (mKey && mKey[1]) dotenvKey = mKey[1].trim();
+            }
+        } catch (_) {}
+
+        if (this.isValidKey(authCfg.groqApiKey || authCfg.AI_API_KEY)) {
+            addProvider(authCfg.groqApiKey || authCfg.AI_API_KEY, authCfg.AI_BASE_URL || '', authCfg.AI_MODEL || '');
+        }
+        if (this.isValidKey(dotenvKey)) {
+            addProvider(dotenvKey, '', '');
+        }
+        if (this.isValidKey(process.env.AI_API_KEY || process.env.GROQ_API_KEY)) {
             addProvider(
-                process.env.AI_API_KEY,
+                process.env.AI_API_KEY || process.env.GROQ_API_KEY,
                 process.env.AI_BASE_URL || '',
                 process.env.AI_MODEL || ''
             );
