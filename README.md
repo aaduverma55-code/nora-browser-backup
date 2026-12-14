@@ -23,6 +23,29 @@ Get started with the **NORA Browser v1.0.0 (Test Build)** portable release for W
 3. **Extract the Archive:** Right-click the downloaded ZIP file and extract it to any folder on your Windows 10 or Windows 11 PC.
 4. **Launch NORA Browser:** Open the extracted folder and run the NORA Browser executable (`.exe`) to start browsing immediately.
 
+---
+
+## Quick Command-Line Setup (Windows PowerShell)
+
+### Option 1: One-Line PowerShell Install (Portable Release)
+
+Run this command in Windows PowerShell to download and extract the latest portable build (`NORA-Browser-Windows-Test.zip`):
+
+```powershell
+Invoke-WebRequest -Uri "https://github.com/aaduverma55-code/nora-browser-backup/releases/download/v1.0.0/NORA-Browser-Windows-Test.zip" -OutFile "NORA-Browser-Windows-Test.zip"; Expand-Archive -Path "NORA-Browser-Windows-Test.zip" -DestinationPath ".\NORA-Browser" -Force
+```
+
+### Option 2: Run from Source
+
+Clone the repository and launch NORA Browser from source:
+
+```powershell
+git clone https://github.com/aaduverma55-code/nora-browser-backup.git
+cd nora-browser-backup
+npm install
+npm start
+```
+
 > **Direct Releases Link:** [Download NORA Browser Portable for Windows (v1.0.0)](https://github.com/aaduverma55-code/nora-browser-backup/releases/tag/v1.0.0)
 
 ---
