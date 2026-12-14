@@ -27,6 +27,86 @@ try {
             } catch (_) {}` : ''}
         })();`;
         webFrame.executeJavaScript(stealthCode, true).catch(() => {});
+
+        // Clean Cosmetic Banner Hiding (Zero global variable stubs)
+        const isProtectedAuth = host === 'accounts.google.com' ||
+            host === 'consent.google.com' ||
+            host === 'consent.youtube.com' ||
+            host === 'gds.google.com' ||
+            host === 'myaccount.google.com' ||
+            host === 'accounts.youtube.com' ||
+            host === 'gstatic.com' ||
+            host.endsWith('.gstatic.com');
+        if (!isProtectedAuth) {
+            let shieldEnabled = true;
+            try {
+                shieldEnabled = ipcRenderer.sendSync('adblocker:is-enabled-sync') !== false;
+            } catch (_) {}
+            if (shieldEnabled) {
+                try {
+                    if (typeof webFrame.insertCSS === 'function') {
+                        webFrame.insertCSS(`
+                            .adsbygoogle,
+                            ins.adsbygoogle,
+                            [id^="div-gpt-ad"],
+                            [class*="ad-banner"],
+                            [class*="banner-ad"],
+                            img[src*="banner" i]:not([src*="ytimg.com"]):not([src*="ggpht.com"]),
+                            img[src*="advert" i]:not([src*="ytimg.com"]):not([src*="ggpht.com"]) {
+                                display: none !important;
+                                visibility: hidden !important;
+                                height: 0 !important;
+                                pointer-events: none !important;
+                            }
+                        `);
+                    }
+                } catch (_) {}
+                const bannerObserverScript = `(() => {
+                    if (window.__noraBannerCssObserverInstalled) return;
+                    window.__noraBannerCssObserverInstalled = true;
+                    const SEL = '.adsbygoogle, ins.adsbygoogle, [id^="div-gpt-ad"], [class*="ad-banner"], [class*="banner-ad"], img[src*="banner" i], img[src*="advert" i]';
+                    const hideEl = (el) => {
+                        try {
+                            if (el.tagName === 'IMG') {
+                                const s = String(el.getAttribute('src') || '');
+                                if (/ytimg\\.com|ggpht\\.com/i.test(s)) return;
+                            }
+                            el.style.setProperty('display', 'none', 'important');
+                            el.style.setProperty('visibility', 'hidden', 'important');
+                            el.style.setProperty('height', '0', 'important');
+                            el.style.setProperty('pointer-events', 'none', 'important');
+                        } catch (_) {}
+                    };
+                    const sweep = (root = document) => {
+                        try {
+                            if (root && typeof root.querySelectorAll === 'function') {
+                                root.querySelectorAll(SEL).forEach(hideEl);
+                            }
+                        } catch (_) {}
+                    };
+                    const start = () => {
+                        sweep(document);
+                        if (!document.body) return;
+                        new MutationObserver((muts) => {
+                            for (const m of muts) {
+                                for (const n of m.addedNodes) {
+                                    if (n && n.nodeType === 1) {
+                                        if (n.matches && n.matches(SEL)) hideEl(n);
+                                        sweep(n);
+                                    }
+                                }
+                            }
+                        }).observe(document.body, { childList: true, subtree: true });
+                    };
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', start, { once: true });
+                    } else {
+                        start();
+                    }
+                })();`;
+                webFrame.executeJavaScript(bannerObserverScript, true).catch(() => {});
+            }
+        }
     }
 } catch (_) {}
 

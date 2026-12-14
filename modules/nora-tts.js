@@ -1,4 +1,5 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 const { MsEdgeTTS, OUTPUT_FORMAT, ProsodyOptions } = require('msedge-tts');
@@ -51,8 +52,16 @@ function createTtsFetchSignal(timeoutMs, reqEpoch) {
 }
 
 function getTtsTempDir() {
-    const dir = path.resolve(__dirname, '..', '.build-tmp', 'tts-audio');
-    fs.promises.mkdir(dir, { recursive: true }).catch(() => {});
+    const baseTemp = process.env.NORA_TEMP_DIR || process.env.TEMP || process.env.TMP;
+    let dir = baseTemp
+        ? path.join(baseTemp, 'tts-audio')
+        : path.resolve(__dirname, '..', '.build-tmp', 'tts-audio');
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+    } catch (_) {
+        dir = path.join(os.tmpdir(), 'nora-tts-audio');
+        fs.promises.mkdir(dir, { recursive: true }).catch(() => {});
+    }
     return dir;
 }
 
@@ -339,18 +348,24 @@ async function resolvePiperModel(options = {}) {
     const cacheKey = `${modelName}:${mode === 'haryanvi' ? 'h' : 'n'}`;
     if (piperModelCache.has(cacheKey)) return piperModelCache.get(cacheKey);
 
-    const piperDir = path.resolve(__dirname, '..', 'piper');
-    const piperExe = path.join(piperDir, 'piper.exe');
-    const modelPath = path.join(piperDir, modelName);
-    try {
-        await fs.promises.access(piperExe, fs.constants.F_OK);
-        await fs.promises.access(modelPath, fs.constants.F_OK);
-    } catch (_) {
-        return null;
+    const candidateDirs = [
+        path.resolve(__dirname, '..', 'piper'),
+        process.resourcesPath ? path.join(process.resourcesPath, 'piper') : '',
+        process.execPath ? path.join(path.dirname(process.execPath), 'piper') : ''
+    ].filter(Boolean);
+
+    for (const piperDir of candidateDirs) {
+        const piperExe = path.join(piperDir, 'piper.exe');
+        const modelPath = path.join(piperDir, modelName);
+        try {
+            await fs.promises.access(piperExe, fs.constants.F_OK);
+            await fs.promises.access(modelPath, fs.constants.F_OK);
+            const info = { piperDir, piperExe, modelPath, modelName, isMale, isHaryanvi: mode === 'haryanvi' };
+            piperModelCache.set(cacheKey, info);
+            return info;
+        } catch (_) {}
     }
-    const info = { piperDir, piperExe, modelPath, modelName, isMale, isHaryanvi: mode === 'haryanvi' };
-    piperModelCache.set(cacheKey, info);
-    return info;
+    return null;
 }
 
 function sanitizeSpeechText(raw) {
@@ -625,21 +640,33 @@ function loadSarvamApiKey() {
     if (cachedSarvamKey && now - cachedSarvamKeyAt < 30000) {
         return cachedSarvamKey;
     }
-    try {
-        const authPath = path.join(__dirname, '..', 'data', 'nora-auth.json');
-        if (fs.existsSync(authPath)) {
-            const authObj = JSON.parse(fs.readFileSync(authPath, 'utf8'));
-            const sKey = authObj && typeof authObj.sarvamApiKey === 'string' ? authObj.sarvamApiKey.trim() : '';
-            if (sKey && sKey !== 'PASTE_YOUR_SARVAM_API_KEY_HERE') {
-                cachedSarvamKey = sKey;
-                cachedSarvamKeyAt = now;
-                return sKey;
+    const authCandidates = [];
+    if (process.env.NORA_DATA_DIR) {
+        authCandidates.push(path.join(process.env.NORA_DATA_DIR, 'nora-auth.json'));
+    }
+    if (process.execPath) {
+        authCandidates.push(path.join(path.dirname(process.execPath), 'data', 'nora-auth.json'));
+    }
+    authCandidates.push(path.join(__dirname, '..', 'data', 'nora-auth.json'));
+    for (const authPath of authCandidates) {
+        try {
+            if (fs.existsSync(authPath)) {
+                const authObj = JSON.parse(fs.readFileSync(authPath, 'utf8'));
+                const sKey = authObj && typeof authObj.sarvamApiKey === 'string' ? authObj.sarvamApiKey.trim() : '';
+                if (sKey && sKey !== 'PASTE_YOUR_SARVAM_API_KEY_HERE') {
+                    cachedSarvamKey = sKey;
+                    cachedSarvamKeyAt = now;
+                    return sKey;
+                }
             }
-        }
-    } catch (_) {}
+        } catch (_) {}
+    }
     const candidates = [];
     if (process.env.NORA_DATA_DIR) {
         candidates.push(path.join(process.env.NORA_DATA_DIR, 'nora-ai.json'));
+    }
+    if (process.execPath) {
+        candidates.push(path.join(path.dirname(process.execPath), 'data', 'nora-ai.json'));
     }
     candidates.push(path.join(__dirname, '..', 'data', 'nora-ai.json'));
     for (const cfgPath of candidates) {

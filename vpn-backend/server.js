@@ -14,7 +14,7 @@ class NoraVPNBackend {
   constructor(options = {}) {
     this.port = Number(options.port || process.env.PORT || 4000);
     this.host = options.host || '127.0.0.1'; // Secure local binding by default
-    this.dataDir = options.dataDir || path.join(__dirname, 'data');
+    this.dataDir = options.dataDir || process.env.NORA_VPN_DATA_DIR || (process.env.NORA_DATA_DIR ? path.join(process.env.NORA_DATA_DIR, 'vpn-backend') : path.join(__dirname, 'data'));
     this.dbPath = path.join(this.dataDir, 'db.json');
     this.defaultServersPath = path.join(__dirname, 'config', 'default-servers.json');
 

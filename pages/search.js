@@ -369,10 +369,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         return items.map(item => {
             const meta = formatSiteAndBreadcrumb(item.url);
             const subLabel = item.source ? `${item.source}${item.pubDate ? ` • ${item.pubDate.slice(0, 16)}` : ''}` : meta.breadcrumb;
-            if (cat === 'videos' && item.thumbUrl) {
+            if (cat === 'videos') {
+                const videoPlaySvg = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+                const thumbInner = item.thumbUrl
+                    ? `<img class="ns-video-thumb" src="${escapeHtml(item.thumbUrl)}" alt="" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';"><div class="ns-video-fallback-icon" style="display:none;"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none"/></svg></div><span class="ns-video-play-badge">${videoPlaySvg}</span>`
+                    : `<div class="ns-video-fallback-icon"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none"/></svg></div>`;
                 return `
                     <article class="ns-result-card ns-video-card">
-                        <img class="ns-video-thumb" src="${escapeHtml(item.thumbUrl)}" alt="" loading="lazy" onerror="this.remove()">
+                        <a class="ns-video-thumb-wrap" href="${escapeHtml(item.url)}">
+                            ${thumbInner}
+                            ${item.duration ? `<span class="ns-video-duration">${escapeHtml(item.duration)}</span>` : ''}
+                        </a>
                         <div class="ns-card-main">
                             <div class="ns-result-domain">${escapeHtml(subLabel)}</div>
                             <a class="ns-result-link" href="${escapeHtml(item.url)}">${escapeHtml(item.title || item.url)}</a>
@@ -458,14 +465,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (cat === 'shopping') {
             resultsList.className = 'ns-results-list';
-            resultsList.innerHTML = items.map(item => `
-                <article class="ns-result-card">
-                    <div class="ns-result-domain">${escapeHtml(getDomain(item.url))}</div>
-                    <a class="ns-result-link" href="${escapeHtml(item.url)}">${escapeHtml(item.title || item.url)}</a>
-                    ${item.snippet ? `<div class="ns-result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
-                    ${item.price ? `<span class="ns-shopping-price">${escapeHtml(item.price)}</span>` : ''}
-                </article>
-            `).join('');
+            resultsList.innerHTML = items.map(item => {
+                const meta = formatSiteAndBreadcrumb(item.url);
+                const storeLabel = item.storeName || meta.host || getDomain(item.url);
+                const favUrl = meta.host ? `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(meta.host)}` : '';
+                return `
+                    <article class="ns-result-card ns-rich-card">
+                        <div class="ns-card-main">
+                            <div class="ns-card-header">
+                                <div class="ns-favicon-wrap">
+                                    ${favUrl ? `<img src="${escapeHtml(favUrl)}" alt="" onerror="this.parentElement.textContent='${escapeHtml(meta.initial)}'">` : escapeHtml(meta.initial)}
+                                </div>
+                                <div class="ns-site-meta">
+                                    <span class="ns-site-name">${escapeHtml(meta.siteName)}</span>
+                                    <span class="ns-breadcrumb">${escapeHtml(storeLabel)}</span>
+                                </div>
+                            </div>
+                            <a class="ns-result-link" href="${escapeHtml(item.url)}">${escapeHtml(item.title || item.url)}</a>
+                            ${item.snippet ? `<div class="ns-result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
+                            ${item.price ? `<span class="ns-shopping-price">${escapeHtml(item.price)}</span>` : ''}
+                        </div>
+                    </article>
+                `;
+            }).join('');
             if (moreWrap) moreWrap.style.display = 'none';
             return;
         }

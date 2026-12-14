@@ -162,7 +162,37 @@ const AD_DOMAINS = [
     'connect.facebook.net',
     'bat.bing.com',
     'google-analytics.com',
-    'googletagmanager.com'
+    'www.google-analytics.com',
+    'ssl.google-analytics.com',
+    'googletagmanager.com',
+    'analytics.google.com',
+    'static.hotjar.com',
+    'script.hotjar.com',
+    'vars.hotjar.com',
+    'mc.yandex.ru',
+    'mc.yandex.com',
+    'an.yandex.ru',
+    'ads.adfox.ru',
+    'sentry.io',
+    'ingest.sentry.io',
+    'sentry-cdn.com',
+    'browser.sentry-cdn.com',
+    'js.sentry-cdn.com',
+    'd2wy8f7a9ursnm.cloudfront.net',
+    'bugsnag.com',
+    'sessions.bugsnag.com',
+    'notify.bugsnag.com',
+    'rollbar.com',
+    'trackjs.com',
+    'newrelic.com',
+    'nr-data.net',
+    'logrocket.com',
+    'logrocket.io',
+    'mixpanel.com',
+    'segment.io',
+    'segment.com',
+    'amplitude.com',
+    'fullstory.com'
 ];
 
 const AD_URL_PATTERNS = [
@@ -170,16 +200,20 @@ const AD_URL_PATTERNS = [
     /adservice\.google\./i,
     /google-analytics\.com\/(analytics|collect|g\/collect)/i,
     /googletagmanager\.com\/(gtm|gtag)\/js/i,
+    /yandex\.ru\/(?:ads|metrika)/i,
+    /yastatic\.net\/partner-code/i,
     /\/api\/stats\/ads/i,
     /\/api\/stats\/atr/i,
     /\/pagead\//i,
     /\/ptracking/i,
     /\/get_midroll_info/i,
     /\/youtubei\/v1\/player\/ad_break/i,
-    /googlevideo\.com\/videoplayback\?.*[&?]oad=/i,
+    /googlevideo\.com\/(?:initplayback|videoplayback)\?.*[&?]oad(?:=|&|$)/i,
     /\/ads\//i,
     /\/adserver\//i,
-    /(?:^|\/)(?:ad[-_]?banner|banner[-_]?ad)(?:[/?#._-]|$)/i,
+    /\/banners?(?:[/?#._-]|$)/i,
+    /(?:^|\/)(?:ad[-_]?banner|banner[-_]?ad|pr_advertising_ads_banner)(?:[/?#._-]|$)/i,
+    /(?:^|[\/._-])(?:advert(?:isement)?|300x250|728x90|160x600|320x50|300x600|970x250|468x60|250x250)(?:[\/._?#&-]|$)/i,
     /popunder/i,
     /\/(pop|pu|popunder|adframe)\.js(?:$|\?)/i,
     /punder/i,
@@ -281,6 +315,7 @@ class AdBlocker {
         this.totalBlocked = 0;
         this.tabCounts = new Map(); // webContentsId -> number
         this.attachedSessions = new WeakSet();
+        this.privacyManager = options.privacyManager || null;
         this.onBlockedCallback = typeof options.onBlocked === 'function' ? options.onBlocked : null;
     }
 
@@ -620,7 +655,7 @@ class AdBlocker {
             return false;
         }
 
-        // Never block Google Sign-In / GDS / SSO / gstatic / API infrastructure requests
+        // Never block Google Sign-In / GDS / SSO / gstatic / core YouTube player infrastructure
         if (
             hostname === 'accounts.google.com' ||
             hostname === 'gds.google.com' ||
@@ -634,14 +669,34 @@ class AdBlocker {
             hostname === 'apis.google.com' ||
             hostname === 'accounts.youtube.com' ||
             hostname === 'clients6.google.com' ||
-            hostname.endsWith('.clients6.google.com')
+            hostname.endsWith('.clients6.google.com') ||
+            hostname === 's.ytimg.com' ||
+            hostname === 'i.ytimg.com' ||
+            hostname === 'jnn-pa.googleapis.com'
         ) {
             return false;
+        }
+
+        // Explicitly allow clean googlevideo playback segments unless flagged with oad/adformat
+        if ((hostname === 'googlevideo.com' || hostname.endsWith('.googlevideo.com')) && /^\/(?:videoplayback|initplayback)/i.test(pathnameAndQuery)) {
+            return /[?&](?:oad|adformat)(?:=|&|$)/i.test(pathnameAndQuery);
         }
 
         // Never block top-level mainFrame document requests so sites always load/show errors cleanly
         if (details.resourceType === 'mainFrame') {
             return false;
+        }
+
+        // Block navigator.sendBeacon / <a ping> tracking pings when Shield is ON
+        if (details.resourceType === 'ping') {
+            return true;
+        }
+
+        // Block adblock-tester.com banner/gif/swf test endpoints (never mainFrame)
+        if (/adblock[-_]?tester/i.test(hostname) && ['image', 'subFrame', 'xhr', 'fetch', 'script', 'object', 'other'].includes(details.resourceType || 'other')) {
+            if (/\/banners?\/|pr_advertising_ads_banner|\.(?:swf|gif)(?:\?|$)/i.test(pathnameAndQuery)) {
+                return true;
+            }
         }
 
         // 1. Domain match (exact or subdomain)
@@ -707,12 +762,15 @@ class AdBlocker {
     attachToSession(targetSession, options = {}) {
         if (!targetSession || !targetSession.webRequest) return;
 
-        const privacyManager = options.privacyManager || null;
+        if (options.privacyManager) {
+            this.privacyManager = options.privacyManager;
+        }
         if (typeof options.onBlocked === 'function') {
             this.onBlockedCallback = options.onBlocked;
         }
         if (this.attachedSessions.has(targetSession)) return;
         this.attachedSessions.add(targetSession);
+        targetSession.__noraAdBlockerAttached = true;
 
         targetSession.webRequest.onBeforeRequest((details, callback) => {
             try {
@@ -724,8 +782,9 @@ class AdBlocker {
                     return callback({ cancel: true });
                 }
 
-                if (privacyManager && typeof privacyManager.checkRequest === 'function') {
-                    if (privacyManager.checkRequest(details)) {
+                const pm = this.privacyManager;
+                if (pm && typeof pm.checkRequest === 'function') {
+                    if (pm.checkRequest(details)) {
                         return callback({ cancel: true });
                     }
                 }

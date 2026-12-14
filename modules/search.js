@@ -529,6 +529,200 @@ class SearchManager {
         deduped.sort((a, b) => b._rankScore - a._rankScore);
         return deduped.map(({ _rankScore, ...rest }) => rest);
     }
+
+    static getQueryStems(query) {
+        const stopWords = new Set(['the', 'and', 'for', 'buy', 'online', 'price', 'best', 'shop', 'video', 'videos', 'watch', 'india', 'near', 'with', 'from', 'in', 'on', 'to', 'of', 'a', 'an']);
+        const rawTokens = String(query || '').toLowerCase().split(/[^a-z0-9\u0900-\u097f]+/i).filter(t => t.length >= 2);
+        const tokens = rawTokens.filter(t => !stopWords.has(t));
+        const active = tokens.length > 0 ? tokens : rawTokens;
+        return active.map((tok) => {
+            const stem = tok.length >= 5 ? tok.slice(0, tok.length - 1) : tok;
+            return { tok, stem };
+        });
+    }
+
+    static textMatchesStems(haystack, stems) {
+        if (!stems || stems.length === 0) return true;
+        const text = String(haystack || '').toLowerCase();
+        if (!text) return false;
+        let hits = 0;
+        for (const { tok, stem } of stems) {
+            if (text.includes(tok) || (stem.length >= 4 && text.includes(stem))) {
+                hits++;
+            }
+        }
+        return stems.length === 1 ? hits >= 1 : hits >= Math.min(2, stems.length);
+    }
+
+    static async correctSearchTypo(query) {
+        const clean = String(query || '').trim();
+        if (!clean || clean.length < 3 || clean.split(/\s+/).length > 3) return clean;
+        const endpoints = [
+            `https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(clean)}`,
+            `https://duckduckgo.com/ac/?q=${encodeURIComponent(clean)}&type=list`
+        ];
+        const qLower = clean.toLowerCase();
+        const qWords = qLower.split(/\s+/);
+        for (const ep of endpoints) {
+            try {
+                const res = await fetch(ep, {
+                    headers: { 'User-Agent': 'Mozilla/5.0' },
+                    signal: AbortSignal.timeout(1300)
+                });
+                if (!res.ok) continue;
+                const parsed = await res.json().catch(() => null);
+                const suggestions = Array.isArray(parsed) && Array.isArray(parsed[1]) ? parsed[1] : [];
+                if (suggestions.length === 0) continue;
+                const exact = suggestions.find(s => String(s || '').toLowerCase().trim() === qLower);
+                if (exact) return clean;
+                if (qWords.length === 1 && qLower.length >= 4) {
+                    const candidate = String(suggestions[0] || '').trim();
+                    const candFirst = candidate.toLowerCase().split(/\s+/)[0] || '';
+                    if (candFirst.length >= qLower.length && candFirst.startsWith(qLower.slice(0, Math.min(5, qLower.length))) && candFirst.length - qLower.length <= 3) {
+                        return candFirst;
+                    }
+                }
+                return clean;
+            } catch (_) {}
+        }
+        return clean;
+    }
+
+    static filterAndRankShoppingResults(query, items = []) {
+        if (!Array.isArray(items) || items.length === 0) return [];
+        const stems = SearchManager.getQueryStems(query);
+        const blockedShoppingHosts = [
+            'youtube.com', 'youtu.be', 'vimeo.com', 'dailymotion.com', 'twitch.tv',
+            'reddit.com', 'quora.com', 'pinterest.com', 'pinterest.in',
+            'facebook.com', 'instagram.com', 'twitter.com', 'x.com', 'tiktok.com',
+            'wikipedia.org', 'webmd.com', 'mayoclinic.org', 'nih.gov', 'healthline.com',
+            'linkedin.com', 'medium.com', 'stackoverflow.com', 'github.com'
+        ];
+        const storeDomains = [
+            'amazon.in', 'amazon.com', 'flipkart.com', 'indiamart.com', 'croma.com',
+            'reliancedigital.in', 'tatacliq.com', 'jiomart.com', 'snapdeal.com', 'meesho.com',
+            'myntra.com', 'ajio.com', 'nykaa.com', 'vijaysales.com', 'decathlon.in',
+            'bajajmall.in', 'walmart.com', 'bestbuy.com', 'ebay.com', 'bhphotovideo.com',
+            'celestron.com', 'tejraj.com', 'spacearcade.in', 'bajaao.com'
+        ];
+
+        const seen = new Set();
+        const scored = [];
+        items.forEach((rawItem, idx) => {
+            if (!rawItem) return;
+            const unwrapped = SearchManager.unwrapSearchUrl(rawItem.url);
+            if (!unwrapped || SearchManager.isFilteredSearchEngineUrl(unwrapped)) return;
+            let u;
+            try { u = new URL(unwrapped); } catch (_) { return; }
+            const host = u.hostname.toLowerCase().replace(/^www\./, '');
+            if (blockedShoppingHosts.some(bh => host === bh || host.endsWith(`.${bh}`))) return;
+
+            const normKey = `${host}${u.pathname.replace(/\/+$/, '')}`.toLowerCase();
+            if (seen.has(normKey)) return;
+            seen.add(normKey);
+
+            const combined = `${rawItem.title || ''} ${rawItem.snippet || ''} ${unwrapped}`;
+            if (!SearchManager.textMatchesStems(combined, stems)) return;
+
+            let score = Math.max(0, 120 - idx * 2);
+            const isMajorStore = storeDomains.some(sd => host === sd || host.endsWith(`.${sd}`));
+            if (isMajorStore) score += 500;
+            if (host.endsWith('.in')) score += 110;
+            if (/(\/dp\/|\/p\/|\/product|\/buy|\/shop|\/item|\/pd\/|proddetail)/i.test(u.pathname)) score += 180;
+
+            const priceMatch = String(`${rawItem.title || ''} ${rawItem.snippet || ''}`).match(/(?:₹|\$|€|£|\b(?:Rs\.?|INR|USD))\s*\d[\d,]*(?:\.\d{1,2})?/i);
+            const price = rawItem.price || (priceMatch ? priceMatch[0].trim() : '');
+            if (price) score += 160;
+
+            if (/\b(forum|discussion|disease|symptom|treatment|wikipedia|dictionary|lyrics)\b/i.test(combined)) {
+                score -= 350;
+            }
+            if (score < 40 && !isMajorStore) return;
+
+            scored.push({
+                ...rawItem,
+                url: unwrapped,
+                storeName: host,
+                price,
+                _shopScore: score
+            });
+        });
+
+        scored.sort((a, b) => b._shopScore - a._shopScore);
+        return scored.map(({ _shopScore, ...rest }) => rest);
+    }
+
+    static filterAndRankVideoResults(query, items = []) {
+        if (!Array.isArray(items) || items.length === 0) return [];
+        const stems = SearchManager.getQueryStems(query);
+        const videoHostPatterns = [
+            /(?:^|\.)youtube\.com$/i,
+            /(?:^|\.)youtu\.be$/i,
+            /(?:^|\.)vimeo\.com$/i,
+            /(?:^|\.)dailymotion\.com$/i,
+            /(?:^|\.)twitch\.tv$/i,
+            /(?:^|\.)ted\.com$/i,
+            /(?:^|\.)khanacademy\.org$/i
+        ];
+
+        const seen = new Set();
+        const scored = [];
+        items.forEach((rawItem, idx) => {
+            if (!rawItem) return;
+            const unwrapped = SearchManager.unwrapSearchUrl(rawItem.url);
+            if (!unwrapped || SearchManager.isFilteredSearchEngineUrl(unwrapped)) return;
+            let u;
+            try { u = new URL(unwrapped); } catch (_) { return; }
+            const host = u.hostname.toLowerCase().replace(/^www\./, '');
+            const isVideoHost = videoHostPatterns.some(re => re.test(host));
+            if (!isVideoHost && !rawItem.fromBingVideos) return;
+
+            if (host.endsWith('youtube.com') && !/(\/watch|\/shorts\/|\/live\/)/i.test(u.pathname + u.search)) {
+                return;
+            }
+            if (host === 'vimeo.com' && !/^\/\d+/.test(u.pathname)) {
+                return;
+            }
+            if (host.endsWith('dailymotion.com') && !/\/video\//i.test(u.pathname)) {
+                return;
+            }
+
+            const normKey = `${host}${u.pathname.replace(/\/+$/, '')}${u.search}`.toLowerCase();
+            if (seen.has(normKey)) return;
+            seen.add(normKey);
+
+            const combined = `${rawItem.title || ''} ${rawItem.source || ''} ${rawItem.snippet || ''} ${unwrapped}`;
+            if (!SearchManager.textMatchesStems(combined, stems)) return;
+
+            let thumbUrl = rawItem.thumbUrl || '';
+            const ytMatch = unwrapped.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+            if (ytMatch && ytMatch[1]) {
+                thumbUrl = `https://i.ytimg.com/vi/${ytMatch[1]}/hqdefault.jpg`;
+            } else if (host === 'vimeo.com') {
+                const vm = u.pathname.match(/^\/(\d+)/);
+                if (vm && vm[1] && !thumbUrl) thumbUrl = `https://vumbnail.com/${vm[1]}.jpg`;
+            } else if (host.endsWith('dailymotion.com')) {
+                const dm = u.pathname.match(/\/video\/([a-z0-9]+)/i);
+                if (dm && dm[1] && !thumbUrl) thumbUrl = `https://www.dailymotion.com/thumbnail/video/${dm[1]}`;
+            }
+
+            let score = Math.max(0, 120 - idx * 2);
+            if (ytMatch) score += 250;
+            if (thumbUrl) score += 90;
+            if (rawItem.source) score += 40;
+
+            scored.push({
+                ...rawItem,
+                url: unwrapped,
+                thumbUrl,
+                source: rawItem.source || host,
+                _vidScore: score
+            });
+        });
+
+        scored.sort((a, b) => b._vidScore - a._vidScore);
+        return scored.map(({ _vidScore, ...rest }) => rest);
+    }
 }
 
 module.exports = SearchManager;

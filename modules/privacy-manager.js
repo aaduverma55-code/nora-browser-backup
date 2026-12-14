@@ -262,15 +262,17 @@ class PrivacyManager {
     /**
      * Attach network filters to an Electron session
      */
-    attachToSession(targetSession) {
+    attachToSession(targetSession, options = {}) {
         if (!targetSession || !targetSession.webRequest) return;
         if (this.attachedSessions.has(targetSession)) return;
         this.attachedSessions.add(targetSession);
 
-        // 1. Request filtering: Tracking protection
-        targetSession.webRequest.onBeforeRequest((details, callback) => {
-            callback({ cancel: this.checkRequest(details) });
-        });
+        // 1. Request filtering: Only register onBeforeRequest if AdBlocker hasn't unified it
+        if (!options.skipBeforeRequest && !targetSession.__noraAdBlockerAttached) {
+            targetSession.webRequest.onBeforeRequest((details, callback) => {
+                callback({ cancel: this.checkRequest(details) });
+            });
+        }
 
         // 2. Header filtering: Google Firefox UA / clean Client Hints, DNT, GPC, and Third-Party Cookie blocking (preserving SSO/OAuth)
         targetSession.webRequest.onBeforeSendHeaders((details, callback) => {

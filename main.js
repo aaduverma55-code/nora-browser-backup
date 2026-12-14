@@ -1,13 +1,14 @@
 const { app, BrowserWindow, protocol, net, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { pathToFileURL } = require('url');
 
 // ==========================================
-// LOCK ALL NORA DATA/CACHE/TEMP STRICTLY TO PENDRIVE
-// (Must run before app.whenReady() so C: receives 0 bytes)
+// LOCK ALL NORA DATA/CACHE/TEMP STRICTLY TO PORTABLE ROOT
+// (Must run before app.whenReady() so system dirs stay clean)
 // ==========================================
-const pendriveRoot = process.env.NORA_PENDRIVE_ROOT
+let activeRoot = process.env.NORA_PENDRIVE_ROOT
     ? path.resolve(process.env.NORA_PENDRIVE_ROOT)
     : (process.env.NORA_DATA_DIR
         ? path.resolve(process.env.NORA_DATA_DIR, '..')
@@ -15,47 +16,74 @@ const pendriveRoot = process.env.NORA_PENDRIVE_ROOT
             ? path.resolve(process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath))
             : __dirname));
 
-const pendriveStore = path.join(pendriveRoot, 'pendrive-store');
-const pendriveUserData = path.join(pendriveStore, 'userData');
-const pendriveSessionData = path.join(pendriveStore, 'sessionData');
-const pendriveTempDir = path.join(pendriveStore, 'temp');
-const pendriveLogsDir = path.join(pendriveStore, 'logs');
-const pendriveCrashesDir = path.join(pendriveStore, 'crashDumps');
-const pendriveDownloadsDir = path.join(pendriveStore, 'downloads');
-const pendriveCacheDir = path.join(pendriveStore, 'cache');
-const pendriveWallpapersDir = path.join(pendriveUserData, 'wallpapers');
-const pendriveOfflineCacheDir = path.join(pendriveStore, 'offline-cache');
-const pendriveFeedbackDir = path.join(pendriveStore, 'feedback-reports');
-
-try {
-    for (const dir of [
-        pendriveStore,
-        pendriveUserData,
-        pendriveSessionData,
-        pendriveTempDir,
-        pendriveLogsDir,
-        pendriveCrashesDir,
-        pendriveDownloadsDir,
-        pendriveCacheDir,
-        pendriveWallpapersDir,
-        pendriveOfflineCacheDir,
-        pendriveFeedbackDir
-    ]) {
+const initStorageDirs = (rootDir) => {
+    const store = path.join(rootDir, 'pendrive-store');
+    const dirs = {
+        pendriveStore: store,
+        pendriveUserData: path.join(store, 'userData'),
+        pendriveSessionData: path.join(store, 'sessionData'),
+        pendriveTempDir: path.join(store, 'temp'),
+        pendriveLogsDir: path.join(store, 'logs'),
+        pendriveCrashesDir: path.join(store, 'crashDumps'),
+        pendriveDownloadsDir: path.join(store, 'downloads'),
+        pendriveCacheDir: path.join(store, 'cache'),
+        pendriveWallpapersDir: path.join(store, 'userData', 'wallpapers'),
+        pendriveOfflineCacheDir: path.join(store, 'offline-cache'),
+        pendriveFeedbackDir: path.join(store, 'feedback-reports'),
+        pendriveDataDir: path.join(store, 'data')
+    };
+    for (const dir of Object.values(dirs)) {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     }
-    process.env.TEMP = pendriveTempDir;
-    process.env.TMP = pendriveTempDir;
-    process.env.NORA_OFFLINE_CACHE_DIR = pendriveOfflineCacheDir;
-    process.env.NORA_FEEDBACK_DIR = pendriveFeedbackDir;
-    app.setPath('userData', pendriveUserData);
-    app.setPath('sessionData', pendriveSessionData);
-    app.setPath('cache', pendriveCacheDir);
-    app.setPath('temp', pendriveTempDir);
-    app.setPath('logs', pendriveLogsDir);
-    app.setPath('crashDumps', pendriveCrashesDir);
-    app.setPath('downloads', pendriveDownloadsDir);
+    return dirs;
+};
+
+let storageDirs = null;
+try {
+    storageDirs = initStorageDirs(activeRoot);
 } catch (e) {
-    console.warn('[NORA Storage Lock] Failed to lock pendrive paths:', e.message);
+    // Fallback cleanly if packaged exe is launched from a read-only folder
+    try {
+        activeRoot = path.join(os.tmpdir(), 'NORA-Browser');
+        storageDirs = initStorageDirs(activeRoot);
+    } catch (e2) {
+        console.warn('[NORA Storage Lock] Failed to lock portable paths:', e2.message);
+    }
+}
+
+const pendriveRoot = activeRoot;
+const pendriveStore = storageDirs ? storageDirs.pendriveStore : path.join(pendriveRoot, 'pendrive-store');
+const pendriveUserData = storageDirs ? storageDirs.pendriveUserData : path.join(pendriveStore, 'userData');
+const pendriveSessionData = storageDirs ? storageDirs.pendriveSessionData : path.join(pendriveStore, 'sessionData');
+const pendriveTempDir = storageDirs ? storageDirs.pendriveTempDir : path.join(pendriveStore, 'temp');
+const pendriveLogsDir = storageDirs ? storageDirs.pendriveLogsDir : path.join(pendriveStore, 'logs');
+const pendriveCrashesDir = storageDirs ? storageDirs.pendriveCrashesDir : path.join(pendriveStore, 'crashDumps');
+const pendriveDownloadsDir = storageDirs ? storageDirs.pendriveDownloadsDir : path.join(pendriveStore, 'downloads');
+const pendriveCacheDir = storageDirs ? storageDirs.pendriveCacheDir : path.join(pendriveStore, 'cache');
+const pendriveWallpapersDir = storageDirs ? storageDirs.pendriveWallpapersDir : path.join(pendriveUserData, 'wallpapers');
+const pendriveOfflineCacheDir = storageDirs ? storageDirs.pendriveOfflineCacheDir : path.join(pendriveStore, 'offline-cache');
+const pendriveFeedbackDir = storageDirs ? storageDirs.pendriveFeedbackDir : path.join(pendriveStore, 'feedback-reports');
+
+if (storageDirs) {
+    try {
+        process.env.TEMP = pendriveTempDir;
+        process.env.TMP = pendriveTempDir;
+        process.env.NORA_TEMP_DIR = pendriveTempDir;
+        process.env.NORA_OFFLINE_CACHE_DIR = pendriveOfflineCacheDir;
+        process.env.NORA_FEEDBACK_DIR = pendriveFeedbackDir;
+        if (app.isPackaged && !process.env.NORA_DATA_DIR) {
+            process.env.NORA_DATA_DIR = storageDirs.pendriveDataDir;
+        }
+        app.setPath('userData', pendriveUserData);
+        app.setPath('sessionData', pendriveSessionData);
+        app.setPath('cache', pendriveCacheDir);
+        app.setPath('temp', pendriveTempDir);
+        app.setPath('logs', pendriveLogsDir);
+        app.setPath('crashDumps', pendriveCrashesDir);
+        app.setPath('downloads', pendriveDownloadsDir);
+    } catch (e) {
+        console.warn('[NORA Storage Lock] Failed to apply portable paths:', e.message);
+    }
 }
 
 // Fast 8GB RAM & GPU tuning + strict pendrive disk-cache lock
@@ -274,11 +302,11 @@ function setupNoraProtocol() {
             if (partSess && typeof partSess.setDownloadPath === 'function') {
                 try { partSess.setDownloadPath(pendriveDownloadsDir); } catch (_) {}
             }
-            if (privacyManager && partSess) {
-                privacyManager.attachToSession(partSess);
-            }
             if (adBlocker && partSess) {
                 adBlocker.attachToSession(partSess, { privacyManager });
+            }
+            if (privacyManager && partSess) {
+                privacyManager.attachToSession(partSess, { skipBeforeRequest: Boolean(adBlocker) });
             }
             if (vpnManager && typeof vpnManager.registerSession === 'function' && partSess) {
                 vpnManager.registerSession(partSess);
@@ -376,22 +404,39 @@ async function initializeApp() {
         session.defaultSession.setDownloadPath(pendriveDownloadsDir);
     } catch (_) {}
     privacyManager = new PrivacyManager();
-    privacyManager.attachToSession(session.defaultSession);
-    adBlocker = new AdBlocker({ settingsManager });
+    adBlocker = new AdBlocker({ settingsManager, privacyManager });
     adBlocker.attachToSession(session.defaultSession, {
         privacyManager,
         onBlocked: (details) => {
-            const win = windowManager?.getMainWindow ? windowManager.getMainWindow() : null;
-            if (!win || win.isDestroyed()) return;
-            const activeView = viewManager && viewManager.activeTabId ? viewManager.getView(viewManager.activeTabId) : null;
-            const activeWcId = activeView && activeView.webContents && !activeView.webContents.isDestroyed()
-                ? activeView.webContents.id
-                : null;
-            if (activeWcId && details.webContentsId === activeWcId) {
-                win.webContents.send('adblocker:stats-updated', adBlocker.getStats(activeWcId));
-            }
+            try {
+                if (global.noraWindowContexts) {
+                    for (const ctx of global.noraWindowContexts.values()) {
+                        if (!ctx || !ctx.win || ctx.win.isDestroyed() || !ctx.viewManager) continue;
+                        const vm = ctx.viewManager;
+                        const activeView = vm.activeTabId ? vm.getView(vm.activeTabId) : null;
+                        const activeWcId = activeView && activeView.webContents && !activeView.webContents.isDestroyed()
+                            ? activeView.webContents.id
+                            : null;
+                        if (activeWcId && details.webContentsId === activeWcId) {
+                            ctx.win.webContents.send('adblocker:stats-updated', adBlocker.getStats(activeWcId));
+                            return;
+                        }
+                    }
+                }
+                const win = windowManager?.getMainWindow ? windowManager.getMainWindow() : null;
+                if (win && !win.isDestroyed()) {
+                    const activeView = viewManager && viewManager.activeTabId ? viewManager.getView(viewManager.activeTabId) : null;
+                    const activeWcId = activeView && activeView.webContents && !activeView.webContents.isDestroyed()
+                        ? activeView.webContents.id
+                        : null;
+                    if (activeWcId && details.webContentsId === activeWcId) {
+                        win.webContents.send('adblocker:stats-updated', adBlocker.getStats(activeWcId));
+                    }
+                }
+            } catch (_) {}
         }
     });
+    privacyManager.attachToSession(session.defaultSession, { skipBeforeRequest: true });
     app.on('session-created', (sess) => {
         if (!sess || sess === session.defaultSession) return;
         try {
@@ -407,8 +452,8 @@ async function initializeApp() {
                 if (typeof global.installNoraPermissions === 'function') {
                     global.installNoraPermissions(sess);
                 }
-                if (privacyManager) privacyManager.attachToSession(sess);
                 if (adBlocker) adBlocker.attachToSession(sess, { privacyManager });
+                if (privacyManager) privacyManager.attachToSession(sess, { skipBeforeRequest: Boolean(adBlocker) });
             }
             if (vpnManager && typeof vpnManager.registerSession === 'function') vpnManager.registerSession(sess);
         } catch (_) {}
@@ -620,14 +665,15 @@ async function initializeApp() {
             if (global.registerNoraOnPartition) {
                 global.registerNoraOnPartition(part);
             }
-            if (privacyManager) privacyManager.attachToSession(winSession);
             if (adBlocker) adBlocker.attachToSession(winSession, { privacyManager });
+            if (privacyManager) privacyManager.attachToSession(winSession, { skipBeforeRequest: Boolean(adBlocker) });
         } else {
             const part = noraAuth.getActivePartition();
             if (global.registerNoraOnPartition) {
                 global.registerNoraOnPartition(part);
             }
             winSession = session.fromPartition(part);
+            if (adBlocker && winSession) adBlocker.attachToSession(winSession, { privacyManager });
         }
 
         const winTabs = new TabManager();

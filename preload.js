@@ -471,6 +471,7 @@ contextBridge.exposeInMainWorld('noraAPI', {
 
     // 8b. Built-in Ad & Tracker Blocker
     toggleAdBlocker: () => ipcRenderer.invoke('adblocker:toggle'),
+    setAdBlockerEnabled: (enabled) => ipcRenderer.invoke('adblocker:set-enabled', enabled),
     getAdBlockerStats: () => ipcRenderer.invoke('adblocker:get-stats'),
     onAdBlockerStatsUpdated: (callback) => {
         ipcRenderer.on('adblocker:stats-updated', (_, stats) => callback(stats));
@@ -507,6 +508,9 @@ contextBridge.exposeInMainWorld('noraAPI', {
     },
     onOpenUiPanel: (callback) => {
         ipcRenderer.on('ui:open-panel', (_, panelName) => callback(panelName));
+    },
+    onPageContextMenuAction: (callback) => {
+        ipcRenderer.on('page-context-menu:action', (_, payload) => callback(payload));
     },
     translatePage: (targetLang) => ipcRenderer.invoke('translate:page', targetLang),
     restorePageTranslation: () => ipcRenderer.invoke('translate:restore'),

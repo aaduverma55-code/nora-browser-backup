@@ -1710,11 +1710,59 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (actionId === 'zoom-out') {
             handleZoomOut();
             return true;
+        } else if (actionId === 'save-page') {
+            if (window.noraAPI.savePage) window.noraAPI.savePage(null);
+            return true;
+        } else if (actionId === 'print-page') {
+            if (window.noraAPI.printPage) window.noraAPI.printPage();
+            return true;
+        } else if (actionId === 'view-source') {
+            const activeMeta = tabMetaMap.get(currentActiveTabId);
+            const curUrl = (activeMeta && activeMeta.url) || (omniboxInput ? omniboxInput.value.trim() : '');
+            if (curUrl && !/^view-source:/i.test(curUrl) && window.noraAPI.createTab) {
+                const nt = await window.noraAPI.createTab(`view-source:${curUrl}`);
+                if (nt && !document.querySelector(`.tab[data-tab-id="${nt.id}"]`)) {
+                    tabsListEl.appendChild(createTabElement(nt));
+                }
+            }
+            return true;
+        } else if (actionId === 'reading-mode') {
+            toggleReaderMode();
+            return true;
         } else if (actionId === 'zoom-reset') {
             handleZoomReset();
             return true;
         }
         return false;
+    }
+
+    if (window.noraAPI && window.noraAPI.onPageContextMenuAction) {
+        window.noraAPI.onPageContextMenuAction(async (payload) => {
+            if (!payload || !payload.action) return;
+            if (payload.action === 'reading-mode') {
+                await toggleReaderMode();
+            } else if (payload.action === 'ask-nora') {
+                if (typeof setAiPanelOpen === 'function') {
+                    await setAiPanelOpen(true, 'side');
+                }
+                const sel = String(payload.selectionText || '').trim();
+                if (sel && typeof sendAIPrompt === 'function') {
+                    sendAIPrompt(`Explain this selection from the current page: "${sel.slice(0, 500)}"`, { includeScreenContext: true });
+                } else if (aiPromptInput) {
+                    setTimeout(() => aiPromptInput.focus(), 60);
+                }
+            } else if (payload.action === 'nora-lens') {
+                if (typeof setAiPanelOpen === 'function') {
+                    await setAiPanelOpen(true, 'side');
+                }
+                if (typeof sendAIPrompt === 'function') {
+                    const lensPrompt = payload.imageUrl
+                        ? `Search and analyze this image on the current tab (${payload.imageUrl}) using NORA Lens.`
+                        : 'Inspect what is currently visible on this tab with NORA Lens and explain the key details.';
+                    sendAIPrompt(lensPrompt, { includeScreenContext: true });
+                }
+            }
+        });
     }
 
     if (window.noraAPI && window.noraAPI.onShortcutTriggered) {
@@ -1782,6 +1830,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
             e.preventDefault();
             handleZoomOut();
+        } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            await executeShortcutAction('save-page');
+        } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'p') {
+            e.preventDefault();
+            await executeShortcutAction('print-page');
+        } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'u') {
+            e.preventDefault();
+            await executeShortcutAction('view-source');
+        } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'r') {
+            e.preventDefault();
+            toggleReaderMode();
         } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
             e.preventDefault();
             handleZoomReset();
@@ -2798,7 +2858,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    // 2. Privacy Shield Dropdown
+    // 2. Privacy Shield & Ad Blocker Dropdown
     const btnPrivacyShield = document.getElementById('btn-privacy-shield');
     const privacyShieldMenu = document.getElementById('privacy-shield-menu');
     const shieldToggle = document.getElementById('shield-toggle');
@@ -2806,28 +2866,61 @@ document.addEventListener('DOMContentLoaded', async () => {
     const shieldStatTrackers = document.getElementById('shield-stat-trackers');
     const shieldStatCookies = document.getElementById('shield-stat-cookies');
 
+    function updateShieldUiFromStats(stats) {
+        if (!stats) return;
+        const enabled = stats.enabled !== false;
+        const tabBlocked = Number(stats.tabBlocked || 0);
+        const totalBlocked = Number(stats.totalBlocked || 0);
+        if (btnPrivacyShield) {
+            btnPrivacyShield.style.color = enabled ? '#38bdf8' : '#64748b';
+            btnPrivacyShield.title = enabled
+                ? `NORA Ad & Privacy Shield: ON (${tabBlocked} blocked on this tab • ${totalBlocked} total)`
+                : 'NORA Ad & Privacy Shield: OFF (Click to enable)';
+        }
+        if (shieldToggle) shieldToggle.checked = enabled;
+        if (shieldStatTrackers) shieldStatTrackers.textContent = String(tabBlocked || totalBlocked || 0);
+    }
+
+    if (window.noraAPI && window.noraAPI.onAdBlockerStatsUpdated) {
+        window.noraAPI.onAdBlockerStatsUpdated((stats) => updateShieldUiFromStats(stats));
+    }
+    if (window.noraAPI && window.noraAPI.getAdBlockerStats) {
+        window.noraAPI.getAdBlockerStats().then(updateShieldUiFromStats).catch(() => {});
+    }
+
     if (btnPrivacyShield && privacyShieldMenu) {
         btnPrivacyShield.addEventListener('click', async (e) => {
             e.stopPropagation();
             privacyShieldMenu.classList.toggle('visible');
-            if (privacyShieldMenu.classList.contains('visible') && window.noraAPI.getSiteShield) {
+            if (privacyShieldMenu.classList.contains('visible')) {
                 const omniVal = omniboxInput ? omniboxInput.value : '';
                 let host = 'Current Website';
                 try { host = new URL(omniVal).hostname; } catch (e) { host = omniVal || 'Current Site'; }
-                shieldSiteHost.textContent = host;
+                if (shieldSiteHost) shieldSiteHost.textContent = host;
 
-                const shieldInfo = await window.noraAPI.getSiteShield(host);
-                if (shieldToggle) shieldToggle.checked = shieldInfo.enabled !== false;
-                if (shieldStatTrackers) shieldStatTrackers.textContent = shieldInfo.trackersBlocked || '0';
-                if (shieldStatCookies) shieldStatCookies.textContent = shieldInfo.cookiesBlocked || '0';
+                const adStats = window.noraAPI.getAdBlockerStats ? await window.noraAPI.getAdBlockerStats().catch(() => null) : null;
+                const shieldInfo = window.noraAPI.getSiteShield ? await window.noraAPI.getSiteShield(host).catch(() => null) : null;
+                const enabled = adStats ? adStats.enabled !== false : (shieldInfo ? shieldInfo.enabled !== false : true);
+                const blockedCount = (adStats ? Number(adStats.tabBlocked || 0) : 0) + (shieldInfo ? Number(shieldInfo.trackersBlocked || 0) : 0);
+                if (shieldToggle) shieldToggle.checked = enabled;
+                if (shieldStatTrackers) shieldStatTrackers.textContent = String(blockedCount);
+                if (shieldStatCookies && shieldInfo) shieldStatCookies.textContent = String(shieldInfo.cookiesBlocked || 0);
             }
         });
 
         if (shieldToggle) {
             shieldToggle.addEventListener('change', async () => {
-                const host = shieldSiteHost.textContent;
+                const host = shieldSiteHost ? shieldSiteHost.textContent : '';
+                const nextEnabled = Boolean(shieldToggle.checked);
+                if (window.noraAPI.setAdBlockerEnabled) {
+                    const st = await window.noraAPI.setAdBlockerEnabled(nextEnabled).catch(() => null);
+                    if (st) updateShieldUiFromStats(st);
+                } else if (window.noraAPI.toggleAdBlocker) {
+                    const st = await window.noraAPI.toggleAdBlocker().catch(() => null);
+                    if (st) updateShieldUiFromStats(st);
+                }
                 if (window.noraAPI.setSiteShield) {
-                    await window.noraAPI.setSiteShield(host, shieldToggle.checked);
+                    await window.noraAPI.setSiteShield(host, nextEnabled).catch(() => {});
                 }
             });
         }

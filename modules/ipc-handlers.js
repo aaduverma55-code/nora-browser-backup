@@ -1042,7 +1042,17 @@ class IPCHandlers {
             });
 
             this.handle("view:save-page", async (event, filePath, tabId) => {
-                const vm = getCtx(event).viewManager || viewManager;
+                const ctx = getCtx(event);
+                const vm = ctx.viewManager || viewManager;
+                if (!filePath && vm) {
+                    const { triggerSavePage } = require('./page-context-menu');
+                    const v = vm.getView(tabId || vm.activeTabId);
+                    if (v && v.webContents && !v.webContents.isDestroyed()) {
+                        await triggerSavePage(v.webContents, ctx.win || vm.getMainWindow());
+                        return true;
+                    }
+                    return false;
+                }
                 return await vm.savePage(tabId, filePath);
             });
 
@@ -1590,20 +1600,94 @@ class IPCHandlers {
                         }
                     }
 
+                    const effectiveQ = (cat === 'shopping' || cat === 'videos')
+                        ? await SearchManager.correctSearchTypo(q)
+                        : q;
+
                     if (cat === 'shopping') {
-                        const shopQuery = `${q} price buy online`;
-                        const shopRes = noraAI && typeof noraAI.fetchWebSearchSnippets === 'function'
-                            ? await noraAI.fetchWebSearchSnippets(shopQuery, 6500)
-                            : null;
-                        if (shopRes && shopRes.ok && Array.isArray(shopRes.results) && shopRes.results.length > 0) {
-                            const results = shopRes.results.map(r => {
-                                const priceMatch = String(`${r.title} ${r.snippet}`).match(/(?:₹|Rs\.?|INR|\$|€|£)\s?[\d,]+(?:\.\d{1,2})?/i);
-                                return {
-                                    ...r,
-                                    price: priceMatch ? priceMatch[0].trim() : ''
+                        const storeFilter = 'site:amazon.in OR site:flipkart.com OR site:croma.com OR site:reliancedigital.in OR site:indiamart.com OR site:tatacliq.com OR site:jiomart.com OR site:snapdeal.com OR site:amazon.com';
+                        const [storeRes, broadRes] = await Promise.all([
+                            (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
+                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} (${storeFilter})`, 6000, 15, 0)
+                                : Promise.resolve(null),
+                            (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
+                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} buy online price india`, 6000, 12, 0)
+                                : Promise.resolve(null)
+                        ]);
+                        const mergedShop = [
+                            ...((storeRes && storeRes.ok && Array.isArray(storeRes.results)) ? storeRes.results : []),
+                            ...((broadRes && broadRes.ok && Array.isArray(broadRes.results)) ? broadRes.results : [])
+                        ];
+                        const rankedShop = SearchManager.filterAndRankShoppingResults(effectiveQ, mergedShop);
+                        if (rankedShop.length > 0) {
+                            return { ok: true, query: q, normalizedQuery: effectiveQ, category: cat, results: rankedShop };
+                        }
+                    }
+
+                    if (cat === 'videos') {
+                        const fetchYouTubeDirect = async () => {
+                            try {
+                                const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(effectiveQ)}`, {
+                                    headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
+                                    signal: AbortSignal.timeout(5500)
+                                });
+                                if (!ytRes.ok) return [];
+                                const html = await ytRes.text();
+                                const marker = 'var ytInitialData = ';
+                                const startIdx = html.indexOf(marker);
+                                if (startIdx === -1) return [];
+                                const sub = html.slice(startIdx + marker.length);
+                                const endIdx = sub.indexOf(';</script>');
+                                if (endIdx === -1) return [];
+                                const data = JSON.parse(sub.slice(0, endIdx));
+                                const items = [];
+                                const walk = (node) => {
+                                    if (!node || typeof node !== 'object' || items.length >= 20) return;
+                                    const vr = node.videoRenderer || node.gridVideoRenderer;
+                                    if (vr && vr.videoId) {
+                                        const vid = vr.videoId;
+                                        const title = (vr.title && vr.title.runs ? vr.title.runs.map(r => r.text).join('') : (vr.title && vr.title.simpleText)) || '';
+                                        const channel = (vr.ownerText && vr.ownerText.runs && vr.ownerText.runs[0] && vr.ownerText.runs[0].text)
+                                            || (vr.longBylineText && vr.longBylineText.runs && vr.longBylineText.runs[0] && vr.longBylineText.runs[0].text)
+                                            || (vr.shortBylineText && vr.shortBylineText.runs && vr.shortBylineText.runs[0] && vr.shortBylineText.runs[0].text)
+                                            || 'YouTube';
+                                        const duration = (vr.lengthText && vr.lengthText.simpleText) || '';
+                                        const views = (vr.shortViewCountText && vr.shortViewCountText.simpleText) || (vr.viewCountText && vr.viewCountText.simpleText) || '';
+                                        const snippet = [channel, duration, views].filter(Boolean).join(' • ');
+                                        if (title) {
+                                            items.push({
+                                                title,
+                                                url: `https://www.youtube.com/watch?v=${vid}`,
+                                                thumbUrl: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                                                source: channel,
+                                                duration,
+                                                snippet
+                                            });
+                                        }
+                                        return;
+                                    }
+                                    if (Array.isArray(node)) node.forEach(walk);
+                                    else Object.values(node).forEach(walk);
                                 };
-                            });
-                            return { ok: true, query: q, category: cat, results };
+                                walk(data);
+                                return items;
+                            } catch (_) { return []; }
+                        };
+
+                        const offset = (pageNum - 1) * 12;
+                        const [ytVideos, webVidRes] = await Promise.all([
+                            pageNum === 1 ? fetchYouTubeDirect() : Promise.resolve([]),
+                            (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
+                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} video youtube OR vimeo OR dailymotion`, 5500, 15, offset)
+                                : Promise.resolve(null)
+                        ]);
+                        const combinedVideos = [
+                            ...ytVideos,
+                            ...((webVidRes && webVidRes.ok && Array.isArray(webVidRes.results)) ? webVidRes.results : [])
+                        ];
+                        const rankedVideos = SearchManager.filterAndRankVideoResults(effectiveQ, combinedVideos);
+                        if (rankedVideos.length > 0) {
+                            return { ok: true, query: q, normalizedQuery: effectiveQ, category: cat, page: pageNum, results: rankedVideos };
                         }
                     }
 
@@ -1669,7 +1753,7 @@ class IPCHandlers {
                         `${q} review OR details`
                     ];
                     const baseQ = cat === 'videos'
-                        ? `${q} video site:youtube.com OR site:vimeo.com`
+                        ? `${effectiveQ} video site:youtube.com OR site:vimeo.com`
                         : (pageNum === 1 ? q : pageVariants[(pageNum - 1) % pageVariants.length]);
                     const offset = (pageNum - 1) * 12;
 
@@ -1683,14 +1767,16 @@ class IPCHandlers {
                         const filtered = webRes.results
                             .map(r => ({ ...r, url: cleanUrl(r.url) }))
                             .filter(r => r.url);
-                        const ordered = (cat === 'all' && pageNum === 1)
-                            ? SearchManager.rankSearchResults(q, filtered)
-                            : filtered;
-                        const thumbTasks = ordered.slice(0, 6).map(r => fetchPageThumb(r.url));
+                        const ordered = cat === 'videos'
+                            ? SearchManager.filterAndRankVideoResults(effectiveQ, filtered)
+                            : (cat === 'shopping'
+                                ? SearchManager.filterAndRankShoppingResults(effectiveQ, filtered)
+                                : ((cat === 'all' && pageNum === 1) ? SearchManager.rankSearchResults(q, filtered) : filtered));
+                        const thumbTasks = ordered.slice(0, 6).map(r => r.thumbUrl ? Promise.resolve(r.thumbUrl) : fetchPageThumb(r.url));
                         const thumbs = await Promise.all(thumbTasks);
                         const enriched = ordered.map((r, idx) => ({
                             ...r,
-                            thumbUrl: thumbs[idx] || ''
+                            thumbUrl: r.thumbUrl || thumbs[idx] || ''
                         }));
                         return { ok: true, query: q, category: cat, page: pageNum, results: enriched, previewImages };
                     }
@@ -1720,9 +1806,11 @@ class IPCHandlers {
                                 });
                             }
                         }
-                        const rankedLite = (cat === 'all' && pageNum === 1)
-                            ? SearchManager.rankSearchResults(q, results)
-                            : results;
+                        const rankedLite = cat === 'videos'
+                            ? SearchManager.filterAndRankVideoResults(effectiveQ, results)
+                            : (cat === 'shopping'
+                                ? SearchManager.filterAndRankShoppingResults(effectiveQ, results)
+                                : ((cat === 'all' && pageNum === 1) ? SearchManager.rankSearchResults(q, results) : results));
                         return { ok: true, query: q, category: cat, page: pageNum, results: rankedLite, previewImages };
                     }
                 } catch (_) {}
@@ -3105,23 +3193,47 @@ class IPCHandlers {
         // BUILT-IN AD & TRACKER BLOCKER HANDLERS
         // ==============================================================
         if (adBlocker) {
-            const getActiveWcId = () => {
-                if (!viewManager || !viewManager.activeTabId) return null;
-                const activeView = viewManager.getView ? viewManager.getView(viewManager.activeTabId) : null;
+            const { ipcMain } = require("electron");
+            ipcMain.removeAllListeners("adblocker:is-enabled-sync");
+            ipcMain.on("adblocker:is-enabled-sync", (event) => {
+                event.returnValue = Boolean(adBlocker.isEnabled());
+            });
+
+            const getActiveWcId = (ctx = null) => {
+                const vm = (ctx && ctx.viewManager) || viewManager;
+                if (!vm || !vm.activeTabId) return null;
+                const activeView = vm.getView ? vm.getView(vm.activeTabId) : null;
                 return activeView && activeView.webContents && !activeView.webContents.isDestroyed()
                     ? activeView.webContents.id
                     : null;
             };
 
-            this.handle("adblocker:toggle", () => {
+            const broadcastStatsToAllWindows = () => {
+                if (global.noraWindowContexts) {
+                    for (const wCtx of global.noraWindowContexts.values()) {
+                        if (wCtx && wCtx.win && !wCtx.win.isDestroyed()) {
+                            wCtx.win.webContents.send("adblocker:stats-updated", adBlocker.getStats(getActiveWcId(wCtx)));
+                        }
+                    }
+                } else {
+                    broadcast("adblocker:stats-updated", adBlocker.getStats(getActiveWcId()));
+                }
+            };
+
+            this.handle("adblocker:toggle", (event) => {
                 adBlocker.toggle();
-                const stats = adBlocker.getStats(getActiveWcId());
-                broadcast("adblocker:stats-updated", stats);
-                return stats;
+                broadcastStatsToAllWindows();
+                return adBlocker.getStats(getActiveWcId(getCtx(event)));
             });
 
-            this.handle("adblocker:get-stats", () => {
-                return adBlocker.getStats(getActiveWcId());
+            this.handle("adblocker:set-enabled", (event, enabled) => {
+                adBlocker.setEnabled(Boolean(enabled));
+                broadcastStatsToAllWindows();
+                return adBlocker.getStats(getActiveWcId(getCtx(event)));
+            });
+
+            this.handle("adblocker:get-stats", (event) => {
+                return adBlocker.getStats(getActiveWcId(getCtx(event)));
             });
         }
 

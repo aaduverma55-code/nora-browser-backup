@@ -7,6 +7,7 @@ const { WebContentsView, ipcMain, app } = require('electron');
 const path = require('path');
 const SplitScreenManager = require('./split-screen');
 const OfflinePageCache = require('./offline-cache');
+const { attachPageContextMenu } = require('./page-context-menu');
 
 const GOOGLE_FIREFOX_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0';
 
@@ -270,6 +271,9 @@ class ViewManager {
         } catch (_) {}
 
         this.views.set(tab.id, view);
+        if (this.adBlocker && view.webContents && view.webContents.session) {
+            this.adBlocker.attachToSession(view.webContents.session);
+        }
         this.setupViewEvents(tab.id, view);
 
         const loadInitial = () => {
@@ -302,6 +306,7 @@ class ViewManager {
 
     setupViewEvents(tabId, view) {
         const wc = view.webContents;
+        attachPageContextMenu(wc, this, tabId);
 
         wc.on('did-start-loading', () => {
             this.tabManager.setLoading(tabId, true);

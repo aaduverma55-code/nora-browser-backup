@@ -41,6 +41,9 @@ class NoraAI {
         if (process.env.NORA_DATA_DIR) {
             candidates.push(path.join(process.env.NORA_DATA_DIR, 'nora-ai.json'));
         }
+        if (process.execPath) {
+            candidates.push(path.join(path.dirname(process.execPath), 'data', 'nora-ai.json'));
+        }
         candidates.push(path.join(__dirname, '..', 'data', 'nora-ai.json'));
 
         for (const p of candidates) {
@@ -119,22 +122,44 @@ class NoraAI {
 
         // 1. Environment overrides and local untracked auth/env take top priority
         let authCfg = {};
-        try {
-            const authPath = path.join(__dirname, '..', 'data', 'nora-auth.json');
-            if (fs.existsSync(authPath)) {
-                authCfg = JSON.parse(fs.readFileSync(authPath, 'utf8')) || {};
-            }
-        } catch (_) {}
+        const authCandidates = [];
+        if (process.env.NORA_DATA_DIR) {
+            authCandidates.push(path.join(process.env.NORA_DATA_DIR, 'nora-auth.json'));
+        }
+        if (process.execPath) {
+            authCandidates.push(path.join(path.dirname(process.execPath), 'data', 'nora-auth.json'));
+        }
+        authCandidates.push(path.join(__dirname, '..', 'data', 'nora-auth.json'));
+        for (const authPath of authCandidates) {
+            try {
+                if (fs.existsSync(authPath)) {
+                    authCfg = JSON.parse(fs.readFileSync(authPath, 'utf8')) || {};
+                    break;
+                }
+            } catch (_) {}
+        }
 
         let dotenvKey = '';
-        try {
-            const envPath = path.join(__dirname, '..', '.env');
-            if (fs.existsSync(envPath)) {
-                const envTxt = fs.readFileSync(envPath, 'utf8');
-                const mKey = envTxt.match(/^(?:AI_API_KEY|GROQ_API_KEY)\s*=\s*(.+)$/m);
-                if (mKey && mKey[1]) dotenvKey = mKey[1].trim();
-            }
-        } catch (_) {}
+        const envCandidates = [];
+        if (process.env.NORA_PENDRIVE_ROOT) {
+            envCandidates.push(path.join(process.env.NORA_PENDRIVE_ROOT, '.env'));
+        }
+        if (process.execPath) {
+            envCandidates.push(path.join(path.dirname(process.execPath), '.env'));
+        }
+        envCandidates.push(path.join(__dirname, '..', '.env'));
+        for (const envPath of envCandidates) {
+            try {
+                if (fs.existsSync(envPath)) {
+                    const envTxt = fs.readFileSync(envPath, 'utf8');
+                    const mKey = envTxt.match(/^(?:AI_API_KEY|GROQ_API_KEY)\s*=\s*(.+)$/m);
+                    if (mKey && mKey[1]) {
+                        dotenvKey = mKey[1].trim();
+                        break;
+                    }
+                }
+            } catch (_) {}
+        }
 
         if (this.isValidKey(authCfg.groqApiKey || authCfg.AI_API_KEY)) {
             addProvider(authCfg.groqApiKey || authCfg.AI_API_KEY, authCfg.AI_BASE_URL || '', authCfg.AI_MODEL || '');
@@ -901,6 +926,16 @@ class NoraAI {
         if (this.isJobSearchQuery(q)) return true;
         if (this.isResearchOrCitationQuery(q) || this.isUnresolvedProblemQuery(q) || this.isBusyBeaverQuery(q)) return true;
 
+        // Products, gadgets, smartphones, laptops, buying guides, budget recommendations
+        const asksProductOrShopping = /\b(phone|phones|smartphone|smartphones|mobile|mobiles|laptop|laptops|tablet|tablets|gadget|gadgets|gpu|cpu|processor|camera|earbuds|headphones|smartwatch|macbook|ipad|iphone|samsung|redmi|realme|oneplus|iqoo|motorola|moto|xiaomi|poco|vivo|oppo|asus|lenovo|hp|dell|acer|msi)\b|(फ़ोन|फोन|मोबाइल|लैपटॉप|कंप्यूटर)/i.test(q) && /\b(best|under|budget|recommend|recommendation|buy|lena|lu|khareedu|price|kaun\s+sa|kaunsa|top|specs|review|project)\b|(के\s*अंदर|बजट|सस्ता|अच्छा|खरीदूं|लूँ|कौन\s+सा)/i.test(q);
+        if (asksProductOrShopping) return true;
+
+        const asksBudget = /\b(\d+\s*k|\d+\s*hazar|\d+\s*lakh|under\s*\d+|budget\s+me)\b|(के\s*अंदर|बजट)/i.test(q) && /\b(phone|mobile|laptop|pc|device|car|bike|watch|headphone|earbud)/i.test(q);
+        if (asksBudget) return true;
+
+        const asksProjectTech = /\b(project|rp\s*project|college\s*project|office\s*work)\b/i.test(q) && /\b(laptop|phone|pc|specs|gpu|ram|chahiye|lu|lena|kaun\s+sa)\b/i.test(q);
+        if (asksProjectTech) return true;
+
         // Skip web search for pure math, coding, translation, creative writing, or timeless definitions unless asking for latest/2025+/prices/news/dates
         const asksLiveOrTimeSensitive = /\b(today|aaj|yesterday|tomorrow|latest|recent|recently|current|currently|right\s+now|abhi|live|breaking|update|status|news|headlines?|khabar|khabrein|weather|forecast|temperature|mausam|taapman|score|match|ipl|world\s*cup|election|result|stock|share\s*price|sensex|nifty|bitcoin|btc|crypto|gold\s*rate|silver\s*rate|petrol|diesel|currency|exchange\s*rate|usd\s+to\s+inr|price|cost|rate|kitne\s+ka|keemat|daam|bhav|rs\b|inr\b|under\s+\d+|launch(?:ed)?|release\s+date|date\s+today|aaj\s+ki\s+tarikh|time\s+in|president|prime\s*minister|pm|cm|chief\s*minister|ceo|pradhanmantri|mukhyamantri|rashtrapati|winner|won|202[5-9]|search\s+(?:the\s+)?web|look\s*up|official\s+link|website\s+link)\b|(ताज़ा|खबर|खबरें|मौसम|तापमान|कीमत|भाव|दाम|आज|अभी|लेटेस्ट|तारीख|प्रधानमंत्री|मुख्यमंत्री|राष्ट्रपति)/i.test(q);
         if (asksLiveOrTimeSensitive) return true;
@@ -932,6 +967,52 @@ class NoraAI {
             }
         }
         return q;
+    }
+
+    isProductRecommendationQuery(prompt) {
+        const q = String(prompt || '').toLowerCase();
+        return /\b(phone|smartphone|mobile|laptop|pc|computer|tablet|macbook|ipad|gpu|processor)\b/i.test(q) &&
+               /\b(under|budget|best|recommend|recommendation|buy|khareed|lena|lu|chahiye|project|rp|price|top)\b|(के\s*अंदर|बजट|सस्ता|अच्छा|खरीदूं|लूँ|कौन\s+सा)/i.test(q);
+    }
+
+    ensureCleanSentenceCompletion(text, isLengthCut = false) {
+        if (!text || typeof text !== 'string') return text;
+        let trimmed = text.trim();
+        if (!trimmed) return trimmed;
+
+        // If cut mid-markdown-table row (line starts with '|' or has '|' without closing '|')
+        const lines = trimmed.split(/\r?\n/);
+        if (lines.length >= 2) {
+            const lastLine = lines[lines.length - 1].trim();
+            const prevLine = lines[lines.length - 2].trim();
+            if ((lastLine.startsWith('|') && !lastLine.endsWith('|')) ||
+                (isLengthCut && prevLine.includes('|') && !lastLine.endsWith('|') && !/[।?!.]$/.test(lastLine))) {
+                lines.pop();
+                trimmed = lines.join('\n').trim();
+                if (!trimmed) return text.trim();
+            }
+        }
+
+        // If ends cleanly with terminal punctuation or markdown fence / complete table row
+        if (/[।?!.](?:\s*[*_`"')\]}>]*)*$/.test(trimmed) || /```\s*$/.test(trimmed) || /\|\s*$/.test(trimmed)) {
+            return trimmed;
+        }
+
+        // If truncated mid-sentence or finish_reason was length:
+        // Find the last complete sentence ending boundary: [।?!.]
+        const lastBoundary = trimmed.search(/[।?!.](?=[^।?!.]*$)/);
+        if (lastBoundary >= 0 && lastBoundary >= trimmed.length * 0.40) {
+            let cleaned = trimmed.slice(0, lastBoundary + 1).trim();
+            const openFences = (cleaned.match(/```/g) || []).length;
+            if (openFences % 2 === 1) cleaned += '\n```';
+            return cleaned;
+        }
+
+        // If no boundary found or cutoff was very early, close code fences and add clean terminal punctuation
+        const openFences = (trimmed.match(/```/g) || []).length;
+        if (openFences % 2 === 1) trimmed += '\n```';
+        const isHi = /[\u0900-\u097F]/.test(trimmed);
+        return trimmed + (isHi ? '।' : '.');
     }
 
     isJobSearchQuery(prompt) {
@@ -1633,7 +1714,11 @@ class NoraAI {
         const voiceCallHint = isVoiceCall
             ? (isDetailMode
                 ? '\n\nPHONE CALL FULL DETAIL MODE: The user asked for full details. Respond like a smart, thorough virtual assistant with well-structured numbered points or clear steps covering all key facts, reasons, and practical takeaways in the EXACT language/script the user spoke (Hindi/Hinglish/English). Mirror the selected persona grammar (Female / Male / Haryanvi). Complete every point cleanly — never cut off mid-sentence or skip important details.'
-                : '\n\nPHONE CALL VOICE ASSISTANT MODE (NEAR-ZERO LATENCY VOICE): Respond like Gemini Voice / ChatGPT Voice — a fast, smart, ultra-natural spoken assistant in the EXACT language/script the user spoke (Hindi/Hinglish/English). Give a concise, clear, accurate answer (1-3 natural, well-formed spoken sentences, maximum 40 words) getting straight to the point without fluff, greetings, markdown formatting, or bullet points.')
+                : '\n\nPHONE CALL VOICE ASSISTANT MODE (NEAR-ZERO LATENCY VOICE): Respond like Gemini Voice / ChatGPT Voice — a fast, smart, ultra-natural spoken assistant in the EXACT language/script the user spoke (Hindi/Hinglish/English). Give a concise, clear, accurate, complete answer (2-4 natural, well-formed spoken sentences, without generic filler, markdown formatting, or bullet points). Complete every sentence cleanly — NEVER cut off mid-thought.')
+            : '';
+
+        const productRecommendationHint = this.isProductRecommendationQuery(effectivePrompt)
+            ? '\n\n[CONCRETE RECOMMENDATIONS & UP-TO-DATE TECH (MANDATORY)]: The user is asking for product, smartphone, or laptop recommendations (e.g. by budget, price, or project use). Give direct, concrete, accurate recommendations first with exact model names, current real-world pricing, and key pros/specs. NEVER give generic textbook filler or cut-off markdown tables. Rely strictly on retrieved live web search results for latest 2026 / current market devices.'
             : '';
 
         const detailModeHint = isDetailMode
@@ -1760,7 +1845,7 @@ class NoraAI {
             ? '\n\n[LANGUAGE FOLLOW-UP RULE]: The user asked to switch language or translate your immediately preceding answer/topic. Translate or answer ONLY that exact preceding topic cleanly — do NOT invent or dump unrelated page content, tables, shortcuts, or warnings.'
             : '';
 
-        const fullSystemPrompt = cfg.systemPrompt + currentDateHint + genderHint + haryanviHint + detailModeHint + browserComparisonHint + antiSycophancyHint + deterministicMathHint + accuracyAndClassificationHint + mathVerificationHint + busyBeaverGuardHint + langFollowUpHint + voiceCallHint + priorMemoryHint + webSearchHint + academicVerificationHint + jobResearchHint + liveScreenHint + tabDiagHint;
+        const fullSystemPrompt = cfg.systemPrompt + currentDateHint + genderHint + haryanviHint + detailModeHint + browserComparisonHint + antiSycophancyHint + deterministicMathHint + accuracyAndClassificationHint + mathVerificationHint + busyBeaverGuardHint + langFollowUpHint + voiceCallHint + productRecommendationHint + priorMemoryHint + webSearchHint + academicVerificationHint + jobResearchHint + liveScreenHint + tabDiagHint;
         let activeMessages = buildBudgetedMessages(fullSystemPrompt, effectiveHistory, contextualText);
 
         const controller = new AbortController();
@@ -1843,13 +1928,13 @@ class NoraAI {
 
                 const reqModel = provider.model;
                 const voiceMaxTokens = isDetailMode
-                    ? Math.min(Number(cfg.max_tokens) || 4096, 1400)
-                    : Math.min(Number(cfg.max_tokens) || 4096, 180);
+                    ? Math.min(Number(cfg.max_tokens) || 4096, 1600)
+                    : 520;
                 const payload = {
                     model: reqModel,
                     stream: true,
                     temperature: isVoiceCall ? 0.2 : cfg.temperature,
-                    max_tokens: isVoiceCall ? voiceMaxTokens : cfg.max_tokens,
+                    max_tokens: isVoiceCall ? voiceMaxTokens : Math.max(2048, Number(cfg.max_tokens) || 4096),
                     messages: activeMessages
                 };
                 if (isVoiceCall && !isDetailMode && /api\.groq\.com/i.test(provider.baseUrl || '') && /(gpt-oss|qwen3)/i.test(reqModel || '')) {
@@ -1986,6 +2071,7 @@ class NoraAI {
                 let fullText = '';
                 let buffer = '';
                 let streamToolChoiceRetryNeeded = false;
+                let streamLengthTruncated = false;
                 const decoder = new TextDecoder('utf-8');
 
                 if (res.body && typeof res.body.getReader === 'function') {
@@ -2020,6 +2106,10 @@ class NoraAI {
                                     return streamErr;
                                 }
                                 const choiceDelta = parsed?.choices?.[0]?.delta;
+                                const choiceFinish = parsed?.choices?.[0]?.finish_reason;
+                                if (choiceFinish === 'length') {
+                                    streamLengthTruncated = true;
+                                }
                                 if (choiceDelta && Array.isArray(choiceDelta.tool_calls) && !requestedTools && !fullText && toolChoiceRetries < orderedProviders.length + 1) {
                                     streamToolChoiceRetryNeeded = true;
                                     break;
@@ -2053,7 +2143,7 @@ class NoraAI {
                     continue;
                 }
 
-                const finalReply = fullText.trim();
+                const finalReply = this.ensureCleanSentenceCompletion(fullText.trim(), streamLengthTruncated);
                 if (!finalReply) {
                     if (pIdx < orderedProviders.length - 1) continue;
                     const emptyErr = { ok: false, error: 'NORA AI returned an empty response. Please try again.' };

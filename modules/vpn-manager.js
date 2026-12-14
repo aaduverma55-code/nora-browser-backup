@@ -52,7 +52,7 @@ const COUNTRY_NAMES = {
 
 class VPNManager {
     constructor(options = {}) {
-        this.dataDir = options.dataDir || path.join(__dirname, '../data');
+        this.dataDir = options.dataDir || process.env.NORA_DATA_DIR || path.join(__dirname, '../data');
         this.configFile = path.join(this.dataDir, 'nora-vpn.json');
         this.providerConfigFile = path.join(this.dataDir, 'vpn-config.json');
         this.keysFile = path.join(this.dataDir, 'wireguard', 'keys.json');

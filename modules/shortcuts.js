@@ -188,6 +188,10 @@ class ShortcutManager {
         const builtinMap = {
             'f1': 'help-feedback',
             'ctrl+f': 'find',
+            'ctrl+s': 'save-page',
+            'ctrl+p': 'print-page',
+            'ctrl+u': 'view-source',
+            'alt+shift+r': 'reading-mode',
             'ctrl+shift+n': 'new-nothing-window',
             'ctrl+shift+a': 'search-tabs',
             'ctrl+\\': 'split-screen',
