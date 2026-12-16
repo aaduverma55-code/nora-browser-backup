@@ -1,9 +1,9 @@
 {
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6InVzcl9iZTk3YWY5ZmJhNmE4MjI3IiwidXNlcm5hbWUiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTc5NTc5MzU0NzU4MH0.l_YcmeXfhsNvvcVDLSKYrP8zyt8pzP6rdIEKR8nJiDY",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6InVzcl8xZTFhMDk5ZjRlMDhhZDI2IiwidXNlcm5hbWUiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiIsImV4cCI6MTc5NzUyNDE4OTc0MH0.Zt_H7Q_Z2_7npv6k3MwiTjEUn-HRaJy_ZP2btwPPWow",
   "user": {
-    "id": "usr_be97af9fba6a8227",
+    "id": "usr_1e1a099f4e08ad26",
     "username": "admin",
     "role": "admin"
   },
-  "savedAt": "2026-11-26T15:32:27.580Z"
+  "savedAt": "2026-12-16T16:16:29.741Z"
 }

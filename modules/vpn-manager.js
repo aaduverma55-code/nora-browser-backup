@@ -15,34 +15,39 @@
  *   Never shows "Connected" without an actual verified network tunnel.
  */
 
-const { session } = require('electron');
+const { session, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const net = require('net');
 const tls = require('tls');
+const dns = require('dns');
 
 const WireGuardEngine = require('./wireguard-engine');
 const VPNClient = require('./vpn-client');
 
 const COUNTRY_CODE_MAP = {
-    'in': 'IN', 'india': 'IN', 'in-bom-1': 'IN', 'in-blr-1': 'IN',
-    'us': 'US', 'usa': 'US', 'united states': 'US', 'us-nyc-1': 'US', 'us-lax-1': 'US',
-    'uk': 'GB', 'gb': 'GB', 'united kingdom': 'GB', 'uk-lon-1': 'GB',
-    'de': 'DE', 'germany': 'DE', 'de-fra-1': 'DE',
+    'auto': 'AUTO', 'global': 'AUTO', 'fastest': 'AUTO', 'auto-global': 'AUTO',
+    'in': 'IN', 'india': 'IN', 'mumbai': 'IN', 'bangalore': 'IN', 'in-bom-1': 'IN', 'in-blr-1': 'IN',
+    'us': 'US', 'usa': 'US', 'united states': 'US', 'new york': 'US', 'los angeles': 'US', 'us-nyc-1': 'US', 'us-lax-1': 'US',
+    'uk': 'GB', 'gb': 'GB', 'united kingdom': 'GB', 'london': 'GB', 'uk-lon-1': 'GB',
+    'de': 'DE', 'germany': 'DE', 'frankfurt': 'DE', 'de-fra-1': 'DE',
+    'nl': 'NL', 'netherlands': 'NL', 'holland': 'NL', 'amsterdam': 'NL', 'nl-ams-1': 'NL',
     'sg': 'SG', 'singapore': 'SG', 'sg-sin-1': 'SG',
-    'jp': 'JP', 'japan': 'JP', 'jp-tyo-1': 'JP',
-    'ca': 'CA', 'canada': 'CA', 'ca-tor-1': 'CA',
-    'fr': 'FR', 'france': 'FR', 'fr-par-1': 'FR',
-    'au': 'AU', 'australia': 'AU', 'au-syd-1': 'AU'
+    'jp': 'JP', 'japan': 'JP', 'tokyo': 'JP', 'jp-tyo-1': 'JP',
+    'ca': 'CA', 'canada': 'CA', 'toronto': 'CA', 'ca-tor-1': 'CA',
+    'fr': 'FR', 'france': 'FR', 'paris': 'FR', 'fr-par-1': 'FR',
+    'au': 'AU', 'australia': 'AU', 'sydney': 'AU', 'au-syd-1': 'AU'
 };
 
 const COUNTRY_NAMES = {
+    'AUTO': 'Global Auto',
     'IN': 'India',
     'US': 'United States',
     'GB': 'United Kingdom',
     'DE': 'Germany',
+    'NL': 'Netherlands',
     'SG': 'Singapore',
     'JP': 'Japan',
     'CA': 'Canada',
@@ -65,6 +70,10 @@ class VPNManager {
         this.verifiedCountry = null;
         this.verifiedFlag = null;
         this.lastDiagnostics = null;
+        this._nodeResolveCache = new Map();
+        this._verifiedPools = new Map();
+        this._prewarmPromises = new Map();
+        this._poolTtlMs = 180000;
         this.session = options.session || null;
         this.trackedSessions = new Set();
         if (this.session) this.trackedSessions.add(this.session);
@@ -156,38 +165,80 @@ class VPNManager {
         return clean;
     }
 
-    async verifyIpWithInternetData(targetIp = 'myip', timeoutMs = 5000) {
+    async verifyIpWithInternetData(targetIp = 'myip', timeoutMs = 4500) {
         this.loadProviderConfig();
         const apiKey = this.providerConfig.apiKey || '';
         const baseUrl = this.providerConfig.apiBaseUrl || 'https://api.internetdata.io';
-        if (!apiKey) {
-            return { ok: false, error: 'VPN API key missing in data/vpn-config.json.' };
+        const cleanIp = (targetIp && targetIp !== 'myip') ? String(targetIp).trim() : '';
+
+        // 1. Primary: internetdata.io (only when API key is configured)
+        if (apiKey) {
+            const pathSeg = cleanIp ? encodeURIComponent(cleanIp) : 'myip';
+            try {
+                const res = await fetch(`${baseUrl}/${pathSeg}`, {
+                    method: 'GET',
+                    headers: { 'X-Api-Key': apiKey },
+                    signal: AbortSignal.timeout(timeoutMs)
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && (data.ip || cleanIp)) {
+                    const loc = data.location || {};
+                    return {
+                        ok: true,
+                        ip: data.ip || cleanIp,
+                        maskedIp: this.maskIpAddress(data.ip || cleanIp),
+                        countryCode: loc.country || '',
+                        countryName: loc.country_name || loc.country || '',
+                        flagEmoji: loc.flag_emoji || '',
+                        isRelay: Boolean(data.is_relay),
+                        isTor: Boolean(data.is_tor)
+                    };
+                }
+            } catch (_) {}
         }
-        const pathSeg = (targetIp && targetIp !== 'myip') ? encodeURIComponent(String(targetIp).trim()) : 'myip';
+
+        // 2. Keyless Fallback 1: ipwho.is (HTTPS JSON, free without API key)
         try {
-            const res = await fetch(`${baseUrl}/${pathSeg}`, {
-                method: 'GET',
-                headers: { 'X-Api-Key': apiKey },
-                signal: AbortSignal.timeout(timeoutMs)
-            });
+            const whoUrl = cleanIp ? `https://ipwho.is/${encodeURIComponent(cleanIp)}` : 'https://ipwho.is/';
+            const res = await fetch(whoUrl, { method: 'GET', signal: AbortSignal.timeout(timeoutMs) });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                return { ok: false, status: res.status, error: data.error || data.message || `Provider HTTP ${res.status}` };
+            if (res.ok && data && data.success !== false && (data.ip || cleanIp) && data.country_code) {
+                return {
+                    ok: true,
+                    ip: data.ip || cleanIp,
+                    maskedIp: this.maskIpAddress(data.ip || cleanIp),
+                    countryCode: String(data.country_code || '').toUpperCase(),
+                    countryName: data.country || data.country_code || '',
+                    flagEmoji: (data.flag && data.flag.emoji) || '',
+                    isRelay: false,
+                    isTor: false
+                };
             }
-            const loc = data.location || {};
-            return {
-                ok: true,
-                ip: data.ip || (targetIp !== 'myip' ? targetIp : ''),
-                maskedIp: this.maskIpAddress(data.ip || targetIp),
-                countryCode: loc.country || '',
-                countryName: loc.country_name || loc.country || '',
-                flagEmoji: loc.flag_emoji || '',
-                isRelay: Boolean(data.is_relay),
-                isTor: Boolean(data.is_tor)
-            };
-        } catch (err) {
-            return { ok: false, error: err && err.message ? err.message : String(err) };
-        }
+        } catch (_) {}
+
+        // 3. Keyless Fallback 2: ip-api.com
+        try {
+            const ipApiUrl = cleanIp
+                ? `http://ip-api.com/json/${encodeURIComponent(cleanIp)}?fields=status,country,countryCode,query`
+                : 'http://ip-api.com/json/?fields=status,country,countryCode,query';
+            const res = await fetch(ipApiUrl, { method: 'GET', signal: AbortSignal.timeout(timeoutMs) });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.status === 'success' && data.countryCode) {
+                const resolvedIp = data.query || cleanIp;
+                return {
+                    ok: true,
+                    ip: resolvedIp,
+                    maskedIp: this.maskIpAddress(resolvedIp),
+                    countryCode: String(data.countryCode).toUpperCase(),
+                    countryName: data.country || data.countryCode || '',
+                    flagEmoji: '',
+                    isRelay: false,
+                    isTor: false
+                };
+            }
+        } catch (_) {}
+
+        return { ok: false, error: 'Geo-IP lookup unavailable.' };
     }
 
     initClientKeys() {
@@ -263,8 +314,20 @@ class VPNManager {
     getAllSessions() {
         const sessions = new Set(this.trackedSessions);
         try {
-            if (session.defaultSession) sessions.add(session.defaultSession);
+            if (session && session.defaultSession) sessions.add(session.defaultSession);
+            if (session && typeof session.fromPartition === 'function') {
+                sessions.add(session.fromPartition('persist:nora'));
+            }
         } catch (e) {}
+        try {
+            if (webContents && typeof webContents.getAllWebContents === 'function') {
+                for (const wc of webContents.getAllWebContents()) {
+                    if (wc && !wc.isDestroyed() && wc.session) {
+                        sessions.add(wc.session);
+                    }
+                }
+            }
+        } catch (_) {}
         if (this.session) sessions.add(this.session);
         if (this._sessionCollector) {
             try {
@@ -468,27 +531,36 @@ class VPNManager {
         return 'US';
     }
 
-    async fetchPublicIpViaSession(timeoutMs = 5000) {
+    async fetchPublicIpViaSession(timeoutMs = 3200) {
         const sess = this.getEffectiveSession();
-        try {
-            if (sess && typeof sess.fetch === 'function') {
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), timeoutMs);
-                try {
-                    const res = await sess.fetch('https://api.ipify.org?format=json', {
-                        signal: controller.signal,
-                        cache: 'no-store'
-                    });
-                    clearTimeout(timer);
-                    if (res.ok) {
-                        const json = await res.json();
-                        if (json && json.ip) return json.ip;
+        const endpoints = [
+            { url: 'https://api.ipify.org?format=json', type: 'json' },
+            { url: 'https://ipwho.is/', type: 'json' }
+        ];
+        if (sess && typeof sess.fetch === 'function') {
+            try {
+                const ip = await Promise.any(endpoints.map(async (ep) => {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), timeoutMs);
+                    try {
+                        const res = await sess.fetch(ep.url, {
+                            signal: controller.signal,
+                            cache: 'no-store'
+                        });
+                        clearTimeout(timer);
+                        if (!res.ok) throw new Error('Bad status');
+                        const json = await res.json().catch(() => null);
+                        const val = json && json.ip ? String(json.ip).trim() : '';
+                        if (!val || !net.isIP(val)) throw new Error('No IP');
+                        return val;
+                    } catch (err) {
+                        clearTimeout(timer);
+                        throw err;
                     }
-                } catch (_) {
-                    clearTimeout(timer);
-                }
-            }
-        } catch (_) {}
+                }));
+                if (ip) return ip;
+            } catch (_) {}
+        }
         try {
             const electron = require('electron');
             if (electron && electron.net && typeof electron.net.fetch === 'function') {
@@ -513,150 +585,268 @@ class VPNManager {
     }
 
     /**
-     * Fetch list of live proxies for country code from ProxyScrape v4 JSON, v2, and GeoNode
+     * Fetch list of live proxies for countryCode ('AUTO' / 'ALL' supported) across HTTP/HTTPS, SOCKS5, and SOCKS4
      */
-    async fetchLiveProxies(countryCode = 'US', protocol = 'all', timeoutMs = 5000) {
+    async fetchLiveProxies(countryCode = 'US', protocol = 'all', timeoutMs = 4500) {
         const proto = (protocol || 'all').toLowerCase();
-        const code = (countryCode || 'US').toUpperCase();
+        const rawCode = String(countryCode || 'US').toUpperCase().trim();
+        const isGlobal = !rawCode || rawCode === 'AUTO' || rawCode === 'ALL';
+        const psCountryParam = isGlobal ? 'all' : rawCode.toLowerCase();
         const seen = new Set();
         const combined = [];
-        const addCandidate = (host, port, pType) => {
+        const addCandidate = (host, port, pType, countryFiltered = !isGlobal) => {
             const h = String(host || '').trim();
             const pn = Number(port);
-            const normP = pType === 'https' ? 'http' : pType;
+            const rawP = String(pType || '').toLowerCase().trim();
+            const normP = (rawP === 'https' || rawP === 'http') ? 'http' : (rawP === 'socks5h' ? 'socks5' : rawP);
             if (!h || !Number.isFinite(pn) || pn <= 0 || pn > 65535) return;
-            if (normP !== 'http' && normP !== 'socks5') return;
+            if (normP !== 'http' && normP !== 'socks5' && normP !== 'socks4') return;
             const k = `${normP}://${h}:${pn}`;
             if (!seen.has(k)) {
                 seen.add(k);
-                combined.push({ host: h, port: pn, protocol: normP });
+                combined.push({ host: h, port: pn, protocol: normP, countryFiltered });
             }
         };
 
-        // 1. ProxyScrape v4 JSON (separates protocols & includes alive status)
-        try {
-            const v4Url = `https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&country=${code.toLowerCase()}&proxy_format=protocolipport&format=json&timeout=4000`;
-            const r4 = await fetch(v4Url, { signal: AbortSignal.timeout(timeoutMs) });
-            if (r4.ok) {
-                const j4 = await r4.json().catch(() => ({}));
-                for (const p of (j4.proxies || [])) {
-                    if (p && p.alive !== false && (proto === 'all' || p.protocol === proto || (proto === 'http' && p.protocol === 'https'))) {
-                        addCandidate(p.ip, p.port, p.protocol);
-                    }
-                }
-            }
-        } catch (err) {
-            console.warn(`[VPNManager] ProxyScrape v4 (${code}) error:`, err.message);
-        }
+        const wantProto = (pType) => {
+            const rawP = String(pType || '').toLowerCase();
+            if (proto === 'all') return true;
+            if (proto === 'http' || proto === 'https') return rawP === 'http' || rawP === 'https';
+            return rawP === proto;
+        };
 
-        // 2. ProxyScrape v2 fallback per-protocol
-        if (combined.length < 15) {
-            const targets = proto === 'all' ? ['http', 'socks5'] : [proto];
-            for (const tp of targets) {
-                const psProto = tp === 'http' ? 'http&ssl=yes' : tp;
-                const psUrl = `https://api.proxyscrape.com/v2/?request=displayproxies&protocol=${psProto}&timeout=4000&country=${code.toLowerCase()}&anonymity=all`;
+        const tasks = [
+            // 1. ProxyScrape v2 (explicit HTTP SSL, SOCKS5, SOCKS4 feeds)
+            ...(proto === 'all' ? ['http', 'socks5', 'socks4'] : [proto]).map((tp) => (async () => {
                 try {
+                    const psProto = tp === 'http' ? 'http&ssl=yes' : tp;
+                    const psUrl = `https://api.proxyscrape.com/v2/?request=displayproxies&protocol=${psProto}&timeout=3000&country=${psCountryParam}`;
                     const r = await fetch(psUrl, { signal: AbortSignal.timeout(timeoutMs) });
+                    if (r.ok) {
+                        const text = await r.text();
+                        let added = 0;
+                        for (const line of text.split(/\r?\n/)) {
+                            const clean = line.trim();
+                            if (clean.includes(':')) {
+                                const [h, p] = clean.split(':');
+                                addCandidate(h, p, tp, !isGlobal);
+                                added++;
+                                if (isGlobal && added >= 60) break;
+                            }
+                        }
+                    }
+                } catch (_) {}
+            })()),
+            // 2. GeoNode live verified feed (country or global fast)
+            (async () => {
+                try {
+                    const gnProto = proto === 'all' ? 'http,socks5,socks4' : proto;
+                    const gnCountry = isGlobal ? '' : `&country=${rawCode}`;
+                    const gnUrl = `https://proxylist.geonode.com/api/proxy-list?limit=30&page=1&sort_by=lastChecked&sort_type=desc&protocols=${gnProto}${gnCountry}`;
+                    const r2 = await fetch(gnUrl, { signal: AbortSignal.timeout(timeoutMs) });
+                    if (r2.ok) {
+                        const j = await r2.json().catch(() => ({}));
+                        if (j && Array.isArray(j.data)) {
+                            for (const row of j.data) {
+                                for (const rp of (row.protocols || [proto])) {
+                                    if (wantProto(rp)) addCandidate(row.ip, row.port, rp, !isGlobal);
+                                }
+                            }
+                        }
+                    }
+                } catch (_) {}
+            })(),
+            // 3. Proxifly checked JSON CDN (per-country or global HTTP/SOCKS5/SOCKS4)
+            (async () => {
+                try {
+                    const url = isGlobal
+                        ? 'https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/all/data.json'
+                        : `https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/${rawCode}/data.json`;
+                    const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+                    if (r.ok) {
+                        const arr = await r.json().catch(() => []);
+                        if (Array.isArray(arr)) {
+                            let added = 0;
+                            for (const p of arr) {
+                                if (p && wantProto(p.protocol)) {
+                                    addCandidate(p.ip, p.port, p.protocol, !isGlobal);
+                                    added++;
+                                    if (isGlobal && added >= 90) break;
+                                }
+                            }
+                        }
+                    }
+                } catch (_) {}
+            })(),
+            // 4. ProxyScrape v4 JSON
+            (async () => {
+                try {
+                    const v4Url = `https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&country=${psCountryParam}&proxy_format=protocolipport&format=json&timeout=3500`;
+                    const r4 = await fetch(v4Url, { signal: AbortSignal.timeout(timeoutMs) });
+                    if (r4.ok) {
+                        const j4 = await r4.json().catch(() => ({}));
+                        let added = 0;
+                        for (const p of (j4.proxies || [])) {
+                            if (p && p.alive !== false && wantProto(p.protocol)) {
+                                addCandidate(p.ip, p.port, p.protocol, !isGlobal);
+                                added++;
+                                if (isGlobal && added >= 60) break;
+                            }
+                        }
+                    }
+                } catch (_) {}
+            })(),
+            // 5. Proxy-List.Download
+            ...(isGlobal ? [] : (proto === 'all' ? ['socks5', 'https', 'socks4'] : [proto])).map((tp) => (async () => {
+                try {
+                    const pldUrl = `https://www.proxy-list.download/api/v1/get?type=${tp}&country=${rawCode}`;
+                    const r = await fetch(pldUrl, { signal: AbortSignal.timeout(timeoutMs) });
                     if (r.ok) {
                         const text = await r.text();
                         for (const line of text.split(/\r?\n/)) {
                             const clean = line.trim();
                             if (clean.includes(':')) {
                                 const [h, p] = clean.split(':');
-                                addCandidate(h, p, tp);
+                                addCandidate(h, p, tp, true);
                             }
                         }
                     }
                 } catch (_) {}
-            }
-        }
+            })())
+        ];
 
-        // 3. GeoNode fallback
-        if (combined.length < 15) {
-            try {
-                const gnProto = proto === 'all' ? 'http,socks5' : proto;
-                const gnUrl = `https://proxylist.geonode.com/api/proxy-list?limit=30&page=1&sort_by=lastChecked&sort_type=desc&country=${code}&protocols=${gnProto}`;
-                const r2 = await fetch(gnUrl, { signal: AbortSignal.timeout(timeoutMs) });
-                if (r2.ok) {
-                    const j = await r2.json();
-                    if (j && Array.isArray(j.data)) {
-                        for (const row of j.data) {
-                            for (const rp of (row.protocols || [proto])) {
-                                addCandidate(row.ip, row.port, rp);
-                            }
-                        }
-                    }
-                }
-            } catch (_) {}
-        }
+        await Promise.allSettled(tasks);
+        // Interleave HTTP + SOCKS5 + SOCKS4 cleanly (prioritizing SOCKS5/HTTP over SOCKS4)
+        const order = { socks5: 0, http: 1, socks4: 2 };
+        combined.sort((a, b) => (order[a.protocol] ?? 3) - (order[b.protocol] ?? 3));
         return combined;
     }
 
     /**
-     * Real HTTP CONNECT + TLS tunnel check against api.ipify.org
+     * Quick parallel TCP reachability probe
+     */
+    _tcpReachable(host, port, timeoutMs = 1700) {
+        return new Promise((resolve) => {
+            let settled = false;
+            const sock = new net.Socket();
+            const timer = setTimeout(() => done(false), timeoutMs + 200);
+            const done = (ok) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                try { sock.destroy(); } catch (_) {}
+                resolve(ok);
+            };
+            sock.setTimeout(timeoutMs, () => done(false));
+            sock.on('error', () => done(false));
+            try {
+                sock.connect(port, host, () => done(true));
+            } catch (_) {
+                done(false);
+            }
+        });
+    }
+
+    async _resolveIpifyIpv4() {
+        if (this._cachedIpifyIp && (Date.now() - (this._cachedIpifyAt || 0)) < 300000) {
+            return this._cachedIpifyIp;
+        }
+        try {
+            const res = await new Promise((resolve, reject) => {
+                dns.lookup('api.ipify.org', { family: 4 }, (err, addr) => err ? reject(err) : resolve(addr));
+            });
+            if (res && net.isIPv4(res)) {
+                this._cachedIpifyIp = res;
+                this._cachedIpifyAt = Date.now();
+                return res;
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    /**
+     * Real HTTP CONNECT + TLS tunnel check against https://api.ipify.org?format=json (requires HTTP 200 JSON)
      */
     _testHttpConnectTunnel(host, port, timeoutMs = 3500) {
         return new Promise((resolve) => {
             const start = Date.now();
             let settled = false;
+            let req = null;
+            let activeSock = null;
+            const hardTimer = setTimeout(() => done(null), timeoutMs + 400);
             const done = (val) => {
                 if (settled) return;
                 settled = true;
+                clearTimeout(hardTimer);
+                try { if (activeSock) activeSock.destroy(); } catch (_) {}
+                try { if (req) req.destroy(); } catch (_) {}
                 resolve(val);
             };
-            const req = http.request({ host, port, method: 'CONNECT', path: 'api.ipify.org:443', timeout: timeoutMs });
-            req.on('connect', (res, socket) => {
-                if (res.statusCode !== 200) {
-                    try { socket.destroy(); } catch (_) {}
-                    return done(null);
-                }
-                const tlsSock = tls.connect({ socket, servername: 'api.ipify.org' }, () => {
-                    tlsSock.write('GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nConnection: close\r\n\r\n');
+            try {
+                req = http.request({ host, port, method: 'CONNECT', path: 'api.ipify.org:443', timeout: timeoutMs });
+                req.on('connect', (res, socket) => {
+                    activeSock = socket;
+                    if (res.statusCode !== 200) {
+                        return done(null);
+                    }
+                    const tlsSock = tls.connect({ socket, servername: 'api.ipify.org' }, () => {
+                        tlsSock.write('GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nConnection: close\r\n\r\n');
+                    });
+                    activeSock = tlsSock;
+                    let raw = '';
+                    tlsSock.setTimeout(timeoutMs, () => done(null));
+                    tlsSock.on('data', (d) => { raw += d.toString(); });
+                    tlsSock.on('end', () => {
+                        try {
+                            const parts = raw.split('\r\n\r\n');
+                            const statusLine = (parts[0] || '').split('\r\n')[0] || '';
+                            if (!/^HTTP\/\d\.\d\s+200\b/i.test(statusLine)) return done(null);
+                            const parsed = JSON.parse(parts.slice(1).join('\r\n\r\n'));
+                            if (parsed && parsed.ip && net.isIP(String(parsed.ip).trim())) {
+                                return done({ host, port, protocol: 'http', exitIp: String(parsed.ip).trim(), latencyMs: Date.now() - start });
+                            }
+                        } catch (_) {}
+                        done(null);
+                    });
+                    tlsSock.on('error', () => done(null));
                 });
-                let raw = '';
-                tlsSock.setTimeout(timeoutMs, () => {
-                    try { tlsSock.destroy(); } catch (_) {}
-                    done(null);
-                });
-                tlsSock.on('data', (d) => { raw += d.toString(); });
-                tlsSock.on('end', () => {
-                    try {
-                        const body = raw.split('\r\n\r\n')[1] || '';
-                        const parsed = JSON.parse(body);
-                        if (parsed && parsed.ip) {
-                            return done({ host, port, protocol: 'http', exitIp: parsed.ip, latencyMs: Date.now() - start });
-                        }
-                    } catch (_) {}
-                    done(null);
-                });
-                tlsSock.on('error', () => done(null));
-            });
-            req.on('error', () => done(null));
-            req.on('timeout', () => { try { req.destroy(); } catch (_) {} done(null); });
-            req.end();
+                req.on('error', () => done(null));
+                req.on('timeout', () => done(null));
+                req.end();
+            } catch (_) {
+                done(null);
+            }
         });
     }
 
     /**
-     * Real SOCKS5 CONNECT + TLS tunnel check against api.ipify.org
+     * Real SOCKS5 CONNECT + TLS tunnel check against https://api.ipify.org?format=json (requires HTTP 200 JSON)
      */
     _testSocks5Tunnel(host, port, timeoutMs = 3500) {
         return new Promise((resolve) => {
             const start = Date.now();
             let settled = false;
             const sock = new net.Socket();
+            let activeTls = null;
+            const hardTimer = setTimeout(() => done(null), timeoutMs + 400);
             const done = (val) => {
                 if (settled) return;
                 settled = true;
+                clearTimeout(hardTimer);
+                try { if (activeTls) activeTls.destroy(); } catch (_) {}
                 try { sock.destroy(); } catch (_) {}
                 resolve(val);
             };
             sock.setTimeout(timeoutMs, () => done(null));
             sock.on('error', () => done(null));
             let stage = 0;
-            sock.connect(port, host, () => {
-                sock.write(Buffer.from([0x05, 0x01, 0x00]));
-            });
+            try {
+                sock.connect(port, host, () => {
+                    sock.write(Buffer.from([0x05, 0x01, 0x00]));
+                });
+            } catch (_) {
+                return done(null);
+            }
             sock.on('data', (buf) => {
                 if (stage === 0) {
                     if (buf.length < 2 || buf[0] !== 0x05 || buf[1] !== 0x00) return done(null);
@@ -675,16 +865,18 @@ class VPNManager {
                     const tlsSock = tls.connect({ socket: sock, servername: 'api.ipify.org' }, () => {
                         tlsSock.write('GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nConnection: close\r\n\r\n');
                     });
+                    activeTls = tlsSock;
                     let raw = '';
-                    tlsSock.setTimeout(timeoutMs, () => { try { tlsSock.destroy(); } catch (_) {} done(null); });
+                    tlsSock.setTimeout(timeoutMs, () => done(null));
                     tlsSock.on('data', (d) => { raw += d.toString(); });
                     tlsSock.on('end', () => {
                         try {
-                            const body = raw.split('\r\n\r\n')[1] || '';
-                            const parsed = JSON.parse(body);
-                            if (parsed && parsed.ip) {
-                                settled = true;
-                                return resolve({ host, port, protocol: 'socks5', exitIp: parsed.ip, latencyMs: Date.now() - start });
+                            const parts = raw.split('\r\n\r\n');
+                            const statusLine = (parts[0] || '').split('\r\n')[0] || '';
+                            if (!/^HTTP\/\d\.\d\s+200\b/i.test(statusLine)) return done(null);
+                            const parsed = JSON.parse(parts.slice(1).join('\r\n\r\n'));
+                            if (parsed && parsed.ip && net.isIP(String(parsed.ip).trim())) {
+                                return done({ host, port, protocol: 'socks5', exitIp: String(parsed.ip).trim(), latencyMs: Date.now() - start });
                             }
                         } catch (_) {}
                         done(null);
@@ -696,51 +888,437 @@ class VPNManager {
     }
 
     /**
-     * Fast parallel end-to-end tunnel tester + country geo-verifier
+     * Real SOCKS4/4a CONNECT + TLS tunnel check against https://api.ipify.org?format=json
      */
-    async _testCandidatesInParallel(candidates, timeoutMs = 3500, targetCountryCode = null) {
-        if (!candidates || candidates.length === 0) return null;
-        const hits = (await Promise.all(
-            candidates.map((c) => (
-                c.protocol === 'socks5'
-                    ? this._testSocks5Tunnel(c.host, c.port, timeoutMs)
-                    : this._testHttpConnectTunnel(c.host, c.port, timeoutMs)
-            ))
-        )).filter((h) => h && (!this.originalIp || h.exitIp !== this.originalIp));
-
-        if (hits.length === 0) return null;
-        hits.sort((a, b) => (a.latencyMs || 9999) - (b.latencyMs || 9999));
-
-        if (!targetCountryCode) return hits[0];
-
-        const want = targetCountryCode.toUpperCase();
-        for (const hit of hits) {
-            const geo = await this.verifyIpWithInternetData(hit.exitIp, 3500);
-            if (geo && geo.ok && geo.countryCode && geo.countryCode.toUpperCase() === want) {
-                return { ...hit, verifiedGeo: geo };
+    async _testSocks4Tunnel(host, port, timeoutMs = 3500) {
+        const targetIp = await this._resolveIpifyIpv4();
+        return new Promise((resolve) => {
+            const start = Date.now();
+            let settled = false;
+            const sock = new net.Socket();
+            let activeTls = null;
+            const hardTimer = setTimeout(() => done(null), timeoutMs + 400);
+            const done = (val) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(hardTimer);
+                try { if (activeTls) activeTls.destroy(); } catch (_) {}
+                try { sock.destroy(); } catch (_) {}
+                resolve(val);
+            };
+            sock.setTimeout(timeoutMs, () => done(null));
+            sock.on('error', () => done(null));
+            let stage = 0;
+            try {
+                sock.connect(port, host, () => {
+                    if (targetIp) {
+                        const octets = targetIp.split('.').map(Number);
+                        sock.write(Buffer.from([0x04, 0x01, 0x01, 0xBB, octets[0], octets[1], octets[2], octets[3], 0x00]));
+                    } else {
+                        const domain = Buffer.from('api.ipify.org', 'ascii');
+                        sock.write(Buffer.concat([
+                            Buffer.from([0x04, 0x01, 0x01, 0xBB, 0x00, 0x00, 0x00, 0x01, 0x00]),
+                            domain,
+                            Buffer.from([0x00])
+                        ]));
+                    }
+                });
+            } catch (_) {
+                return done(null);
             }
+            sock.on('data', (buf) => {
+                if (stage === 0) {
+                    if (buf.length < 8 || buf[1] !== 0x5A) return done(null);
+                    stage = 1;
+                    sock.removeAllListeners('data');
+                    const tlsSock = tls.connect({ socket: sock, servername: 'api.ipify.org' }, () => {
+                        tlsSock.write('GET /?format=json HTTP/1.1\r\nHost: api.ipify.org\r\nConnection: close\r\n\r\n');
+                    });
+                    activeTls = tlsSock;
+                    let raw = '';
+                    tlsSock.setTimeout(timeoutMs, () => done(null));
+                    tlsSock.on('data', (d) => { raw += d.toString(); });
+                    tlsSock.on('end', () => {
+                        try {
+                            const parts = raw.split('\r\n\r\n');
+                            const statusLine = (parts[0] || '').split('\r\n')[0] || '';
+                            if (!/^HTTP\/\d\.\d\s+200\b/i.test(statusLine)) return done(null);
+                            const parsed = JSON.parse(parts.slice(1).join('\r\n\r\n'));
+                            if (parsed && parsed.ip && net.isIP(String(parsed.ip).trim())) {
+                                return done({ host, port, protocol: 'socks4', exitIp: String(parsed.ip).trim(), latencyMs: Date.now() - start });
+                            }
+                        } catch (_) {}
+                        done(null);
+                    });
+                    tlsSock.on('error', () => done(null));
+                }
+            });
+        });
+    }
+
+    _probeCandidateTunnel(c, timeoutMs = 3500) {
+        if (!c || !c.host || !c.port) return Promise.resolve(null);
+        if (c.protocol === 'socks5') return this._testSocks5Tunnel(c.host, c.port, timeoutMs);
+        if (c.protocol === 'socks4') return this._testSocks4Tunnel(c.host, c.port, timeoutMs);
+        return this._testHttpConnectTunnel(c.host, c.port, timeoutMs);
+    }
+
+    _storeVerifiedPool(poolKey, hit) {
+        if (!poolKey || !hit || !hit.host || !hit.port) return;
+        const key = String(poolKey).toUpperCase();
+        const now = Date.now();
+        const existing = (this._verifiedPools.get(key) || [])
+            .filter((n) => (now - (n.verifiedAt || 0)) < this._poolTtlMs && !(n.host === hit.host && n.port === hit.port && n.protocol === hit.protocol));
+        existing.push({ ...hit, verifiedAt: now });
+        existing.sort((a, b) => (a.latencyMs || 9999) - (b.latencyMs || 9999));
+        this._verifiedPools.set(key, existing.slice(0, 6));
+    }
+
+    _getFreshPoolNodes(poolKey) {
+        const key = String(poolKey || 'AUTO').toUpperCase();
+        const now = Date.now();
+        const raw = this._verifiedPools.get(key) || [];
+        const fresh = raw.filter((n) => (now - (n.verifiedAt || 0)) < this._poolTtlMs);
+        if (fresh.length !== raw.length) {
+            this._verifiedPools.set(key, fresh);
+        }
+        return fresh;
+    }
+
+    _removeFromVerifiedPool(poolKey, host, port) {
+        for (const k of new Set([String(poolKey || 'AUTO').toUpperCase(), 'AUTO'])) {
+            const list = this._verifiedPools.get(k);
+            if (!list) continue;
+            this._verifiedPools.set(k, list.filter((n) => !(n.host === host && Number(n.port) === Number(port))));
+        }
+    }
+
+    async _pickLiveCachedNode(poolKey, tcpTimeoutMs = 900) {
+        const key = String(poolKey || 'AUTO').toUpperCase();
+        let candidates = [...this._getFreshPoolNodes(key)];
+        if (key === 'AUTO' && candidates.length === 0) {
+            for (const [k] of this._verifiedPools.entries()) {
+                if (k !== 'AUTO') candidates.push(...this._getFreshPoolNodes(k));
+            }
+            candidates.sort((a, b) => (a.latencyMs || 9999) - (b.latencyMs || 9999));
+        }
+
+        for (const node of candidates) {
+            const age = Date.now() - (node.verifiedAt || 0);
+            if (age < 25000) {
+                return node;
+            }
+            const ok = await this._tcpReachable(node.host, node.port, tcpTimeoutMs);
+            if (ok) {
+                return node;
+            }
+            this._removeFromVerifiedPool(key, node.host, node.port);
         }
         return null;
     }
 
     /**
-     * Test a list of proxy candidates end-to-end and pick the fastest geo-verified tunnel for countryCode
+     * Non-blocking background pre-warmer: populates verified 3-minute pool per country or Auto mode
+     */
+    async prewarm(serverIdOrCountry = 'AUTO', probeTimeoutMs = 1500) {
+        const requestedCode = this.resolveCountryCode(serverIdOrCountry || this.config.serverId || 'AUTO');
+        const existingFresh = this._getFreshPoolNodes(requestedCode);
+        if (existingFresh.length >= 2) {
+            return { success: true, countryCode: requestedCode, cachedCount: existingFresh.length, topNode: existingFresh[0] };
+        }
+        if (this._prewarmPromises.has(requestedCode)) {
+            return await this._prewarmPromises.get(requestedCode);
+        }
+
+        const runner = (async () => {
+            try {
+                if (!this.originalIp) {
+                    const directCheck = await this.verifyIpWithInternetData('myip', 2500).catch(() => null);
+                    if (directCheck && directCheck.ok && directCheck.ip) {
+                        this.originalIp = directCheck.ip;
+                    }
+                }
+
+                const collectFromPool = async (poolCands, wantCode, maxChunks = 2) => {
+                    const hits = [];
+                    for (let cStart = 0; cStart < Math.min(poolCands.length, maxChunks * 60); cStart += 60) {
+                        const chunk = poolCands.slice(cStart, cStart + 60);
+                        const tcpFlags = await Promise.all(chunk.map((c) => this._tcpReachable(c.host, c.port, 950)));
+                        const reachable = chunk.filter((_, i) => tcpFlags[i]);
+                        const list = reachable.length > 0 ? reachable : (cStart === 0 ? chunk.slice(0, 15) : []);
+                        for (let offset = 0; offset < Math.min(list.length, 45); offset += 15) {
+                            const slice = list.slice(offset, offset + 15);
+                            const winner = await this._raceFirstVerifiedBatch(slice, probeTimeoutMs, wantCode);
+                            if (winner) {
+                                hits.push(winner);
+                                if (hits.length >= 2 || this._getFreshPoolNodes(requestedCode).length >= 2) return hits;
+                            }
+                        }
+                    }
+                    return hits;
+                };
+
+                const isGlobal = requestedCode === 'AUTO';
+                let cands = await this.fetchLiveProxies(requestedCode, 'all', 3000);
+                let targetCode = requestedCode;
+                if (!isGlobal && cands.length < 3) {
+                    cands = await this.fetchLiveProxies('AUTO', 'all', 3000);
+                    targetCode = 'AUTO';
+                }
+
+                let settledHits = await collectFromPool(cands, targetCode, 3);
+                if (settledHits.length === 0 && targetCode !== 'AUTO') {
+                    const globalCands = await this.fetchLiveProxies('AUTO', 'all', 3000);
+                    settledHits = await collectFromPool(globalCands, 'AUTO', 3);
+                }
+
+                settledHits.sort((a, b) => (a.latencyMs || 9999) - (b.latencyMs || 9999));
+                for (const hit of settledHits.slice(0, 4)) {
+                    const geo = hit.verifiedGeo || await this.verifyIpWithInternetData(hit.exitIp, 2000).catch(() => null);
+                    const actualCode = (geo && geo.ok && geo.countryCode) ? geo.countryCode.toUpperCase() : (targetCode === 'AUTO' ? 'US' : targetCode);
+                    const actualCountry = (geo && geo.ok && geo.countryName) ? geo.countryName : (COUNTRY_NAMES[actualCode] || actualCode);
+                    const enriched = {
+                        ...hit,
+                        verifiedGeo: (geo && geo.ok) ? geo : null,
+                        countryCode: actualCode,
+                        country: actualCountry,
+                        isGlobalFallback: requestedCode !== 'AUTO' && actualCode !== requestedCode
+                    };
+                    this._storeVerifiedPool(requestedCode, enriched);
+                    this._storeVerifiedPool('AUTO', enriched);
+                }
+
+                const poolNow = this._getFreshPoolNodes(requestedCode);
+                return { success: poolNow.length > 0, countryCode: requestedCode, cachedCount: poolNow.length, topNode: poolNow[0] || null };
+            } catch (_) {
+                return { success: false, countryCode: requestedCode, cachedCount: 0, topNode: null };
+            } finally {
+                this._prewarmPromises.delete(requestedCode);
+            }
+        })();
+
+        this._prewarmPromises.set(requestedCode, runner);
+        return await runner;
+    }
+
+    /**
+     * Race top 15 candidates in parallel via Promise.any; resolves with FIRST working proxy returning different public IP
+     */
+    async _raceFirstVerifiedBatch(candidates, timeoutMs = 1500, targetCountryCode = null) {
+        if (!candidates || candidates.length === 0) return null;
+        const want = (targetCountryCode && targetCountryCode !== 'AUTO') ? targetCountryCode.toUpperCase() : null;
+        let firstValidHit = null;
+
+        try {
+            const match = await Promise.any(candidates.map(async (c) => {
+                const hit = await this._probeCandidateTunnel(c, timeoutMs);
+                if (!hit || !hit.exitIp || (this.originalIp && hit.exitIp === this.originalIp)) {
+                    throw new Error('No tunnel or unchanged IP');
+                }
+                if (!firstValidHit) firstValidHit = { ...hit, countryFiltered: Boolean(c.countryFiltered) };
+                if (!want) {
+                    this._storeVerifiedPool('AUTO', hit);
+                    return hit;
+                }
+                const geo = await this.verifyIpWithInternetData(hit.exitIp, 2500);
+                if (geo && geo.ok && geo.countryCode && geo.countryCode.toUpperCase() === want) {
+                    const verified = { ...hit, verifiedGeo: geo, countryCode: want };
+                    this._storeVerifiedPool(want, verified);
+                    this._storeVerifiedPool('AUTO', verified);
+                    return verified;
+                }
+                if ((!geo || !geo.ok) && c.countryFiltered) {
+                    this._storeVerifiedPool(want, hit);
+                    return hit;
+                }
+                this._storeVerifiedPool('AUTO', { ...hit, verifiedGeo: (geo && geo.ok) ? geo : null });
+                throw new Error(`Country mismatch: ${(geo && geo.countryCode) || 'unknown'}`);
+            }));
+            return match;
+        } catch (_) {
+            return firstValidHit || null;
+        }
+    }
+
+    /**
+     * Discover a working verified tunnel for countryCode (checking 3-min verified pool & prewarm first)
      */
     async findWorkingProxy(countryCode = 'US') {
         const code = this.resolveCountryCode(countryCode);
-        try {
-            const candidates = await this.fetchLiveProxies(code, 'all', 5000);
-            for (let offset = 0; offset < Math.min(candidates.length, 100); offset += 45) {
-                const batch = candidates.slice(offset, offset + 45);
-                const match = await this._testCandidatesInParallel(batch, 3200, code);
-                if (match) {
-                    return { ...match, countryCode: code };
+        const isExplicitGlobal = code === 'AUTO';
+
+        // 1. Check 3-minute verified pool immediately for near-instant connect
+        const cachedHit = await this._pickLiveCachedNode(code, 900);
+        if (cachedHit) {
+            if (this._getFreshPoolNodes(code).length < 2) {
+                this.prewarm(code, 1800).catch(() => {});
+            }
+            const actualCode = cachedHit.countryCode || (isExplicitGlobal ? 'US' : code);
+            return {
+                ...cachedHit,
+                countryCode: actualCode,
+                country: cachedHit.country || COUNTRY_NAMES[actualCode] || actualCode,
+                isGlobalFallback: !isExplicitGlobal && actualCode !== code
+            };
+        }
+
+        // 2. Await in-flight prewarm if already running
+        if (this._prewarmPromises.has(code)) {
+            await this._prewarmPromises.get(code).catch(() => {});
+            const afterPrewarm = await this._pickLiveCachedNode(code, 900);
+            if (afterPrewarm) {
+                const actualCode = afterPrewarm.countryCode || (isExplicitGlobal ? 'US' : code);
+                return {
+                    ...afterPrewarm,
+                    countryCode: actualCode,
+                    country: afterPrewarm.country || COUNTRY_NAMES[actualCode] || actualCode,
+                    isGlobalFallback: !isExplicitGlobal && actualCode !== code
+                };
+            }
+        }
+
+        const probePool = async (pool, wantCode, maxSlices = 3) => {
+            if (!pool || pool.length === 0) return null;
+            let bestAnyCountry = null;
+            for (let chunkStart = 0; chunkStart < pool.length; chunkStart += 60) {
+                const chunk = pool.slice(chunkStart, chunkStart + 60);
+                const tcpFlags = await Promise.all(
+                    chunk.map((c) => this._tcpReachable(c.host, c.port, 950))
+                );
+                const reachable = chunk.filter((_, idx) => tcpFlags[idx]);
+                const probeList = reachable.length > 0 ? reachable : (chunkStart === 0 ? chunk.slice(0, 15) : []);
+
+                for (let offset = 0; offset < Math.min(probeList.length, maxSlices * 15); offset += 15) {
+                    const batch = probeList.slice(offset, offset + 15);
+                    const hit = await this._raceFirstVerifiedBatch(batch, 1500, wantCode)
+                        || await this._raceFirstVerifiedBatch(batch, 2400, wantCode);
+                    if (hit) {
+                        if (!wantCode || wantCode === 'AUTO' || (hit.verifiedGeo && hit.verifiedGeo.countryCode === wantCode) || !hit.verifiedGeo) {
+                            return hit;
+                        }
+                        if (!bestAnyCountry) bestAnyCountry = hit;
+                    }
                 }
+            }
+            return bestAnyCountry;
+        };
+
+        try {
+            if (!isExplicitGlobal) {
+                const countryCandidates = await this.fetchLiveProxies(code, 'all', 3800);
+                if (countryCandidates.length >= 3) {
+                    const hit = await probePool(countryCandidates.slice(0, 180), code, 3);
+                    if (hit) {
+                        const geo = hit.verifiedGeo || await this.verifyIpWithInternetData(hit.exitIp, 2600);
+                        const actualCode = (geo && geo.ok && geo.countryCode) ? geo.countryCode.toUpperCase() : code;
+                        const result = {
+                            ...hit,
+                            verifiedGeo: (geo && geo.ok) ? geo : hit.verifiedGeo,
+                            countryCode: actualCode,
+                            country: (geo && geo.ok && geo.countryName) ? geo.countryName : (COUNTRY_NAMES[actualCode] || actualCode),
+                            isGlobalFallback: actualCode !== code
+                        };
+                        this._storeVerifiedPool(code, result);
+                        return result;
+                    }
+                }
+            }
+
+            // Global Fallback (when explicit 'AUTO' OR <CC> has fewer than 3 candidates / 0 working hits)
+            const globalCandidates = await this.fetchLiveProxies('AUTO', 'all', 4000);
+            const globalHit = await probePool(globalCandidates.slice(0, 180), 'AUTO', 4);
+            if (globalHit) {
+                const geo = await this.verifyIpWithInternetData(globalHit.exitIp, 2800);
+                const actualCode = (geo && geo.ok && geo.countryCode) ? geo.countryCode.toUpperCase() : 'US';
+                const actualCountry = (geo && geo.ok && geo.countryName) ? geo.countryName : (COUNTRY_NAMES[actualCode] || 'Global Relay');
+                const result = {
+                    ...globalHit,
+                    verifiedGeo: (geo && geo.ok) ? geo : null,
+                    countryCode: actualCode,
+                    country: actualCountry,
+                    isGlobalFallback: !isExplicitGlobal
+                };
+                this._storeVerifiedPool('AUTO', result);
+                return result;
             }
         } catch (e) {
             console.warn('[VPNManager] Proxy tunnel search error:', e.message);
         }
         return null;
+    }
+
+    /**
+     * Resolve a live proxy node for a preset serverId / country
+     */
+    async resolveServerNode(serverIdOrCountry) {
+        const requestedCode = this.resolveCountryCode(serverIdOrCountry || this.config.serverId || this.config.countryCode || 'AUTO');
+        const requestedName = COUNTRY_NAMES[requestedCode] || requestedCode;
+
+        const pooled = await this._pickLiveCachedNode(requestedCode, 900);
+        if (pooled) {
+            const actualCode = pooled.countryCode || (requestedCode === 'AUTO' ? 'US' : requestedCode);
+            const actualCountry = pooled.country || COUNTRY_NAMES[actualCode] || actualCode;
+            const protoLabel = String(pooled.protocol || 'socks5').toUpperCase();
+            return {
+                success: true,
+                host: pooled.host,
+                port: pooled.port,
+                protocol: pooled.protocol || 'socks5',
+                countryCode: actualCode,
+                country: actualCountry,
+                locationName: pooled.isGlobalFallback
+                    ? `${actualCountry} (${protoLabel} — Fastest Global Fallback)`
+                    : `${actualCountry} (${protoLabel})`,
+                latencyMs: pooled.latencyMs || 0,
+                exitIp: pooled.exitIp || null,
+                verifiedGeo: pooled.verifiedGeo || null,
+                isGlobalFallback: Boolean(pooled.isGlobalFallback),
+                fromCache: true,
+                resolvedAt: pooled.verifiedAt || Date.now()
+            };
+        }
+
+        const cached = this._nodeResolveCache.get(requestedCode);
+        if (cached && (Date.now() - cached.resolvedAt) < 180000) {
+            const alive = await this._tcpReachable(cached.host, cached.port, 1200);
+            if (alive) {
+                return { success: true, fromCache: true, ...cached };
+            }
+            this._nodeResolveCache.delete(requestedCode);
+        }
+
+        const liveProxy = await this.findWorkingProxy(requestedCode);
+        if (!liveProxy) {
+            return {
+                success: false,
+                countryCode: requestedCode,
+                country: requestedName,
+                reason: `No reachable proxy node found for ${requestedName} or global fallback right now.`
+            };
+        }
+
+        const actualCode = liveProxy.countryCode || requestedCode;
+        const actualCountry = liveProxy.country || COUNTRY_NAMES[actualCode] || actualCode;
+        const protoLabel = String(liveProxy.protocol || 'socks5').toUpperCase();
+        const locationLabel = liveProxy.isGlobalFallback
+            ? `${actualCountry} (${protoLabel} — Fastest Global Fallback)`
+            : `${actualCountry} (${protoLabel})`;
+
+        const resolved = {
+            host: liveProxy.host,
+            port: liveProxy.port,
+            protocol: liveProxy.protocol || 'socks5',
+            countryCode: actualCode,
+            country: actualCountry,
+            locationName: locationLabel,
+            latencyMs: liveProxy.latencyMs || 0,
+            exitIp: liveProxy.exitIp || null,
+            verifiedGeo: liveProxy.verifiedGeo || null,
+            isGlobalFallback: Boolean(liveProxy.isGlobalFallback),
+            resolvedAt: Date.now()
+        };
+        this._nodeResolveCache.set(requestedCode, resolved);
+        return { success: true, ...resolved };
     }
 
     /**
@@ -750,13 +1328,15 @@ class VPNManager {
         this.status = 'connecting';
         this.lastError = null;
         this._verifiedTunnelExitIp = null;
+        this._allowAnyExitCountry = false;
 
-        // Fetch original IP and verify provider API key before opening tunnel
-        const directCheck = await this.verifyIpWithInternetData('myip', 4500);
-        if (directCheck && directCheck.ok && directCheck.ip) {
-            this.originalIp = directCheck.ip;
-        } else if (!this.originalIp) {
-            this.originalIp = await this.fetchPublicIp(3000);
+        if (!this.originalIp) {
+            const directCheck = await this.verifyIpWithInternetData('myip', 3000);
+            if (directCheck && directCheck.ok && directCheck.ip) {
+                this.originalIp = directCheck.ip;
+            } else {
+                this.originalIp = await this.fetchPublicIp(2500);
+            }
         }
 
         if (!this.config.serverHost && !this.config.serverId) {
@@ -770,13 +1350,41 @@ class VPNManager {
         }
 
         if (this.config.serverId && (!this.config.serverHost || this.config.autoDiscovered)) {
-            const countryCode = this.resolveCountryCode(this.config.serverId || this.config.country || this.config.countryCode || this.config.locationName);
-            const countryName = COUNTRY_NAMES[countryCode] || countryCode;
+            const requestedCode = this.resolveCountryCode(this.config.serverId || this.config.country || this.config.countryCode || this.config.locationName);
+            const requestedName = COUNTRY_NAMES[requestedCode] || requestedCode;
 
-            const liveProxy = await this.findWorkingProxy(countryCode);
+            let liveProxy = null;
+            // Fast path 1: check 3-min verified pool first (near-instant!)
+            const cachedPoolHit = await this._pickLiveCachedNode(requestedCode, 850);
+            if (cachedPoolHit && (!this.originalIp || cachedPoolHit.exitIp !== this.originalIp)) {
+                liveProxy = cachedPoolHit;
+            } else if (this.config.serverHost && this.config.serverPort && this.config.autoDiscovered) {
+                // Fast path 2: verify UI-populated node quickly
+                const fastHit = await this._probeCandidateTunnel({
+                    host: this.config.serverHost,
+                    port: this.config.serverPort,
+                    protocol: (this.config.protocol || 'socks5').toLowerCase()
+                }, 1800);
+                if (fastHit && (!this.originalIp || fastHit.exitIp !== this.originalIp)) {
+                    const cachedGeo = await this.verifyIpWithInternetData(fastHit.exitIp, 2200);
+                    const actualCode = (cachedGeo && cachedGeo.ok && cachedGeo.countryCode) ? cachedGeo.countryCode.toUpperCase() : requestedCode;
+                    liveProxy = {
+                        ...fastHit,
+                        verifiedGeo: (cachedGeo && cachedGeo.ok) ? cachedGeo : null,
+                        countryCode: actualCode,
+                        country: (cachedGeo && cachedGeo.ok && cachedGeo.countryName) ? cachedGeo.countryName : (COUNTRY_NAMES[actualCode] || requestedName),
+                        isGlobalFallback: requestedCode !== 'AUTO' && actualCode !== requestedCode
+                    };
+                }
+            }
+
+            if (!liveProxy) {
+                liveProxy = await this.findWorkingProxy(requestedCode);
+            }
+
             if (!liveProxy) {
                 this.status = 'error';
-                this.lastError = `No verified live proxy tunnel reachable for ${countryName} right now. Try another country or configure a manual server.`;
+                this.lastError = `No verified live proxy tunnel reachable for ${requestedName} or global fallback right now. Try again or enter a manual server.`;
                 return {
                     success: false,
                     status: this.status,
@@ -784,13 +1392,19 @@ class VPNManager {
                 };
             }
 
-            // Assign discovered working endpoint
+            const actualCode = liveProxy.countryCode || requestedCode;
+            const actualCountry = liveProxy.country || COUNTRY_NAMES[actualCode] || requestedName;
+            const protoLabel = String(liveProxy.protocol || 'socks5').toUpperCase();
+            this._allowAnyExitCountry = requestedCode === 'AUTO' || Boolean(liveProxy.isGlobalFallback);
+
             this.config.serverHost = liveProxy.host;
             this.config.serverPort = liveProxy.port;
             this.config.protocol = liveProxy.protocol;
-            this.config.countryCode = countryCode;
-            this.config.country = countryName;
-            this.config.locationName = `${countryName} (${liveProxy.protocol.toUpperCase()})`;
+            this.config.countryCode = actualCode;
+            this.config.country = actualCountry;
+            this.config.locationName = liveProxy.isGlobalFallback
+                ? `${actualCountry} (${protoLabel} — Global Fallback)`
+                : `${actualCountry} (${protoLabel})`;
             this.config.autoDiscovered = true;
             this._verifiedTunnelExitIp = liveProxy.exitIp || null;
             this.saveConfig();
@@ -799,9 +1413,28 @@ class VPNManager {
         // Branch by protocol
         if (this.config.protocol === 'wireguard') {
             return this.connectWireGuard();
-        } else {
-            return this.connectProxy();
         }
+        const firstTry = await this.connectProxy();
+        if (!firstTry.success && this.config.autoDiscovered) {
+            this._removeFromVerifiedPool(this.config.serverId, this.config.serverHost, this.config.serverPort);
+            const fallbackNode = (await this._pickLiveCachedNode('AUTO', 850)) || (await this.findWorkingProxy('AUTO'));
+            if (fallbackNode) {
+                const actualCode = fallbackNode.countryCode || 'US';
+                const actualCountry = fallbackNode.country || COUNTRY_NAMES[actualCode] || 'Global Relay';
+                const protoLabel = String(fallbackNode.protocol || 'socks5').toUpperCase();
+                this._allowAnyExitCountry = true;
+                this.config.serverHost = fallbackNode.host;
+                this.config.serverPort = fallbackNode.port;
+                this.config.protocol = fallbackNode.protocol;
+                this.config.countryCode = actualCode;
+                this.config.country = actualCountry;
+                this.config.locationName = `${actualCountry} (${protoLabel} — Global Fallback)`;
+                this._verifiedTunnelExitIp = fallbackNode.exitIp || null;
+                this.saveConfig();
+                return await this.connectProxy();
+            }
+        }
+        return firstTry;
     }
 
     /**
@@ -906,6 +1539,8 @@ class VPNManager {
             const proto = (this.config.protocol || 'socks5').toLowerCase();
             if (proto === 'socks5' || proto === 'socks5h') {
                 proxyRule = `socks5://${this.config.serverHost}:${this.config.serverPort}`;
+            } else if (proto === 'socks4') {
+                proxyRule = `socks4://${this.config.serverHost}:${this.config.serverPort}`;
             } else if (proto === 'https') {
                 proxyRule = `https://${this.config.serverHost}:${this.config.serverPort}`;
             } else {
@@ -939,7 +1574,7 @@ class VPNManager {
                 }
             }
 
-            const sessionIp = await this.fetchPublicIpViaSession(5500);
+            const sessionIp = await this.fetchPublicIpViaSession(3200);
             if (!sessionIp || (this.originalIp && sessionIp === this.originalIp)) {
                 this.status = 'error';
                 this.lastError = `Proxy ${this.config.serverHost}:${this.config.serverPort} did not route browser tab traffic (IP stayed ${sessionIp || this.originalIp || 'unchanged'}). Resetting to direct.`;
@@ -949,13 +1584,20 @@ class VPNManager {
             }
 
             const ipCheck = await this.verifyIpWithInternetData(sessionIp, 4500);
-            const expectedCode = this.config.serverId ? this.resolveCountryCode(this.config.serverId) : null;
-            if (expectedCode && ipCheck && ipCheck.ok && ipCheck.countryCode && ipCheck.countryCode.toUpperCase() !== expectedCode) {
+            const expectedCode = (!this._allowAnyExitCountry && this.config.autoDiscovered && this.config.serverId) ? this.resolveCountryCode(this.config.serverId) : null;
+            if (expectedCode && expectedCode !== 'AUTO' && ipCheck && ipCheck.ok && ipCheck.countryCode && ipCheck.countryCode.toUpperCase() !== expectedCode) {
                 this.status = 'error';
                 this.lastError = `Selected server routed via ${ipCheck.countryName || ipCheck.countryCode} (${this.maskIpAddress(sessionIp)}) instead of ${COUNTRY_NAMES[expectedCode] || expectedCode}. Resetting to direct.`;
                 await this.disconnect();
                 this.status = 'error';
                 return { success: false, status: this.status, reason: this.lastError };
+            }
+
+            if (ipCheck && ipCheck.ok && ipCheck.countryName && (this._allowAnyExitCountry || !this.config.country)) {
+                this.config.countryCode = ipCheck.countryCode || this.config.countryCode;
+                this.config.country = ipCheck.countryName;
+                const protoTag = String(this.config.protocol || 'socks5').toUpperCase();
+                this.config.locationName = `${ipCheck.countryName} (${protoTag})`;
             }
 
             this.currentIp = sessionIp;
@@ -1042,6 +1684,7 @@ class VPNManager {
             this.config.serverHost = '';
             this.config.autoDiscovered = false;
             this.saveConfig();
+            this.prewarm(this.config.serverId || 'AUTO', 1800).catch(() => {});
         }
 
         this.connectedAt = null;

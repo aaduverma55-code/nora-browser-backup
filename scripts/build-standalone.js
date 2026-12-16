@@ -149,13 +149,22 @@ function build() {
         }
     }
 
-    const filesToCopy = ['main.js', 'preload.js', 'renderer.js', 'index.html', 'style.css', 'package.json'];
+    const filesToCopy = ['main.js', 'preload.js', 'renderer.js', 'index.html', 'style.css'];
     for (const file of filesToCopy) {
         const src = path.join(ROOT_DIR, file);
         if (fs.existsSync(src)) {
             fs.copyFileSync(src, path.join(APP_DIR, file));
             console.log(`   + ${file}`);
         }
+    }
+
+    const pkgSrc = path.join(ROOT_DIR, 'package.json');
+    if (fs.existsSync(pkgSrc)) {
+        const pkgJson = JSON.parse(fs.readFileSync(pkgSrc, 'utf8'));
+        pkgJson.noraBuildTime = new Date().toISOString();
+        pkgJson.noraReleaseRepo = 'aaduverma55-code/nora-browser-backup';
+        fs.writeFileSync(path.join(APP_DIR, 'package.json'), JSON.stringify(pkgJson, null, 2), 'utf8');
+        console.log('   + package.json (with noraBuildTime)');
     }
 
     console.log('4. Bundling production node_modules dependencies...');

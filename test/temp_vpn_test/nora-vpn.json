@@ -1,0 +1,19 @@
+{
+  "enabled": false,
+  "mode": "browser",
+  "protocol": "socks5",
+  "serverHost": "127.0.0.1",
+  "serverPort": 9988,
+  "serverId": null,
+  "serverPublicKey": "",
+  "clientTunnelIP": "10.66.0.2/32",
+  "username": "",
+  "password": "",
+  "country": "US",
+  "countryCode": "US",
+  "locationName": "United States (Default)",
+  "killSwitch": true,
+  "dnsLeakProtection": true,
+  "ipv6Protection": true,
+  "connectOnStartup": false
+}

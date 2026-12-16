@@ -300,6 +300,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 topOffset = Math.max(topOffset, Math.round(vsRect.bottom - rect.top + 6));
             }
         }
+        const updBanner = document.getElementById('nora-update-banner');
+        if (updBanner && updBanner.style.display !== 'none') {
+            const safeTop = Math.max(48, Math.round(rect.top) + 8);
+            const rightOff = desiredRightW > 0 ? desiredRightW + 16 : 16;
+            updBanner.style.top = `${safeTop}px`;
+            updBanner.style.right = `${rightOff}px`;
+            const updRect = updBanner.getBoundingClientRect();
+            if (updRect.height > 0) {
+                topOffset = Math.max(topOffset, Math.round(updRect.bottom - rect.top + 6));
+            }
+        }
         window.noraAPI.setViewBounds({
             x: Math.round(rect.left),
             y: Math.round(rect.top) + topOffset,
@@ -1750,16 +1761,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     sendAIPrompt(`Explain this selection from the current page: "${sel.slice(0, 500)}"`, { includeScreenContext: true });
                 } else if (aiPromptInput) {
                     setTimeout(() => aiPromptInput.focus(), 60);
-                }
-            } else if (payload.action === 'nora-lens') {
-                if (typeof setAiPanelOpen === 'function') {
-                    await setAiPanelOpen(true, 'side');
-                }
-                if (typeof sendAIPrompt === 'function') {
-                    const lensPrompt = payload.imageUrl
-                        ? `Search and analyze this image on the current tab (${payload.imageUrl}) using NORA Lens.`
-                        : 'Inspect what is currently visible on this tab with NORA Lens and explain the key details.';
-                    sendAIPrompt(lensPrompt, { includeScreenContext: true });
                 }
             }
         });
@@ -4573,15 +4574,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const prefix = String(targetLang || 'en-IN').slice(0, 2).toLowerCase();
         const femaleRe = /female|swara|heera|kalpana|zira|aria|jenny|neerja|priya|aditi|raveena|susan|hazel|samantha|lekha|veena/i;
         const maleRe = /male|madhur|hemant|prabhat|david|mark|george|ravi|daniel|rishi/i;
+        const naturalRe = /natural|neural|google|online/i;
         const pool = allVoices.filter((v) => (v.lang || '').toLowerCase().startsWith(prefix));
-        // Return null when matching locale voice is missing so main-process IPC audio buffer handles it cleanly
+        // Fall back to English voices only when locale pool is unavailable during fallback speech
         if (pool.length === 0) return null;
+        const naturalGenderMatches = pool.filter((v) => naturalRe.test(v.name) && (wantFemale ? femaleRe.test(v.name) : maleRe.test(v.name)));
+        if (naturalGenderMatches.length > 0) return naturalGenderMatches[0];
         const genderMatches = pool.filter((v) => wantFemale ? femaleRe.test(v.name) : maleRe.test(v.name));
         if (genderMatches.length > 0) return genderMatches[0];
+        const naturalAny = pool.filter((v) => naturalRe.test(v.name));
+        if (naturalAny.length > 0) return naturalAny[0];
         return wantFemale && pool.length > 1 ? pool[1] : pool[0];
     }
 
-    async function speakFallbackWebSpeech(clean, btnEl, epoch) {
+    async function speakFallbackWebSpeech(clean, btnEl, epoch, fastVoice = false) {
         if (!window.speechSynthesis || epoch !== neuralQueueEpoch) {
             return false;
         }
@@ -4595,7 +4601,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             : (mode === 'female');
 
         const prof = NORA_WEB_VOICE_PROFILES[selectedWebVoice] || NORA_WEB_VOICE_PROFILES.voice1;
-        const allVoices = await ensureSpeechVoicesLoaded(350);
+        const allVoices = await ensureSpeechVoicesLoaded(fastVoice ? 50 : 160);
 
         const effectivePitch = isHaryanviMode
             ? (wantFemale ? 1.06 : 0.86)
@@ -4622,7 +4628,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const targetLang = isHaryanviMode ? 'hi-IN' : chunkLang;
                 const isHi = targetLang.startsWith('hi');
                 const chosenVoice = pickBestSpeechVoice(allVoices, targetLang, wantFemale, prof.index);
-                if (window.noraAPI && window.noraAPI.ttsSpeakLocal) {
+                if (!liveVoiceCallActive && !fastVoice && window.noraAPI && window.noraAPI.ttsSpeakLocal) {
                     try {
                         const localRes = await window.noraAPI.ttsSpeakLocal(chunk, {
                             lang: targetLang,
@@ -4811,10 +4817,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     function startItemTtsSynthesis(item, myEpoch) {
         if (!item || !item.clean || !window.noraAPI || !window.noraAPI.speakNoraNeural) return null;
         if (item._synthPromise) return item._synthPromise;
+        const isFastVoice = Boolean(liveVoiceCallActive || item.voiceTurn);
         item._synthPromise = window.noraAPI.speakNoraNeural(item.clean, {
             mode: voiceSettings.mode,
             haryanviGender: voiceSettings.haryanviGender,
-            speedRate: FIXED_VOICE_SPEED_RATE
+            speedRate: FIXED_VOICE_SPEED_RATE,
+            voiceCall: Boolean(liveVoiceCallActive),
+            voiceTurn: isFastVoice,
+            timeoutMs: isFastVoice ? 1200 : 6500
         }).then((res) => {
             if (myEpoch !== neuralQueueEpoch) return null;
             if (res && res.ok && res.base64) {
@@ -4859,10 +4869,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 let played = false;
                 let lastTtsError = '';
+                const isFastVoice = Boolean(liveVoiceCallActive || item.voiceTurn);
 
                 if (window.noraAPI && window.noraAPI.speakNoraNeural) {
                     try {
-                        const res = await (item._synthPromise || startItemTtsSynthesis(item, myEpoch));
+                        const synthPromise = item._synthPromise || startItemTtsSynthesis(item, myEpoch);
+                        const res = isFastVoice
+                            ? await Promise.race([
+                                synthPromise,
+                                new Promise((resolve) => setTimeout(() => resolve({ ok: false, timedOutFast: true }), 1200))
+                            ])
+                            : await synthPromise;
                         if (myEpoch !== neuralQueueEpoch) {
                             if (item._preloaded && item._preloaded.blobUrl) {
                                 try { URL.revokeObjectURL(item._preloaded.blobUrl); } catch (_) {}
@@ -4890,7 +4907,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 if (!played && myEpoch === neuralQueueEpoch) {
-                    const wsOk = await speakFallbackWebSpeech(item.clean, item.btnEl, myEpoch);
+                    const wsOk = await speakFallbackWebSpeech(item.clean, item.btnEl, myEpoch, isFastVoice);
                     if (!wsOk && lastTtsError && !isSuppressedAudioErrorMsg(lastTtsError)) {
                         setDesktopTtsStatus(`TTS Error: ${lastTtsError}`, 3500);
                         if (liveVoiceCallActive) setVcLivePill(`TTS: ${String(lastTtsError).slice(0, 20)}`, true);
@@ -4931,22 +4948,95 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    function queueSpeechChunk(raw, btnEl = null) {
+    const reflexAudioCache = new Map();
+    function getReflexCacheKey(cleanText) {
+        return `${voiceSettings.mode || 'female'}:${voiceSettings.haryanviGender || 'male'}:${cleanText}`;
+    }
+    function warmReflexCache(rawText) {
+        const clean = cleanTextForSpeech(rawText);
+        if (!clean || !window.noraAPI || !window.noraAPI.speakNoraNeural) return;
+        const key = getReflexCacheKey(clean);
+        if (reflexAudioCache.has(key)) return;
+        reflexAudioCache.set(key, { pending: true });
+        window.noraAPI.speakNoraNeural(clean, {
+            mode: voiceSettings.mode,
+            haryanviGender: voiceSettings.haryanviGender,
+            speedRate: FIXED_VOICE_SPEED_RATE,
+            voiceCall: true,
+            voiceTurn: true,
+            timeoutMs: 1200
+        }).then((res) => {
+            if (res && res.ok && res.base64) {
+                if (reflexAudioCache.size > 20) {
+                    const first = reflexAudioCache.keys().next().value;
+                    if (first) reflexAudioCache.delete(first);
+                }
+                reflexAudioCache.set(key, { ok: true, base64: res.base64, mimeType: res.mimeType || res.mime || 'audio/mpeg', playbackRate: res.playbackRate || 1.0 });
+            } else {
+                reflexAudioCache.delete(key);
+            }
+        }).catch(() => { reflexAudioCache.delete(key); });
+    }
+    async function speakInstantReflexReply(rawText, btnEl = null) {
+        const clean = cleanTextForSpeech(rawText);
+        if (!clean) return false;
+        stopNoraSpeech(true);
+        const myEpoch = neuralQueueEpoch;
+        const cached = reflexAudioCache.get(getReflexCacheKey(clean));
+        isSpeaking = true;
+        if (liveVoiceCallActive) setVoiceCallStatusUI('speaking', 'Speaking...');
+        if (btnEl) {
+            activeListenBtn = btnEl;
+            setListenBtnToSpeaking(btnEl);
+        }
+        let played = false;
+        try {
+            if (cached && cached.ok && cached.base64) {
+                played = await playBase64Audio(cached.base64, cached.mimeType, cached.playbackRate || 1.0, myEpoch, null);
+            }
+            if (!played && myEpoch === neuralQueueEpoch) {
+                // Speak immediately in <50ms via WebSpeech without waiting on network Sarvam roundtrip; warm cache for future calls
+                warmReflexCache(clean);
+                await speakFallbackWebSpeech(clean, btnEl, myEpoch, true);
+            }
+        } finally {
+            if (myEpoch === neuralQueueEpoch) {
+                isSpeaking = false;
+                isProcessing = false;
+                setDesktopTtsStatus('');
+                if (btnEl) resetListenBtnToIdle(btnEl);
+                document.querySelectorAll('.ai-listen-btn.speaking').forEach((btn) => resetListenBtnToIdle(btn));
+                if (liveVoiceCallActive && !voiceCallMuted && !activeVoiceSession && activeNoraStreams.size === 0) {
+                    setVoiceCallStatusUI('listening', 'Listening...');
+                    clearTimeout(voiceCallRearmTimer);
+                    if (typeof window.__noraResumeVoiceListening === 'function') {
+                        window.__noraResumeVoiceListening();
+                    }
+                } else if (liveVoiceCallActive && voiceCallMuted && activeNoraStreams.size === 0) {
+                    setVoiceCallStatusUI('muted', 'Muted');
+                }
+            }
+        }
+        return true;
+    }
+
+    function queueSpeechChunk(raw, btnEl = null, voiceTurn = false) {
         const clean = cleanTextForSpeech(raw);
         if (!clean) return false;
         const myEpoch = neuralQueueEpoch;
+        const fastFlag = Boolean(voiceTurn || liveVoiceCallActive);
         if (clean.length > 560) {
             const chunks = splitSpeechChunks(clean, 500);
             for (const c of chunks) {
                 if (!c) continue;
-                const item = { clean: c, btnEl };
+                const item = { clean: c, btnEl, voiceTurn: fastFlag };
                 neuralAudioQueue.push(item);
                 if (neuralAudioQueue.length <= 2) {
                     startItemTtsSynthesis(item, myEpoch);
                 }
             }
         } else {
-            const item = { clean, btnEl };
+            const item = { clean, btnEl, voiceTurn: fastFlag };
             neuralAudioQueue.push(item);
             if (neuralAudioQueue.length <= 2) {
                 startItemTtsSynthesis(item, myEpoch);
@@ -4957,7 +5047,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function flushStreamingSpeech(entry, isFinal = false) {
-        if (!autoVoiceEnabled || !entry || entry.speechMuted) return false;
+        if ((!autoVoiceEnabled && !liveVoiceCallActive && !(entry && entry.voiceTurn)) || !entry || entry.speechMuted) return false;
         const rawPending = entry.text.slice(entry.spokenOffset || 0);
         if (!rawPending) return false;
 
@@ -4967,7 +5057,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             speechBody = speechBody.replace(/\*\*Fresh Jobs \(Last 24 Hours\):\*\*[\s\S]*$/i, '').trim();
             entry.spokenOffset = entry.text.length;
             entry.streamSpoken = true;
-            return speechBody ? queueSpeechChunk(speechBody, listenBtn) : false;
+            return speechBody ? queueSpeechChunk(speechBody, listenBtn, Boolean(entry.voiceTurn)) : false;
         }
 
         // Do not stream-speak raw job card markdown URLs appended at the end
@@ -4975,14 +5065,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const boundedPending = jobBannerIdx >= 0 ? rawPending.slice(0, jobBannerIdx) : rawPending;
         if (!boundedPending) return false;
 
-        // Sentence-first fast TTS: start synthesizing as soon as the first completed sentence/phrase arrives
+        // Streaming sentence + clause-1 TTS: fire TTS on first ~6-12 word clause OR complete sentence immediately
         const baseOffset = entry.spokenOffset || 0;
         let queuedAny = false;
         let safety = 0;
         while (safety++ < 4) {
             const cur = boundedPending.slice((entry.spokenOffset || 0) - baseOffset);
             if (!cur || cur.length < 5) break;
-            const match = cur.match(/^([\s\S]{4,}?(?:[।?!\n]|(?<!\b\d)(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e))\.))(?:\s+|$)/);
+            let match = cur.match(/^([\s\S]{4,}?(?:[।?!\n]|(?<!\b\d)(?<!\b(?:Mr|Mrs|Ms|Dr|St|vs|etc|e\.g|i\.e))\.))(?:\s+|$)/);
+            if (!match && (entry.voiceTurn || liveVoiceCallActive) && !entry.streamSpoken) {
+                const clauseMatch = cur.match(/^([\s\S]{24,}?[,;:—–])(?:\s+|$)/);
+                if (clauseMatch && clauseMatch[1] && clauseMatch[1].trim().split(/\s+/).length >= 6) {
+                    match = clauseMatch;
+                }
+            }
             if (!match || !match[1]) break;
             const candidate = match[1];
             // Avoid splitting inside open markdown links or code blocks
@@ -4992,16 +5088,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             const cutLen = match[0].length;
             entry.spokenOffset = (entry.spokenOffset || 0) + cutLen;
             entry.streamSpoken = true;
-            if (queueSpeechChunk(candidate, listenBtn)) queuedAny = true;
+            if (queueSpeechChunk(candidate, listenBtn, Boolean(entry.voiceTurn))) queuedAny = true;
         }
         return queuedAny;
     }
 
-    function speakNoraText(raw, btnEl = null) {
+    function speakNoraText(raw, btnEl = null, voiceTurn = false) {
         const wasSame = btnEl && (btnEl.classList.contains('speaking') || (activeListenBtn === btnEl && (isSpeaking || currentPlayingAudio || activeNeuralAudio)));
         stopNoraSpeech(true);
         if (wasSame) return false;
-        return queueSpeechChunk(raw, btnEl);
+        return queueSpeechChunk(raw, btnEl, voiceTurn);
     }
 
     const SEND_ICON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
@@ -5792,7 +5888,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!entry) return;
             entry.text += data.chunk || '';
             scheduleStreamFlush(data.requestId);
-            if (autoVoiceEnabled) {
+            if (autoVoiceEnabled || liveVoiceCallActive) {
                 flushStreamingSpeech(entry, false);
             }
         });
@@ -5831,7 +5927,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             updateSendButtonState();
             const alreadySpoken = spokenRequestIds.has(data.requestId);
             if (!alreadySpoken) spokenRequestIds.add(data.requestId);
-            const spokenQueued = (!alreadySpoken && autoVoiceEnabled && !entry.speechMuted) ? flushStreamingSpeech(entry, true) : false;
+            const spokenQueued = (!alreadySpoken && (autoVoiceEnabled || liveVoiceCallActive) && !entry.speechMuted) ? flushStreamingSpeech(entry, true) : false;
             if (!spokenQueued && liveVoiceCallActive && !voiceCallMuted && !isSpeaking && !activeVoiceSession && activeNoraStreams.size === 0) {
                 isProcessing = false;
                 setVoiceCallStatusUI('listening', 'Listening...');
@@ -6424,7 +6520,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function isLiveScreenQuestion(rawText) {
         const text = String(rawText || '').trim();
         if (!text) return false;
-        return /\b(screen|skreen|scren|kya\s+chal|kya\s+chla|chal\s+rha|chal\s+raha|chla\s+rha|dekho|dekh|batao\s+kya\s+hai|ye\s+kya\s+hai|yeh\s+kya\s+hai|kya\s+hai\s+ye|is\s+reel|reels?|shorts?|video|page\s+(?:par|pe)|ispe|is\s+pe|samne|saamne|visible|playing|what\s+is\s+on|this\s+page|current\s+page|open\s+tab|this\s+tab|active\s+tab|this\s+screen|on\s+(?:the\s+)?screen|on\s+this\s+(?:page|tab)|what(?:'s|\s+is)\s+this|who\s+is\s+(?:this|in\s+(?:this|the))|summarize\s+(?:this|the)\s+(?:page|tab|article|video)|solve\s+(?:this|screen)\s+quiz|read\s+(?:this|the)\s+(?:page|screen)|explain\s+this(?:\s+(?:page|screen|video|reel))?|describe\s+this|look\s+at\s+this|see\s+this|ye\s+page|ye\s+screen|is\s+page|is\s+tab|tab\s+pe|kya\s+dikh|dikh\s+raha|kya\s+likha|tab\s+mein\s+kya|batao\s+isme|isme\s+kya|page\s+(?:error|problem|issue|not\s+loading))\b|स्क्रीन|ये\s+क्या\s+है|यह\s+क्या\s+है|क्या\s+है\s+ये|इस\s+रील|रील|शॉर्ट्स|वीडियो|कौन\s+है|क्या\s+चल|देखो|सामने|पेज\s+पर|इसपे|बताओ\s+इसमें|इस\s+पेज|इस\s+टैब|क्या\s+दिख|क्या\s+लिखा/i.test(text);
+        return /\b(screen|skreen|scren|kya\s+chal|kya\s+chla|chal\s+rha|chal\s+raha|chla\s+rha|dekho|dekh|dikhao|batao\s+kya\s+hai|ye\s+kya\s+hai|yeh\s+kya\s+hai|kya\s+hai\s+ye|is\s+reel|reels?|shorts?|video|page\s+(?:par|pe)|ispe|is\s+pe|samne|saamne|visible|playing|what\s+is\s+on|this\s+page|current\s+page|open\s+tab|this\s+tab|active\s+tab|this\s+screen|my\s+screen|on\s+(?:the\s+|my\s+)?screen|on\s+this\s+(?:page|tab)|what(?:'s|\s+is)\s+this|who\s+is\s+(?:this|in\s+(?:this|the))|summarize\s+(?:this|the)\s+(?:page|tab|article|video)|solve\s+(?:this|screen)\s+quiz|read\s+(?:this|the)\s+(?:page|screen)|explain\s+this(?:\s+(?:page|screen|video|reel))?|describe\s+this|look\s+at\s+this|see\s+this|ye\s+page|ye\s+screen|is\s+page|is\s+tab|tab\s+pe|kya\s+dikh|dikh\s+raha|dikh\s+rha|kya\s+likha|tab\s+mein\s+kya|batao\s+isme|isme\s+kya|page\s+(?:error|problem|issue|not\s+loading))\b|स्क्रीन|ये\s+क्या\s+है|यह\s+क्या\s+है|क्या\s+है\s+ये|इस\s+रील|रील|शॉर्ट्स|वीडियो|कौन\s+है|क्या\s+चल|देखो|सामने|पेज\s+पर|इसपे|बताओ\s+इसमें|इस\s+पेज|इस\s+टैब|क्या\s+दिख|क्या\s+लिखा/i.test(text);
     }
 
     async function sendAIPrompt(customText, options = {}) {
@@ -6496,8 +6592,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             setVoiceCallStatusUI('thinking', 'Thinking...');
         }
 
+        const isVoiceTurn = Boolean(liveVoiceCallActive || options.voiceTurn);
         const requestId = `nora_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        activeNoraStreams.set(requestId, { el: replyEl, text: '', spokenOffset: 0, rafPending: false, tabId: targetTabId });
+        activeNoraStreams.set(requestId, { el: replyEl, text: '', spokenOffset: 0, rafPending: false, tabId: targetTabId, voiceTurn: isVoiceTurn });
         updateSendButtonState();
 
         try {
@@ -6523,6 +6620,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 voiceMode: voiceSettings.mode,
                 haryanviGender: voiceSettings.haryanviGender,
                 voiceCall: Boolean(liveVoiceCallActive),
+                voiceTurn: isVoiceTurn,
                 includeScreenContext: Boolean(wantsScreen || context.screenshotDataUrl || context.activeMedia),
                 attachments: attachmentsCopy
             };
@@ -6555,12 +6653,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let spoke = false;
                 const alreadySpoken = spokenRequestIds.has(requestId);
                 if (!alreadySpoken) spokenRequestIds.add(requestId);
-                if (!alreadySpoken && (autoVoiceEnabled || liveVoiceCallActive) && response && response.ok !== false && !(streamEntry && streamEntry.speechMuted)) {
+                if (!alreadySpoken && (autoVoiceEnabled || isVoiceTurn) && response && response.ok !== false && !(streamEntry && streamEntry.speechMuted)) {
                     const listenBtn = replyEl ? replyEl.querySelector('.ai-listen-btn') : null;
                     if (streamEntry && streamEntry.streamSpoken) {
                         spoke = flushStreamingSpeech(streamEntry, true);
                     } else {
-                        spoke = speakNoraText((response && response.spokenText) ? response.spokenText : finalMsg, listenBtn);
+                        spoke = speakNoraText((response && response.spokenText) ? response.spokenText : finalMsg, listenBtn, isVoiceTurn);
                     }
                 }
                 if (!spoke && liveVoiceCallActive && !voiceCallMuted && !isSpeaking && !activeVoiceSession) {
@@ -6755,7 +6853,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         let vcMicStream = null;
         let vcAudioCtx = null;
         let vcHighpassFilter = null;
+        let vcHighpassFilter2 = null;
+        let vcBandpassFilter = null;
         let vcLowpassFilter = null;
+        let vcPeakFilter = null;
+        let vcCompressor = null;
         let vcGainNode = null;
         let vcDestNode = null;
         let vcAnalyser = null;
@@ -6764,6 +6866,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         let vcSpeakStartedAt = 0;
         let vcIdlePromptTimer = null;
         let vcIdlePrompted = false;
+        let vcSpeechRec = null;
+        let vcSpeechRecBroken = false;
+        let vcParallelTranscript = '';
+        let vcParallelIsFinal = false;
+        let vcNearFieldGateOpen = false;
+        let vcNearFieldSpeechAt = 0;
 
         function clearVcIdlePromptTimer() {
             if (vcIdlePromptTimer) {
@@ -6777,16 +6885,56 @@ document.addEventListener('DOMContentLoaded', async () => {
             // Stay silent when user is quiet; never speak unprompted
         }
 
+        function getInstantVoiceGreetingReply(rawText) {
+            const raw = String(rawText || '').trim();
+            const clean = raw.toLowerCase().replace(/[?!.,।'"]/g, '').replace(/\s+/g, ' ').trim();
+            if (!clean) return null;
+            const hasHindiScript = /[\u0900-\u097F]/.test(raw);
+            const vMode = String(voiceSettings.mode || 'female').toLowerCase();
+            const isHaryanvi = vMode === 'haryanvi';
+            const isMale = isHaryanvi ? (voiceSettings.haryanviGender !== 'female') : (vMode === 'male');
+            if (/^(hi+|hello+|hey+|hlo)$/i.test(clean)) {
+                if (isHaryanvi) return 'राम-राम! बता के मदद करूँ?';
+                return 'Hello! How can I help you?';
+            }
+            if (/^(hello+|hi+|hey+)\s+nora$/i.test(clean) || /^(namaste|namaskar|kaise\s+ho|kya\s+haal(\s+hai)?)$/.test(clean) || /^(नमस्ते|नमस्कार|हैलो|हेलो|हाय|कैसे\s+हो)$/.test(clean)) {
+                if (isHaryanvi) return 'राम-राम! मैं नोरा हूँ, बता के मदद करूँ?';
+                return isMale
+                    ? 'Hello! Main NORA hoon, bataiye main aapki kya madad kar sakta hoon?'
+                    : 'Hello! Main NORA hoon, bataiye main aapki kya madad kar sakti hoon?';
+            }
+            if (/^(kya\s+kar\s+(?:rhi|rahi|rha|raha)\s+(?:h|hai|ho)|kya\s+kr\s+(?:rhi|rha|rhe|rahi)\s*(?:h|hai|ho)?|kya\s+kar\s+(?:rhe|rahe)\s+ho|क्या\s+कर\s+रही\s+(?:हो|है)|क्या\s+कर\s+रहे\s+हो|what\s+are\s+you\s+doing|what\s+r\s+u\s+doing|whatcha\s+doing|wyd)(\s+nora)?$/i.test(clean)) {
+                if (isHaryanvi) return 'बस तन्ने मदद करण खातर तैयार बैठी सूं! बता के काम है?';
+                if (hasHindiScript) return 'मैं अभी आपकी मदद के लिए तैयार हूँ! बताइए क्या काम है?';
+                if (/^what|^wyd|^whatcha/i.test(clean)) return 'I am right here ready to help you! What would you like to do?';
+                return 'Main abhi aapki madad ke liye ready hoon! Boliye kya kaam hai?';
+            }
+            if (/^(sun\s+(?:rhi|rahi|rhe|rahe)\s+ho|meri\s+(?:aawaz|awaz)\s+aa\s+(?:rhi|rahi)\s+hai|aawaz\s+aa\s+(?:rhi|rahi)\s+hai|suno|sun\s+nora|hey\s+nora|are\s+you\s+there|can\s+you\s+hear\s+me)(\s+nora)?$/i.test(clean) || /^(सुन\s+रही\s+हो|सुन\s+रहे\s+हो|आवाज़\s+आ\s+रही\s+है)$/.test(clean)) {
+                if (isHaryanvi) return 'हाँ भाई, सुण रई सूं! बोल के बात है?';
+                if (hasHindiScript) return isMale ? 'हाँ, मैं सुन रहा हूँ! बताइए क्या मदद करूँ?' : 'हाँ, मैं सुन रही हूँ! बताइए क्या मदद करूँ?';
+                if (/^are\s+you|^can\s+you/i.test(clean)) return 'Yes, I can hear you clearly! How can I help?';
+                return isMale ? 'Haan, main sun raha hoon! Boliye kya madad karoon?' : 'Haan, main sun rahi hoon! Boliye kya madad karoon?';
+            }
+            if (/^(kuch\s+nahi|kuch\s+nhi|aise\s+hi|nothing|just\s+checking|कुछ\s+नहीं|ऐसे\s+ही)$/i.test(clean)) {
+                return hasHindiScript ? 'कोई बात नहीं! जब भी ज़रूरत हो बताइए।' : 'Koi baat nahi! Jab bhi madad chahiye ho bas bol dijiye.';
+            }
+            return null;
+        }
+
         function isGarbledWhisperNoise(rawText) {
             const t = String(rawText || '').replace(/<\|[^|>]+\|>/g, '').trim();
             if (!t) return true;
             // Reject Hangul (Korean), Arabic/Urdu, CJK, Japanese, Cyrillic scripts
             if (/[\uAC00-\uD7AF\u0600-\u06FF\u4E00-\u9FFF\u3040-\u30FF\u0400-\u04FF]/.test(t)) return true;
+            // Require at least 2 meaningful non-punctuation characters
+            const meaningful = t.replace(/[\s.,!?;:'"()[\]{}\-–—_…]+/g, '');
+            if (meaningful.length < 2) return true;
             const cleaned = t.replace(/[.!?,;:'"\s]+/g, ' ').trim().toLowerCase();
             if (!cleaned) return true;
             // Reject repeated single-syllable echoes like "hai hai hai"
             if (/\b([a-z]{1,4})(?:\s+\1){2,}\b/i.test(cleaned)) return true;
-            if (false /* relaxed: keep real Hindi/Hinglish/English speech */ && /^(oh|ah|uh|um|hm|hmm|eh|you|bye|e aí|e ai|entendi|obrigado|terima kasih|merci|thank you|thanks for watching|subtitles by|amara\.org|mbc)$/i.test(cleaned)) {
+            // Reject pure background filler noise or subtitle hallucinations
+            if (/^(oh|ah|uh|um|hm|hmm|eh|mhm|uhh|umm|you|bye|e aí|e ai|entendi|obrigado|terima kasih|merci|thank you|thanks for watching|subtitles by|amara\.org|mbc)$/i.test(cleaned)) {
                 return true;
             }
             if (/[öøåäüãõñçčšžðþæœ]/i.test(t)) return true;
@@ -6900,7 +7048,68 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.addEventListener('resize', clampVcOverlayPosition);
         }
 
+        function stopVcParallelSpeechRec() {
+            if (vcSpeechRec) {
+                const sr = vcSpeechRec;
+                vcSpeechRec = null;
+                try { sr.onresult = null; sr.onerror = null; sr.onend = null; sr.abort(); } catch (_) {
+                    try { sr.stop(); } catch (__) {}
+                }
+            }
+        }
+
+        function startVcParallelSpeechRec() {
+            if (vcSpeechRec || vcSpeechRecBroken || !liveVoiceCallActive || voiceCallMuted || vcMicBlocked || voiceCallPhase === 'SPEAKING' || isSpeaking || isProcessing) return;
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRec) return;
+            try {
+                const sr = new SpeechRec();
+                sr.lang = 'hi-IN';
+                sr.continuous = true;
+                sr.interimResults = true;
+                sr.maxAlternatives = 1;
+                vcSpeechRec = sr;
+                sr.onresult = (event) => {
+                    if (vcSpeechRec !== sr || !liveVoiceCallActive || voiceCallMuted || isSpeaking || voiceCallPhase === 'SPEAKING') return;
+                    const gateRecent = !vcAnalyser || vcNearFieldGateOpen || (Date.now() - vcNearFieldSpeechAt <= 1600);
+                    if (!gateRecent) return;
+                    let combined = '';
+                    let latestFinal = false;
+                    for (let i = 0; i < event.results.length; i++) {
+                        const alt = event.results[i][0];
+                        if (alt && typeof alt.confidence === 'number' && alt.confidence > 0 && alt.confidence < 0.35) continue;
+                        combined += (alt ? alt.transcript : '') + ' ';
+                        if (i === event.results.length - 1) latestFinal = Boolean(event.results[i].isFinal);
+                    }
+                    const cand = combined.replace(/\s+/g, ' ').trim();
+                    if (cand && !isGarbledWhisperNoise(cand)) {
+                        vcParallelTranscript = cand;
+                        vcParallelIsFinal = latestFinal;
+                    }
+                };
+                sr.onerror = (ev) => {
+                    const code = ev && ev.error ? ev.error : '';
+                    if (code === 'network' || code === 'service-not-allowed' || code === 'not-allowed') {
+                        vcSpeechRecBroken = true;
+                    }
+                    if (vcSpeechRec === sr) vcSpeechRec = null;
+                };
+                sr.onend = () => {
+                    if (vcSpeechRec === sr) {
+                        vcSpeechRec = null;
+                        if (liveVoiceCallActive && !voiceCallMuted && !vcSpeechRecBroken && voiceCallPhase === 'LISTENING' && !isSpeaking && !isProcessing) {
+                            setTimeout(startVcParallelSpeechRec, 60);
+                        }
+                    }
+                };
+                sr.start();
+            } catch (_) {
+                vcSpeechRec = null;
+            }
+        }
+
         function stopVoiceCallMicMeter() {
+            stopVcParallelSpeechRec();
             if (vcRafId) {
                 cancelAnimationFrame(vcRafId);
                 vcRafId = null;
@@ -6918,13 +7127,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                 vcAudioCtx = null;
             }
             vcHighpassFilter = null;
+            vcHighpassFilter2 = null;
+            vcBandpassFilter = null;
             vcLowpassFilter = null;
+            vcPeakFilter = null;
+            vcCompressor = null;
             vcGainNode = null;
             vcDestNode = null;
             vcAnalyser = null;
             vcSilentGain = null;
             vcBargeInHits = 0;
             vcSpeakLevel = 0;
+            vcParallelTranscript = '';
+            vcParallelIsFinal = false;
+            vcNearFieldGateOpen = false;
         }
 
         let vcVadInterval = null;
@@ -6943,6 +7159,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!liveVoiceCallActive || voiceCallMuted || activeVoiceSession) return;
             isSpeaking = false;
             isProcessing = false;
+            vcParallelTranscript = '';
+            vcParallelIsFinal = false;
+            vcNearFieldGateOpen = false;
             if (vcRecorder && vcRecorder.state === 'inactive') {
                 vcRecorder = null;
             }
@@ -6957,6 +7176,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             setVoiceCallStatusUI('listening', 'Listening...');
             startVcUtteranceRecorder(fromBargeIn);
+            startVcParallelSpeechRec();
         }
         window.__noraResumeVoiceListening = resumeListeningAfterSpeech;
 
@@ -7064,6 +7284,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 rec._stopping = false;
                 rec._forceSend = false;
                 rec._maxRms = 0;
+                rec._maxVocalRms = 0;
                 rec._speechDetected = Boolean(fromBargeIn);
                 rec._speechStartMs = fromBargeIn ? startedAt : 0;
                 rec._lastLoudMs = startedAt;
@@ -7084,18 +7305,33 @@ document.addEventListener('DOMContentLoaded', async () => {
                 rec.onstop = async () => {
                     const wasCancelled = vcRecordingCancelled;
                     const wasForced = Boolean(rec._forceSend || rec._manualHold);
-                    const hadSpeech = Boolean(rec._speechDetected) || (rec._maxRms || 0) >= 0.004;
+                    const fastDualText = String(rec._fastDualText || '').trim();
+                    const speechDurMs = rec._speechDetected && rec._speechStartMs ? (Date.now() - rec._speechStartMs) : 0;
+                    const hadSpeech = Boolean(rec._speechDetected) && speechDurMs >= 180 && (rec._maxVocalRms || rec._maxRms || 0) >= 0.020;
                     const analyserFallback = (!vcAnalyser || !vcAudioCtx || vcAudioCtx.state !== 'running');
                     if (vcRecorder === rec) vcRecorder = null;
+                    if (fastDualText && !wasCancelled && liveVoiceCallActive && (!voiceCallMuted || wasForced)) {
+                        vcIdlePrompted = false;
+                        vcRecorderFailCount = 0;
+                        const fastGreeting = getInstantVoiceGreetingReply(fastDualText);
+                        if (fastGreeting) {
+                            appendAIMessage('user', fastDualText);
+                            appendAIMessage('assistant', fastGreeting);
+                            speakInstantReflexReply(fastGreeting);
+                            return;
+                        }
+                        await sendAIPrompt(fastDualText, { voiceTurn: true });
+                        return;
+                    }
                     if (wasCancelled || !liveVoiceCallActive || (voiceCallMuted && !wasForced)) return;
                     const blob = chunks.length > 0 ? new Blob(chunks, { type: rec.mimeType || 'audio/webm;codecs=opus' }) : null;
-                    if ((!wasForced && !hadSpeech && !(analyserFallback && blob && blob.size >= 1200)) || !blob || blob.size < 200) {
+                    if ((!wasForced && !hadSpeech && !(analyserFallback && blob && blob.size >= 1400)) || !blob || blob.size < 250) {
                         if (wasForced && !voiceCallMuted) {
                             const msg = 'No audio captured. Check Windows mic input.';
                             setVcLivePill(msg, true);
                             setDesktopTtsStatus(msg, 4500);
                         }
-                        if (!voiceCallMuted && voiceCallPhase === 'LISTENING' && !isSpeaking && !isProcessing) startVcUtteranceRecorder();
+                        if (!voiceCallMuted && voiceCallPhase === 'LISTENING' && !isSpeaking && !isProcessing) resumeListeningAfterSpeech();
                         return;
                     }
                     isProcessing = true;
@@ -7111,14 +7347,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                         if (res && res.ok && res.text && !isGarbledWhisperNoise(res.text)) {
                             vcIdlePrompted = false;
                             vcRecorderFailCount = 0;
-                            await sendAIPrompt(res.text);
-                        } else if (res && res.error) {
+                            const fastGreeting = getInstantVoiceGreetingReply(res.text);
+                            if (fastGreeting) {
+                                appendAIMessage('user', res.text);
+                                appendAIMessage('assistant', fastGreeting);
+                                speakInstantReflexReply(fastGreeting);
+                                return;
+                            }
+                            await sendAIPrompt(res.text, { voiceTurn: true });
+                        } else if (res && res.error && !/empty transcript|filtered|no clear speech|timed out/i.test(String(res.error))) {
                             const errMsg = `Voice error: ${res.error}`;
                             setVoiceDebugStep(errMsg, true);
                             setVcLivePill(errMsg, true);
-                            setDesktopTtsStatus(errMsg, 5500);
+                            setDesktopTtsStatus(errMsg, 4500);
                             appendAIMessage('assistant', errMsg);
-                            await new Promise(r => setTimeout(r, 900));
                         }
                     } catch (err) {
                         const errMsg = `Voice error: ${(err && err.message) || err}`;
@@ -7173,12 +7415,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     try {
                         vcMicStream = await navigator.mediaDevices.getUserMedia({
-                            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 16000, sampleSize: 16 }
+                            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1, sampleRate: 16000, sampleSize: 16 }
                         });
                     } catch (_) {
                         try {
                             vcMicStream = await navigator.mediaDevices.getUserMedia({
-                                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+                                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 }
                             });
                         } catch (__) {
                             vcMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -7204,24 +7446,38 @@ document.addEventListener('DOMContentLoaded', async () => {
                             await vcAudioCtx.resume().catch(() => {});
                         }
                         const src = vcAudioCtx.createMediaStreamSource(vcMicStream);
+                        // Steep cascaded 140Hz high-pass strips fan hum, AC, traffic & room rumble
                         vcHighpassFilter = vcAudioCtx.createBiquadFilter();
                         vcHighpassFilter.type = 'highpass';
-                        vcHighpassFilter.frequency.value = 100;
-                        vcHighpassFilter.Q.value = 0.7;
+                        vcHighpassFilter.frequency.value = 140;
+                        vcHighpassFilter.Q.value = 1.0;
+                        vcHighpassFilter2 = vcAudioCtx.createBiquadFilter();
+                        vcHighpassFilter2.type = 'highpass';
+                        vcHighpassFilter2.frequency.value = 140;
+                        vcHighpassFilter2.Q.value = 1.0;
+                        // 3200Hz low-pass strips high-frequency hiss above human speech range
                         vcLowpassFilter = vcAudioCtx.createBiquadFilter();
                         vcLowpassFilter.type = 'lowpass';
-                        vcLowpassFilter.frequency.value = 3800;
-                        vcLowpassFilter.Q.value = 0.7;
+                        vcLowpassFilter.frequency.value = 3200;
+                        vcLowpassFilter.Q.value = 0.85;
+                        // 1000Hz–2400Hz presence band boost (centered 1700Hz) highlights close-mic vocal clarity
+                        vcPeakFilter = vcAudioCtx.createBiquadFilter();
+                        vcPeakFilter.type = 'peaking';
+                        vcPeakFilter.frequency.value = 1700;
+                        vcPeakFilter.Q.value = 0.7;
+                        vcPeakFilter.gain.value = 4.5;
                         vcGainNode = vcAudioCtx.createGain();
-                        vcGainNode.gain.value = 1.45;
+                        vcGainNode.gain.value = 1.0;
                         vcAnalyser = vcAudioCtx.createAnalyser();
-                        vcAnalyser.fftSize = 512;
+                        vcAnalyser.fftSize = 1024;
                         vcDestNode = vcAudioCtx.createMediaStreamDestination();
                         vcSilentGain = vcAudioCtx.createGain();
                         vcSilentGain.gain.value = 0;
                         src.connect(vcHighpassFilter);
-                        vcHighpassFilter.connect(vcLowpassFilter);
-                        vcLowpassFilter.connect(vcGainNode);
+                        vcHighpassFilter.connect(vcHighpassFilter2);
+                        vcHighpassFilter2.connect(vcLowpassFilter);
+                        vcLowpassFilter.connect(vcPeakFilter);
+                        vcPeakFilter.connect(vcGainNode);
                         vcGainNode.connect(vcAnalyser);
                         vcGainNode.connect(vcDestNode);
                         vcAnalyser.connect(vcSilentGain);
@@ -7242,8 +7498,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             vcMicInitInProgress = false;
             const timeData = vcAnalyser ? new Uint8Array(vcAnalyser.fftSize) : null;
+            const freqData = vcAnalyser ? new Uint8Array(vcAnalyser.frequencyBinCount) : null;
+            const MIN_CLOSE_RMS = 0.035;
+            const ONSET_CONSECUTIVE_FRAMES = 7; // ~180ms continuous close-mic vocal lock at 25ms steps
+            const AMBIENT_WINDOW_SAMPLES = 60; // 1.5s rolling window (60 x 25ms)
+            const ambientSamples = [];
             let speechOnsetFrames = 0;
-            let noiseFloor = 0.0015;
+            let speechOnsetStartMs = 0;
+            let ambientRMS = 0.005;
             let lastMicLevel = 0;
             const runVadStep = () => {
                 if (!liveVoiceCallActive) return;
@@ -7252,6 +7514,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 let rms = 0;
                 let peak = 0;
+                let vocalRatio = 0;
                 if (vcAnalyser && timeData && !voiceCallMuted) {
                     vcAnalyser.getByteTimeDomainData(timeData);
                     let sumSq = 0;
@@ -7261,17 +7524,38 @@ document.addEventListener('DOMContentLoaded', async () => {
                         sumSq += v * v;
                     }
                     rms = Math.sqrt(sumSq / timeData.length);
+                    if (freqData && vcAudioCtx) {
+                        vcAnalyser.getByteFrequencyData(freqData);
+                        const sr = vcAudioCtx.sampleRate || 16000;
+                        const lowBin = Math.max(1, Math.floor((300 * vcAnalyser.fftSize) / sr));
+                        const highBin = Math.min(freqData.length - 1, Math.ceil((2800 * vcAnalyser.fftSize) / sr));
+                        let totalEnergy = 0;
+                        let vocalBandEnergy = 0;
+                        for (let b = 0; b < freqData.length; b++) {
+                            const mag = freqData[b] / 255;
+                            const e = mag * mag;
+                            totalEnergy += e;
+                            if (b >= lowBin && b <= highBin) vocalBandEnergy += e;
+                        }
+                        vocalRatio = totalEnergy > 1e-6 ? (vocalBandEnergy / totalEnergy) : 0;
+                    } else {
+                        vocalRatio = 1;
+                    }
                 }
-                lastMicLevel = Math.min(1, rms * 16);
+                lastMicLevel = Math.min(1, rms * 14);
                 updateMicLevelMeters(rms);
 
-                // Instant ChatGPT-style barge-in (~100ms = 4x25ms): raised threshold ignores ambient noise
+                // Mute recognition/mic gate during NORA TTS playback; allow barge-in only on close-mic energy spike > 5.0x ambientRMS
                 const isNoraActiveOutput = (voiceCallPhase === 'SPEAKING' || isSpeaking || Boolean(activeNeuralAudio) || (window.speechSynthesis && window.speechSynthesis.speaking));
-                const bargeThresh = Math.max(0.028, Math.min(0.07, noiseFloor * 7.0));
-                if (isNoraActiveOutput && !voiceCallMuted && !vcMicBlocked && hasLiveMicStream() && (Date.now() - vcSpeakStartedAt >= 180) && (rms > bargeThresh || peak > 0.09)) {
+                if (isNoraActiveOutput && vcSpeechRec) {
+                    stopVcParallelSpeechRec();
+                }
+                const bargeThresh = Math.max(0.045, ambientRMS * 5.0);
+                if (isNoraActiveOutput && !voiceCallMuted && !vcMicBlocked && hasLiveMicStream() && (Date.now() - vcSpeakStartedAt >= 180) && vocalRatio >= 0.65 && rms > bargeThresh) {
                     vcBargeInHits++;
                     if (vcBargeInHits >= 4) {
                         speechOnsetFrames = 0;
+                        speechOnsetStartMs = 0;
                         interruptNoraForBargeIn();
                         return;
                     }
@@ -7279,46 +7563,69 @@ document.addEventListener('DOMContentLoaded', async () => {
                     vcBargeInHits = 0;
                 }
 
-                // Voice-band isolated VAD during LISTENING (ignores ambient hum, ~250ms end-of-speech cutoff)
+                // Near-Field Voice Gate: rms >= max(0.035, ambientRMS * 4.2) AND vocalRatio (300-2800Hz) >= 0.65 sustained >= 180ms; 280ms silence cutoff
                 if (voiceCallPhase === 'LISTENING' && !voiceCallMuted && !vcMicBlocked && hasLiveMicStream() && !isSpeaking && !isProcessing) {
+                    if (!vcSpeechRec && !vcSpeechRecBroken) {
+                        startVcParallelSpeechRec();
+                    }
                     if (!vcRecorder || vcRecorder.state === 'inactive') {
                         vcRecorder = null;
                         startVcUtteranceRecorder();
                     } else if (!vcRecorder._stopping) {
                         vcRecorder._maxRms = Math.max(vcRecorder._maxRms || 0, rms);
-                        const speechThresh = Math.max(0.0032, Math.min(0.012, noiseFloor * 2.2));
-                        const holdThresh = Math.max(0.0022, speechThresh * 0.72);
+                        vcRecorder._maxVocalRms = Math.max(vcRecorder._maxVocalRms || 0, rms * Math.sqrt(vocalRatio));
+                        const speechThresh = Math.max(MIN_CLOSE_RMS, ambientRMS * 4.2);
+                        const holdThresh = Math.max(0.020, ambientRMS * 2.6);
+                        const isNearFieldHuman = vocalRatio >= 0.65 && rms >= speechThresh;
                         if (!vcRecorder._speechDetected) {
-                            const strongOnset = (rms > speechThresh * 1.6 || peak > 0.028);
-                            if (strongOnset || rms > speechThresh || peak > 0.018) {
+                            if (isNearFieldHuman) {
+                                if (speechOnsetFrames === 0) speechOnsetStartMs = Date.now();
                                 speechOnsetFrames++;
-                                if (strongOnset || speechOnsetFrames >= 2) {
+                                if (speechOnsetFrames >= ONSET_CONSECUTIVE_FRAMES && (Date.now() - speechOnsetStartMs) >= 180) {
                                     speechOnsetFrames = 0;
+                                    speechOnsetStartMs = 0;
+                                    vcNearFieldGateOpen = true;
+                                    vcNearFieldSpeechAt = Date.now();
                                     vcRecorder._speechDetected = true;
                                     vcRecorder._speechStartMs = Date.now();
                                     vcRecorder._lastLoudMs = Date.now();
                                 }
                             } else {
                                 speechOnsetFrames = 0;
-                                noiseFloor = noiseFloor * 0.96 + rms * 0.04;
-                                // Refresh rolling pre-roll buffer every 3.8s if pure silence
-                                if (Date.now() - vcRecorder._startedAt >= 3800) {
+                                speechOnsetStartMs = 0;
+                                ambientSamples.push(rms);
+                                if (ambientSamples.length > AMBIENT_WINDOW_SAMPLES) ambientSamples.shift();
+                                let sumAmb = 0;
+                                for (let k = 0; k < ambientSamples.length; k++) sumAmb += ambientSamples[k];
+                                ambientRMS = ambientSamples.length > 0 ? (sumAmb / ambientSamples.length) : 0.005;
+                                // Refresh rolling pre-roll buffer every 4.5s if pure silence
+                                if (Date.now() - vcRecorder._startedAt >= 4500) {
                                     stopActiveVcRecorder(false);
                                 }
                             }
                         } else {
-                            if (rms >= holdThresh || peak >= 0.016) {
+                            if (rms >= holdThresh && vocalRatio >= 0.58) {
                                 vcRecorder._lastLoudMs = Date.now();
+                                vcNearFieldSpeechAt = Date.now();
                             }
                             const silenceElapsed = Date.now() - vcRecorder._lastLoudMs;
                             const speechElapsed = Date.now() - vcRecorder._speechStartMs;
-                            if (!vcRecorder._manualHold && ((silenceElapsed >= 200 && speechElapsed >= 70) || speechElapsed >= 14000)) {
-                                stopActiveVcRecorder(false);
+                            if (!vcRecorder._manualHold && ((silenceElapsed >= 300 && speechElapsed >= 180) || speechElapsed >= 4500)) {
+                                if (vcParallelTranscript && !isGarbledWhisperNoise(vcParallelTranscript)) {
+                                    vcRecorder._fastDualText = vcParallelTranscript;
+                                    vcParallelTranscript = '';
+                                    vcParallelIsFinal = false;
+                                    stopVcParallelSpeechRec();
+                                    stopActiveVcRecorder(false);
+                                } else {
+                                    stopActiveVcRecorder(false);
+                                }
                             }
                         }
                     }
                 } else {
                     speechOnsetFrames = 0;
+                    speechOnsetStartMs = 0;
                 }
             };
             vcVadInterval = setInterval(runVadStep, 25);
@@ -7334,6 +7641,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             vcRafId = requestAnimationFrame(tick);
             if (liveVoiceCallActive && !voiceCallMuted && !vcMicBlocked && !isSpeaking && !isProcessing && voiceCallPhase === 'LISTENING') {
                 startVcUtteranceRecorder();
+                startVcParallelSpeechRec();
             }
         }
 
@@ -7341,6 +7649,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             voiceCallPhase = String(phase || 'idle').toUpperCase();
             if (voiceCallPhase === 'SPEAKING') {
                 vcSpeakStartedAt = Date.now();
+                stopVcParallelSpeechRec();
                 stopActiveVcRecorder(true);
             }
             if (btnAiMic) btnAiMic.classList.toggle('is-listening', phase === 'listening');
@@ -7662,11 +7971,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let stream = null;
                 try {
                     stream = await navigator.mediaDevices.getUserMedia({
-                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 16000, sampleSize: 16 }
+                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1, sampleRate: 16000, sampleSize: 16 }
                     });
                 } catch (_) {
                     stream = await navigator.mediaDevices.getUserMedia({
-                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+                        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 }
                     });
                 }
                 const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
@@ -7692,12 +8001,39 @@ document.addEventListener('DOMContentLoaded', async () => {
                         try { audioCtx = new AudioCtx({ sampleRate: 16000, latencyHint: 'interactive' }); }
                         catch (_) { audioCtx = new AudioCtx(); }
                         const source = audioCtx.createMediaStreamSource(stream);
+                        const hp1 = audioCtx.createBiquadFilter();
+                        hp1.type = 'highpass';
+                        hp1.frequency.value = 140;
+                        hp1.Q.value = 1.0;
+                        const hp2 = audioCtx.createBiquadFilter();
+                        hp2.type = 'highpass';
+                        hp2.frequency.value = 140;
+                        hp2.Q.value = 1.0;
+                        const lp = audioCtx.createBiquadFilter();
+                        lp.type = 'lowpass';
+                        lp.frequency.value = 3200;
+                        lp.Q.value = 0.85;
+                        const peak = audioCtx.createBiquadFilter();
+                        peak.type = 'peaking';
+                        peak.frequency.value = 1700;
+                        peak.Q.value = 0.7;
+                        peak.gain.value = 4.5;
                         const analyser = audioCtx.createAnalyser();
-                        analyser.fftSize = 512;
-                        source.connect(analyser);
+                        analyser.fftSize = 1024;
+                        source.connect(hp1);
+                        hp1.connect(hp2);
+                        hp2.connect(lp);
+                        lp.connect(peak);
+                        peak.connect(analyser);
                         session.audioCtx = audioCtx;
                         const dataArr = new Uint8Array(analyser.fftSize);
+                        const freqArr = new Uint8Array(analyser.frequencyBinCount);
+                        const MIN_CLOSE_FB = 0.035;
+                        const fbAmbientSamples = [];
+                        let fbAmbient = 0.005;
                         let heardSpeech = false;
+                        let speechStartAt = 0;
+                        let onsetStartAt = 0;
                         let speechFrames = 0;
                         let silentSince = null;
                         session.vadInterval = setInterval(() => {
@@ -7709,10 +8045,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 sumSq += v * v;
                             }
                             const rms = Math.sqrt(sumSq / dataArr.length);
+                            analyser.getByteFrequencyData(freqArr);
+                            const sr = audioCtx.sampleRate || 16000;
+                            const lowB = Math.max(1, Math.floor((300 * analyser.fftSize) / sr));
+                            const highB = Math.min(freqArr.length - 1, Math.ceil((2800 * analyser.fftSize) / sr));
+                            let totE = 0;
+                            let vocE = 0;
+                            for (let b = 0; b < freqArr.length; b++) {
+                                const m = freqArr[b] / 255;
+                                const e = m * m;
+                                totE += e;
+                                if (b >= lowB && b <= highB) vocE += e;
+                            }
+                            const vRatio = totE > 1e-6 ? (vocE / totE) : 0;
                             updateMicLevelMeters(rms);
-                            if (rms > 0.012) {
+                            const thr = Math.max(MIN_CLOSE_FB, fbAmbient * 4.2);
+                            const holdThrFb = Math.max(0.020, fbAmbient * 2.6);
+                            if ((!heardSpeech && vRatio >= 0.65 && rms >= thr) || (heardSpeech && vRatio >= 0.58 && rms >= holdThrFb)) {
+                                if (speechFrames === 0) onsetStartAt = Date.now();
                                 speechFrames++;
-                                if (speechFrames >= 2) {
+                                if (speechFrames >= 7 && (Date.now() - onsetStartAt) >= 180) {
+                                    if (!heardSpeech) speechStartAt = Date.now();
                                     heardSpeech = true;
                                     vcIdlePrompted = false;
                                     clearVcIdlePromptTimer();
@@ -7720,10 +8073,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 silentSince = null;
                             } else if (heardSpeech) {
                                 if (!silentSince) silentSince = Date.now();
-                                else if (Date.now() - silentSince >= 210) {
+                                else if ((Date.now() - silentSince >= 300 && (Date.now() - speechStartAt) >= 180) || (Date.now() - speechStartAt) >= 4500) {
                                     session.hasRealSpeech = true;
                                     stopVoiceInput(false);
                                 }
+                            } else {
+                                speechFrames = 0;
+                                onsetStartAt = 0;
+                                fbAmbientSamples.push(rms);
+                                if (fbAmbientSamples.length > 60) fbAmbientSamples.shift();
+                                let sumF = 0;
+                                for (let k = 0; k < fbAmbientSamples.length; k++) sumF += fbAmbientSamples[k];
+                                fbAmbient = fbAmbientSamples.length > 0 ? (sumF / fbAmbientSamples.length) : 0.005;
                             }
                         }, 25);
                     }
@@ -7774,19 +8135,31 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 aiPromptInput.value = res.text;
                                 autoResizeAiInput();
                             }
-                            sendAIPrompt(res.text, { voiceCallOnly: liveVoiceCallActive });
+                            const fastGreeting = getInstantVoiceGreetingReply(res.text);
+                            if (fastGreeting) {
+                                if (!liveVoiceCallActive && aiPromptInput) {
+                                    aiPromptInput.value = '';
+                                    autoResizeAiInput();
+                                }
+                                appendAIMessage('user', res.text);
+                                appendAIMessage('assistant', fastGreeting);
+                                speakInstantReflexReply(fastGreeting);
+                                return;
+                            }
+                            sendAIPrompt(res.text, { voiceCallOnly: liveVoiceCallActive, voiceTurn: true });
                         } else {
-                            const errTxt = (res && res.error) ? `STT Error: ${res.error}` : 'STT: No clear speech detected.';
-                            setDesktopTtsStatus(errTxt, 4500);
-                            if (res && res.error && !liveVoiceCallActive) {
-                                appendAIMessage('assistant', errTxt);
+                            const nonFatalEmpty = !res || (res.ok && res.filtered) || /empty transcript|filtered|no clear speech/i.test(String(res.error || ''));
+                            if (!nonFatalEmpty && res && res.error) {
+                                const errTxt = `STT Error: ${res.error}`;
+                                setDesktopTtsStatus(errTxt, 4500);
+                                if (!liveVoiceCallActive) appendAIMessage('assistant', errTxt);
                             }
                             if (liveVoiceCallActive) {
                                 setVoiceCallStatusUI('listening', 'Listening...');
                                 clearTimeout(voiceCallRearmTimer);
                                 voiceCallRearmTimer = setTimeout(() => {
                                     if (liveVoiceCallActive && !activeVoiceSession) startVoiceListening();
-                                }, 150);
+                                }, 120);
                             }
                         }
                     } catch (err) {
@@ -7893,7 +8266,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 if (session.silenceTimer) clearTimeout(session.silenceTimer);
                 if (session.finalText) {
-                    const pauseMs = latestIsFinal ? (liveVoiceCallActive ? 320 : 500) : (liveVoiceCallActive ? 500 : 950);
+                    const pauseMs = latestIsFinal ? 300 : (liveVoiceCallActive ? 300 : 480);
                     session.silenceTimer = setTimeout(() => {
                         if (mySeq === voiceSessionSeq && activeVoiceSession === session && !session.cancelled) {
                             stopVoiceInput(false);
@@ -7910,26 +8283,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     activeVoiceSession = null;
                     if (liveVoiceCallActive) {
                         voiceCallMuted = true;
-                        if (btnVcSendNow) {
-            btnVcSendNow.addEventListener('click', (e) => {
-                e.stopPropagation();
-                if (!liveVoiceCallActive || voiceCallMuted) return;
-                if (isSpeaking) {
-                    stopNoraSpeech();
-                    resumeListeningAfterSpeech();
-                    return;
-                }
-                if (vcRecorder && vcRecorder.state !== 'inactive') {
-                    vcRecorder._forceSend = true;
-                    vcRecorder._speechDetected = true;
-                    stopActiveVcRecorder(false);
-                } else {
-                    resumeListeningAfterSpeech();
-                }
-            });
-        }
-
-        if (btnVcMute) { btnVcMute.classList.add('is-muted'); btnVcMute.textContent = 'Unmute'; }
+                        if (btnVcMute) { btnVcMute.classList.add('is-muted'); btnVcMute.textContent = 'Unmute'; }
                         setVoiceCallStatusUI('muted', 'Mic Blocked');
                     } else setVoiceListeningUI(false);
                     appendAIMessage('assistant', 'Microphone permission is blocked. Please allow mic access to use voice call.');
@@ -7960,26 +8314,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (liveVoiceCallActive) {
                     if (consecutiveMicErrors >= 3) {
                         voiceCallMuted = true;
-                        if (btnVcSendNow) {
-            btnVcSendNow.addEventListener('click', (e) => {
-                e.stopPropagation();
-                if (!liveVoiceCallActive || voiceCallMuted) return;
-                if (isSpeaking) {
-                    stopNoraSpeech();
-                    resumeListeningAfterSpeech();
-                    return;
-                }
-                if (vcRecorder && vcRecorder.state !== 'inactive') {
-                    vcRecorder._forceSend = true;
-                    vcRecorder._speechDetected = true;
-                    stopActiveVcRecorder(false);
-                } else {
-                    resumeListeningAfterSpeech();
-                }
-            });
-        }
-
-        if (btnVcMute) { btnVcMute.classList.add('is-muted'); btnVcMute.textContent = 'Unmute'; }
+                        if (btnVcMute) { btnVcMute.classList.add('is-muted'); btnVcMute.textContent = 'Unmute'; }
                         setVoiceCallStatusUI('muted', 'Muted');
                     } else {
                         setVoiceCallStatusUI('listening', 'Listening...');
@@ -8000,7 +8335,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (!session.cancelled && session.finalText) {
                     consecutiveMicErrors = 0;
                     setVoiceListeningUI(false);
-                    sendAIPrompt(session.finalText, { voiceCallOnly: liveVoiceCallActive });
+                    const fastGreeting = getInstantVoiceGreetingReply(session.finalText);
+                    if (fastGreeting) {
+                        if (!liveVoiceCallActive && aiPromptInput) {
+                            aiPromptInput.value = '';
+                            autoResizeAiInput();
+                        }
+                        appendAIMessage('user', session.finalText);
+                        appendAIMessage('assistant', fastGreeting);
+                        speakInstantReflexReply(fastGreeting);
+                        return;
+                    }
+                    sendAIPrompt(session.finalText, { voiceCallOnly: liveVoiceCallActive, voiceTurn: true });
                 } else if (liveVoiceCallActive && !session.cancelled && consecutiveMicErrors < 2) {
                     setVoiceCallStatusUI('listening', 'Listening...');
                     clearTimeout(voiceCallRearmTimer);
@@ -8339,10 +8685,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    let vpnResolveSeq = 0;
+    let vpnIsAutoDiscovered = false;
+
     async function loadVpnConfigIntoForm() {
         if (!window.noraAPI.getVpnConfig) return;
         try {
             const cfg = await window.noraAPI.getVpnConfig();
+            vpnIsAutoDiscovered = Boolean(cfg.autoDiscovered);
             if (vpnCfgMode) vpnCfgMode.value = cfg.mode || 'browser';
             if (vpnCfgProtocol) {
                 vpnCfgProtocol.value = cfg.protocol || 'socks5';
@@ -8350,8 +8700,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                     vpnRowWireguardPubkey.style.display = cfg.protocol === 'wireguard' ? 'flex' : 'none';
                 }
             }
-            if (vpnCfgServerPreset && cfg.serverId) {
-                vpnCfgServerPreset.value = cfg.serverId;
+            if (vpnCfgServerPreset) {
+                if (cfg.serverId) {
+                    vpnCfgServerPreset.value = cfg.serverId;
+                } else if (!cfg.serverHost) {
+                    vpnCfgServerPreset.value = 'auto-global';
+                    vpnIsAutoDiscovered = true;
+                } else {
+                    vpnCfgServerPreset.value = '';
+                }
             }
             if (vpnCfgServerPubkey) vpnCfgServerPubkey.value = cfg.serverPublicKey || '';
             if (vpnCfgHost) vpnCfgHost.value = cfg.serverHost || '';
@@ -8371,6 +8728,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch (e) {}
     }
 
+    if (vpnCfgHost) {
+        vpnCfgHost.addEventListener('input', () => {
+            vpnIsAutoDiscovered = false;
+            vpnResolveSeq++;
+            if (vpnCfgServerPreset && vpnCfgHost.value.trim()) {
+                vpnCfgServerPreset.value = '';
+            }
+        });
+    }
+
     if (vpnCfgProtocol) {
         vpnCfgProtocol.addEventListener('change', () => {
             if (vpnRowWireguardPubkey) {
@@ -8384,21 +8751,36 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (vpnCfgServerPreset) {
         vpnCfgServerPreset.addEventListener('change', async () => {
+            const reqSeq = ++vpnResolveSeq;
             const serverId = vpnCfgServerPreset.value;
-            if (!serverId) return;
+            if (!serverId) {
+                vpnIsAutoDiscovered = false;
+                hideVpnAlert();
+                const updates = getVpnFormUpdates();
+                await window.noraAPI.saveVpnConfig(updates);
+                await updateVpnStatusUI();
+                return;
+            }
+
             const optText = vpnCfgServerPreset.options[vpnCfgServerPreset.selectedIndex]?.text || '';
             const locationClean = optText.replace(/^[^\w\s]+/, '').trim();
             if (vpnCfgLocation) vpnCfgLocation.value = locationClean;
-            // Clear manual host and server pubkey so auto-discovery finds a live node for this country
-            if (vpnCfgHost) vpnCfgHost.value = '';
+            if (vpnCfgHost) {
+                vpnCfgHost.value = '';
+                vpnCfgHost.placeholder = 'Resolving live tunnel node...';
+            }
             if (vpnCfgServerPubkey) vpnCfgServerPubkey.value = '';
-            
-            // Check if backend has a configured endpoint
+            vpnIsAutoDiscovered = true;
+
+            // 1. Check if backend has a configured static endpoint
+            let staticConfigured = false;
             try {
                 if (window.noraAPI.listVpnServers) {
                     const res = await window.noraAPI.listVpnServers();
                     const s = (res.servers || []).find(node => node.id === serverId);
                     if (s && s.endpoint && s.status !== 'awaiting_configuration') {
+                        staticConfigured = true;
+                        vpnIsAutoDiscovered = false;
                         if (vpnCfgHost) vpnCfgHost.value = s.endpoint;
                         if (vpnCfgPort) vpnCfgPort.value = s.port || 1080;
                         if (vpnCfgServerPubkey) vpnCfgServerPubkey.value = s.publicKey || '';
@@ -8408,10 +8790,37 @@ document.addEventListener('DOMContentLoaded', async () => {
                 console.warn('Preset server lookup failed:', err);
             }
 
-            // Save immediately so VPN status reflects ready
-            const updates = getVpnFormUpdates();
-            await window.noraAPI.saveVpnConfig(updates);
+            // Save preset selection right away so clicking Connect works immediately even before resolve finishes
+            await window.noraAPI.saveVpnConfig(getVpnFormUpdates());
             await updateVpnStatusUI();
+
+            // 2. Auto-resolve a live working free node for the selected country
+            if (!staticConfigured && window.noraAPI.resolveVpnNode) {
+                const countryLabel = locationClean.split('—')[0].trim() || locationClean;
+                showVpnAlert(`Resolving live proxy node for ${countryLabel}...`, 'info');
+                try {
+                    const resolved = await window.noraAPI.resolveVpnNode(serverId);
+                    if (reqSeq !== vpnResolveSeq || vpnCfgServerPreset.value !== serverId) return;
+                    if (resolved && resolved.success && resolved.host) {
+                        vpnIsAutoDiscovered = true;
+                        if (vpnCfgHost) {
+                            vpnCfgHost.value = resolved.host;
+                            vpnCfgHost.placeholder = 'e.g. 127.0.0.1 or socks.mullvad.net';
+                        }
+                        if (vpnCfgPort) vpnCfgPort.value = resolved.port || 1080;
+                        if (vpnCfgProtocol && resolved.protocol) vpnCfgProtocol.value = resolved.protocol;
+                        if (vpnCfgLocation && resolved.locationName) vpnCfgLocation.value = resolved.locationName;
+                        await window.noraAPI.saveVpnConfig(getVpnFormUpdates());
+                        await updateVpnStatusUI();
+                        showVpnAlert(`Live ${countryLabel} node ready: ${resolved.host}:${resolved.port} (${String(resolved.protocol || 'socks5').toUpperCase()})`, 'success');
+                    } else {
+                        if (vpnCfgHost) vpnCfgHost.placeholder = 'e.g. 127.0.0.1 or socks.mullvad.net';
+                        showVpnAlert((resolved && resolved.reason) || `Click Connect to probe additional nodes for ${countryLabel}.`, 'info');
+                    }
+                } catch (_) {
+                    if (vpnCfgHost) vpnCfgHost.placeholder = 'e.g. 127.0.0.1 or socks.mullvad.net';
+                }
+            }
         });
     }
 
@@ -8448,6 +8857,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 hideVpnAlert();
                 await loadVpnConfigIntoForm();
                 await updateVpnStatusUI();
+
+                // Background pre-warm so clicking Connect uses an already-verified node near-instantly
+                const activePreset = (vpnCfgServerPreset && vpnCfgServerPreset.value) ? vpnCfgServerPreset.value : (!vpnCfgHost?.value?.trim() ? 'auto-global' : '');
+                if (activePreset && window.noraAPI.prewarmVpn) {
+                    const reqSeq = ++vpnResolveSeq;
+                    window.noraAPI.prewarmVpn(activePreset).then(async (warmRes) => {
+                        if (reqSeq !== vpnResolveSeq) return;
+                        if (warmRes && warmRes.success && warmRes.topNode && (!vpnCfgHost?.value?.trim() || vpnIsAutoDiscovered)) {
+                            const n = warmRes.topNode;
+                            vpnIsAutoDiscovered = true;
+                            if (vpnCfgHost) vpnCfgHost.value = n.host || '';
+                            if (vpnCfgPort) vpnCfgPort.value = n.port || 1080;
+                            if (vpnCfgProtocol && n.protocol) vpnCfgProtocol.value = n.protocol;
+                            if (vpnCfgLocation && (n.country || n.locationName)) {
+                                vpnCfgLocation.value = n.locationName || `${n.country} (${String(n.protocol || 'socks5').toUpperCase()})`;
+                            }
+                            await window.noraAPI.saveVpnConfig(getVpnFormUpdates());
+                            await updateVpnStatusUI();
+                        }
+                    }).catch(() => {});
+                }
             }
         });
 
@@ -8467,16 +8897,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function getVpnFormUpdates() {
+        const hostVal = vpnCfgHost ? vpnCfgHost.value.trim() : '';
+        const presetVal = vpnCfgServerPreset ? vpnCfgServerPreset.value : '';
         return {
             mode: vpnCfgMode ? vpnCfgMode.value : 'browser',
             protocol: vpnCfgProtocol ? vpnCfgProtocol.value : 'socks5',
-            serverId: vpnCfgServerPreset ? vpnCfgServerPreset.value : null,
-            serverHost: vpnCfgHost ? vpnCfgHost.value.trim() : '',
+            serverId: presetVal || null,
+            serverHost: hostVal,
             serverPort: vpnCfgPort ? Number(vpnCfgPort.value) || 1080 : 1080,
             serverPublicKey: vpnCfgServerPubkey ? vpnCfgServerPubkey.value.trim() : '',
             username: vpnCfgUser ? vpnCfgUser.value.trim() : '',
             password: vpnCfgPass ? vpnCfgPass.value : '',
             locationName: vpnCfgLocation ? vpnCfgLocation.value.trim() : '',
+            autoDiscovered: Boolean(presetVal) && (!hostVal || vpnIsAutoDiscovered),
             killSwitch: vpnCfgKillswitch ? vpnCfgKillswitch.checked : false,
             dnsLeakProtection: vpnCfgDnsleak ? vpnCfgDnsleak.checked : true,
             ipv6Protection: vpnCfgWebrtc ? vpnCfgWebrtc.checked : true
@@ -8527,7 +8960,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 } else {
                     const countryLabel = res.verifiedCountry ? `${res.verifiedFlag ? res.verifiedFlag + ' ' : ''}${res.verifiedCountry}` : (res.locationName || res.country || 'VPN');
                     showVpnAlert(`Connected (${countryLabel})! Live Masked IP: ${res.maskedIp || res.publicIp || 'Protected'}`, 'success');
-                    // Update form values with the live proxy that connected
+                    // Update form values with the verified live proxy that connected
+                    if (vpnCfgServerPreset && vpnCfgServerPreset.value) vpnIsAutoDiscovered = true;
                     if (res.serverHost && vpnCfgHost) vpnCfgHost.value = res.serverHost;
                     if (res.serverPort && vpnCfgPort) vpnCfgPort.value = res.serverPort;
                     if (res.protocol && vpnCfgProtocol) vpnCfgProtocol.value = res.protocol;
@@ -8818,4 +9252,165 @@ document.addEventListener('DOMContentLoaded', async () => {
     await renderExtensionToolbarActions();
     await loadWorkspaces();
     await loadTabs();
+
+    // ==========================================
+    // NORA AUTOMATIC GITHUB UPDATE BANNER
+    // ==========================================
+    let activeUpdateInfo = null;
+    let updateInstallInProgress = false;
+
+    function ensureUpdateBannerElement() {
+        let banner = document.getElementById('nora-update-banner');
+        if (banner) return banner;
+
+        banner = document.createElement('div');
+        banner.id = 'nora-update-banner';
+        banner.setAttribute('role', 'status');
+        banner.style.cssText = [
+            'display: none',
+            'position: fixed',
+            'top: 82px',
+            'right: 16px',
+            'z-index: 9860',
+            'min-width: 300px',
+            'max-width: min(460px, calc(100vw - 32px))',
+            'background: rgba(10, 15, 29, 0.98)',
+            'border: 1px solid rgba(56, 189, 248, 0.45)',
+            'border-radius: 12px',
+            'box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(56, 189, 248, 0.12)',
+            'padding: 10px 12px',
+            'color: #e2e8f0',
+            'font-family: inherit',
+            'font-size: 13px',
+            'align-items: center',
+            'gap: 10px',
+            'box-sizing: border-box',
+            '-webkit-app-region: no-drag'
+        ].join(';');
+
+        banner.innerHTML = `
+            <div style="width:28px;height:28px;border-radius:8px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#38bdf8;">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+            </div>
+            <div style="flex:1;min-width:0;">
+                <div id="nora-update-title" style="font-weight:600;font-size:12.5px;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">New NORA Browser update available</div>
+                <div id="nora-update-sub" style="font-size:11.5px;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Ready to install</div>
+                <div id="nora-update-bar-wrap" style="display:none;margin-top:5px;height:4px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">
+                    <div id="nora-update-bar-fill" style="height:100%;width:0%;background:linear-gradient(90deg,#0284c7,#38bdf8);transition:width 180ms ease;"></div>
+                </div>
+            </div>
+            <button id="btn-nora-update-now" type="button" style="background:linear-gradient(135deg,#0284c7,#38bdf8);color:#04101d;border:none;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;">Update Now</button>
+            <button id="btn-nora-update-dismiss" type="button" title="Dismiss" style="background:transparent;border:none;color:#94a3b8;cursor:pointer;padding:4px 6px;border-radius:6px;font-size:14px;line-height:1;flex-shrink:0;">&#10005;</button>
+        `;
+
+        document.body.appendChild(banner);
+
+        const btnDismiss = document.getElementById('btn-nora-update-dismiss');
+        if (btnDismiss) {
+            btnDismiss.addEventListener('click', () => {
+                if (updateInstallInProgress) return;
+                banner.style.display = 'none';
+                reportViewBounds();
+            });
+        }
+
+        const btnNow = document.getElementById('btn-nora-update-now');
+        if (btnNow) {
+            btnNow.addEventListener('click', async () => {
+                if (updateInstallInProgress || !window.noraAPI || !window.noraAPI.installGitHubUpdate) return;
+                updateInstallInProgress = true;
+                btnNow.disabled = true;
+                btnNow.textContent = 'Updating...';
+                btnNow.style.opacity = '0.75';
+                if (btnDismiss) btnDismiss.style.display = 'none';
+
+                const subEl = document.getElementById('nora-update-sub');
+                const barWrap = document.getElementById('nora-update-bar-wrap');
+                const barFill = document.getElementById('nora-update-bar-fill');
+                if (barWrap) barWrap.style.display = 'block';
+                if (barFill) barFill.style.width = '8%';
+                if (subEl) subEl.textContent = 'Starting update download...';
+
+                try {
+                    const res = await window.noraAPI.installGitHubUpdate(activeUpdateInfo);
+                    if (res && res.success === false) {
+                        throw new Error(res.error || 'Update failed.');
+                    }
+                    if (res && res.devMode) {
+                        if (subEl) subEl.textContent = res.message || 'ZIP verified (auto-replace runs in packaged EXE).';
+                        if (barFill) barFill.style.width = '100%';
+                        btnNow.textContent = 'Verified';
+                        updateInstallInProgress = false;
+                        if (btnDismiss) btnDismiss.style.display = 'inline-block';
+                    } else if (subEl) {
+                        subEl.textContent = 'Restarting NORA Browser...';
+                    }
+                } catch (err) {
+                    updateInstallInProgress = false;
+                    btnNow.disabled = false;
+                    btnNow.textContent = 'Retry';
+                    btnNow.style.opacity = '1';
+                    if (btnDismiss) btnDismiss.style.display = 'inline-block';
+                    if (subEl) subEl.textContent = err && err.message ? err.message : 'Update failed. Please try again.';
+                }
+            });
+        }
+
+        return banner;
+    }
+
+    function showUpdateAvailableBanner(info) {
+        if (!info || !info.isUpdateAvailable) return;
+        activeUpdateInfo = info;
+        const banner = ensureUpdateBannerElement();
+        const titleEl = document.getElementById('nora-update-title');
+        const subEl = document.getElementById('nora-update-sub');
+        const sizeMB = info.assetSize ? ` (${(info.assetSize / (1024 * 1024)).toFixed(1)} MB)` : '';
+        if (titleEl) {
+            titleEl.textContent = 'New NORA Browser update available — Update Now';
+        }
+        if (subEl) {
+            const verLabel = info.tagName || (info.latestVersion ? `v${info.latestVersion}` : 'Latest');
+            subEl.textContent = `${verLabel}${sizeMB} • Preserves all user data`;
+        }
+        banner.style.display = 'flex';
+        reportViewBounds();
+    }
+
+    if (window.noraAPI) {
+        if (typeof window.noraAPI.onUpdateAvailable === 'function') {
+            window.noraAPI.onUpdateAvailable((info) => {
+                showUpdateAvailableBanner(info);
+            });
+        }
+        if (typeof window.noraAPI.onUpdateProgress === 'function') {
+            window.noraAPI.onUpdateProgress((prog) => {
+                if (!prog) return;
+                const subEl = document.getElementById('nora-update-sub');
+                const barWrap = document.getElementById('nora-update-bar-wrap');
+                const barFill = document.getElementById('nora-update-bar-fill');
+                if (barWrap) barWrap.style.display = 'block';
+                if (prog.stage === 'downloading') {
+                    const pct = typeof prog.percent === 'number' ? prog.percent : 25;
+                    if (barFill) barFill.style.width = `${pct}%`;
+                    if (subEl) subEl.textContent = `Downloading update... ${pct}%`;
+                } else if (prog.stage === 'extracting') {
+                    if (barFill) barFill.style.width = '92%';
+                    if (subEl) subEl.textContent = 'Extracting updated files...';
+                } else if (prog.stage === 'relaunching') {
+                    if (barFill) barFill.style.width = '100%';
+                    if (subEl) subEl.textContent = 'Restarting NORA Browser...';
+                }
+            });
+        }
+        if (typeof window.noraAPI.getPendingUpdate === 'function') {
+            window.noraAPI.getPendingUpdate().then((info) => {
+                if (info && info.isUpdateAvailable) showUpdateAvailableBanner(info);
+            }).catch(() => {});
+        }
+    }
 });

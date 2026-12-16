@@ -1135,20 +1135,22 @@
                 <div class="vpn-section-title">Proxy / VPN Tunnel Settings</div>
                 <div class="vpn-config-form">
                     <div class="vpn-form-row">
-                        <label>Global Server Node (9 Target Countries)</label>
+                        <label>Global Server Node (Auto + Target Countries)</label>
                         <select class="settings-select" id="vpn-cfg-server-preset">
-                            <option value="">-- Custom Server Endpoint --</option>
+                            <option value="auto-global" selected>🌐 Auto (Fastest Working Node)</option>
                             <option value="in-bom-1">🇮🇳 India — Mumbai (Node 1)</option>
                             <option value="in-blr-1">🇮🇳 India — Bangalore (Node 1)</option>
                             <option value="us-nyc-1">🇺🇸 USA — New York (Node 1)</option>
                             <option value="us-lax-1">🇺🇸 USA — Los Angeles (Node 1)</option>
                             <option value="uk-lon-1">🇬🇧 UK — London (Node 1)</option>
                             <option value="de-fra-1">🇩🇪 Germany — Frankfurt (Node 1)</option>
+                            <option value="nl-ams-1">🇳🇱 Netherlands — Amsterdam (Node 1)</option>
                             <option value="sg-sin-1">🇸🇬 Singapore — Central (Node 1)</option>
                             <option value="jp-tyo-1">🇯🇵 Japan — Tokyo (Node 1)</option>
                             <option value="ca-tor-1">🇨🇦 Canada — Toronto (Node 1)</option>
                             <option value="fr-par-1">🇫🇷 France — Paris (Node 1)</option>
                             <option value="au-syd-1">🇦🇺 Australia — Sydney (Node 1)</option>
+                            <option value="">-- Custom Server Endpoint --</option>
                         </select>
                     </div>
                     <div class="vpn-form-row">
@@ -1163,6 +1165,7 @@
                         <select class="settings-select" id="vpn-cfg-protocol">
                             <option value="wireguard">WireGuard (RFC 7748 / Curve25519)</option>
                             <option value="socks5" selected>SOCKS5 / SOCKS5h (Remote DNS)</option>
+                            <option value="socks4">SOCKS4 Proxy</option>
                             <option value="https">HTTPS Secure Connect</option>
                             <option value="http">HTTP Proxy</option>
                         </select>

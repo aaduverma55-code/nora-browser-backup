@@ -24,7 +24,6 @@ const ICONS = {
     askNora: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3z"/></svg>',
     saveAs: svgIcon('<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>'),
     print: svgIcon('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
-    noraLens: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6"/><path d="M21 21l-4.35-4.35"/><path d="M11 8v6M8 11h6"/></svg>',
     reading: svgIcon('<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>'),
     viewSource: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
     inspect: svgIcon('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9l3 3-3 3"/><line x1="13" y1="15" x2="17" y2="15"/>'),
@@ -87,12 +86,23 @@ function registerContextIpc() {
         const currentUrl = wc.getURL ? wc.getURL() : '';
         const currentTitle = wc.getTitle ? wc.getTitle() : '';
 
+        const execEdit = (fn) => {
+            setTimeout(() => {
+                if (!wc || wc.isDestroyed()) return;
+                try { wc.focus(); } catch (_) {}
+                try { fn(); } catch (_) {}
+            }, 25);
+        };
+
         switch (action) {
             case 'open-link-new-tab':
                 if (params.linkURL) openTabUrl(viewManager, params.linkURL);
                 break;
             case 'copy-link':
                 if (params.linkURL) clipboard.writeText(params.linkURL);
+                break;
+            case 'open-image-new-tab':
+                if (params.srcURL) openTabUrl(viewManager, params.srcURL);
                 break;
             case 'save-image':
                 if (params.srcURL) {
@@ -103,16 +113,20 @@ function registerContextIpc() {
                 if (params.srcURL) clipboard.writeText(params.srcURL);
                 break;
             case 'cut':
-                try { wc.cut(); } catch (_) {}
+                execEdit(() => wc.cut());
                 break;
             case 'copy':
-                try { wc.copy(); } catch (_) {}
+                if (params.selectionText) {
+                    clipboard.writeText(String(params.selectionText));
+                } else {
+                    execEdit(() => wc.copy());
+                }
                 break;
             case 'paste':
-                try { wc.paste(); } catch (_) {}
+                execEdit(() => wc.paste());
                 break;
             case 'select-all':
-                try { wc.selectAll(); } catch (_) {}
+                execEdit(() => wc.selectAll());
                 break;
             case 'back':
                 if (viewManager && typeof viewManager.goBackActiveTab === 'function') {
@@ -148,17 +162,6 @@ function registerContextIpc() {
             case 'print':
                 try { wc.print(); } catch (_) {}
                 break;
-            case 'nora-lens':
-                if (mainWindow && !mainWindow.isDestroyed()) {
-                    mainWindow.webContents.send('page-context-menu:action', {
-                        action: 'nora-lens',
-                        tabId,
-                        imageUrl: params.mediaType === 'image' ? (params.srcURL || '') : '',
-                        pageUrl: currentUrl,
-                        pageTitle: currentTitle
-                    });
-                }
-                break;
             case 'reading-mode':
                 if (mainWindow && !mainWindow.isDestroyed()) {
                     mainWindow.webContents.send('page-context-menu:action', {
@@ -191,25 +194,32 @@ function registerContextIpc() {
 function buildMenuItems(params, navFlags, currentUrl) {
     const items = [];
     const hasSelection = Boolean(params.selectionText && params.selectionText.trim());
+    const editFlags = params.editFlags || {};
+    const hasClip = Boolean(clipboard.readText && clipboard.readText());
 
     if (params.linkURL) {
         items.push({ action: 'open-link-new-tab', label: 'Open link in new tab', icon: ICONS.newTab });
         items.push({ action: 'copy-link', label: 'Copy link address', icon: ICONS.copy });
     }
     if (params.mediaType === 'image' && params.srcURL) {
+        items.push({ action: 'open-image-new-tab', label: 'Open image in new tab', icon: ICONS.newTab });
         items.push({ action: 'save-image', label: 'Save image as...', icon: ICONS.image });
         items.push({ action: 'copy-image', label: 'Copy image address', icon: ICONS.copy });
     }
-    if (params.isEditable) {
-        if (hasSelection) items.push({ action: 'cut', label: 'Cut', shortcut: 'Ctrl+X', icon: ICONS.copy });
-        if (hasSelection) items.push({ action: 'copy', label: 'Copy', shortcut: 'Ctrl+C', icon: ICONS.copy });
-        items.push({ action: 'paste', label: 'Paste', shortcut: 'Ctrl+V', icon: ICONS.copy });
-        items.push({ action: 'select-all', label: 'Select all', shortcut: 'Ctrl+A', icon: ICONS.copy });
-    } else if (hasSelection) {
-        items.push({ action: 'copy', label: 'Copy', shortcut: 'Ctrl+C', icon: ICONS.copy });
-    }
-
     if (items.length > 0) items.push({ type: 'separator' });
+
+    const canCut = Boolean(params.isEditable && (hasSelection || editFlags.canCut));
+    const canCopy = Boolean(hasSelection || editFlags.canCopy);
+    const canPaste = Boolean(params.isEditable && (editFlags.canPaste || hasClip));
+    const canSelectAll = editFlags.canSelectAll !== false;
+
+    items.push(
+        { action: 'cut', label: 'Cut', shortcut: 'Ctrl+X', icon: ICONS.copy, disabled: !canCut },
+        { action: 'copy', label: 'Copy', shortcut: 'Ctrl+C', icon: ICONS.copy, disabled: !canCopy },
+        { action: 'paste', label: 'Paste', shortcut: 'Ctrl+V', icon: ICONS.copy, disabled: !canPaste },
+        { action: 'select-all', label: 'Select all', shortcut: 'Ctrl+A', icon: ICONS.copy, disabled: !canSelectAll },
+        { type: 'separator' }
+    );
 
     const canViewSource = Boolean(currentUrl && !/^view-source:/i.test(currentUrl));
     const canReader = Boolean(currentUrl && /^https?:\/\//i.test(currentUrl));
@@ -223,7 +233,6 @@ function buildMenuItems(params, navFlags, currentUrl) {
         { type: 'separator' },
         { action: 'save-as', label: 'Save as...', shortcut: 'Ctrl+S', icon: ICONS.saveAs },
         { action: 'print', label: 'Print...', shortcut: 'Ctrl+P', icon: ICONS.print },
-        { action: 'nora-lens', label: 'Search this tab with NORA Lens', icon: ICONS.noraLens, accent: true },
         { action: 'reading-mode', label: 'Open in reading mode', shortcut: 'Alt+Shift+R', icon: ICONS.reading, disabled: !canReader },
         { type: 'separator' },
         { action: 'view-source', label: 'View page source', shortcut: 'Ctrl+U', icon: ICONS.viewSource, disabled: !canViewSource },
@@ -471,8 +480,30 @@ function attachPageContextMenu(wc, viewManager, tabId) {
     });
 }
 
+function attachUiInputContextMenu(win) {
+    if (!win || win.isDestroyed() || !win.webContents) return;
+    const wc = win.webContents;
+    wc.on('context-menu', (_, params) => {
+        const hasSelection = Boolean(params && params.selectionText && params.selectionText.trim());
+        if (!params || (!params.isEditable && !hasSelection)) return;
+        const { Menu } = require('electron');
+        const editFlags = params.editFlags || {};
+        const hasClip = Boolean(clipboard.readText && clipboard.readText());
+        const template = [
+            { role: 'cut', enabled: Boolean(params.isEditable && (hasSelection || editFlags.canCut)) },
+            { role: 'copy', enabled: Boolean(hasSelection || editFlags.canCopy) },
+            { role: 'paste', enabled: Boolean(params.isEditable && (editFlags.canPaste || hasClip)) },
+            { type: 'separator' },
+            { role: 'selectAll', enabled: editFlags.canSelectAll !== false }
+        ];
+        const menu = Menu.buildFromTemplate(template);
+        menu.popup({ window: win });
+    });
+}
+
 module.exports = {
     attachPageContextMenu,
+    attachUiInputContextMenu,
     showPageContextMenu,
     triggerSavePage
 };

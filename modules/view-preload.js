@@ -411,7 +411,7 @@ if (window.location.protocol === 'nora:' || window.location.protocol === 'file:'
         getAIConversation: () => ipcRenderer.invoke('ai:get-conversation'),
         clearAIConversation: () => ipcRenderer.invoke('ai:clear-conversation'),
         noraSearchWeb: (query, category = 'all', page = 1) => ipcRenderer.invoke('search:web-query', query, category, page),
-        noraSearchAiAnswer: (query, snippets, history, mainQuery) => ipcRenderer.invoke('search:ai-summary', query, snippets, history, mainQuery),
+        noraSearchAiAnswer: (query, snippets, history, mainQuery, options) => ipcRenderer.invoke('search:ai-summary', query, snippets, history, mainQuery, options),
         speakNeural: (text, options) => ipcRenderer.invoke('nora:speak-neural', text, options),
         getOmniboxSuggestions: (query) => ipcRenderer.invoke('search:trending-and-suggest', query),
         removeHistoryUrl: (url) => ipcRenderer.invoke('history:remove-url', url),

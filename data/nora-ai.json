@@ -1,37 +1,37 @@
 {
   "AI_BASE_URL": "https://api.groq.com/openai/v1",
-  "AI_API_KEY": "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",
+  "AI_API_KEY": "PASTE_YOUR_API_KEY_HERE",
   "AI_MODEL": "openai/gpt-oss-120b",
   "visionModel": "meta-llama/llama-4-scout-17b-16e-instruct",
   "providers": [
     {
       "name": "groq-primary",
       "baseUrl": "https://api.groq.com/openai/v1",
-      "apiKey": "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",
+      "apiKey": "PASTE_YOUR_API_KEY_HERE",
       "model": "openai/gpt-oss-120b"
     },
     {
       "name": "groq-fallback-1",
       "baseUrl": "https://api.groq.com/openai/v1",
-      "apiKey": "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",
+      "apiKey": "PASTE_YOUR_API_KEY_HERE",
       "model": "qwen/qwen3.8-27b"
     },
     {
       "name": "groq-fallback-2",
       "baseUrl": "https://api.groq.com/openai/v1",
-      "apiKey": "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",
+      "apiKey": "PASTE_YOUR_API_KEY_HERE",
       "model": "openai/gpt-oss-20b"
     },
     {
       "name": "groq-vision-primary",
       "baseUrl": "https://api.groq.com/openai/v1",
-      "apiKey": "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",
+      "apiKey": "PASTE_YOUR_API_KEY_HERE",
       "model": "meta-llama/llama-4-scout-17b-16e-instruct"
     },
     {
       "name": "groq-vision-fallback",
       "baseUrl": "https://api.groq.com/openai/v1",
-      "apiKey": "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",
+      "apiKey": "PASTE_YOUR_API_KEY_HERE",
       "model": "meta-llama/llama-4-maverick-17b-128e-instruct"
     }
   ],

@@ -436,10 +436,11 @@
         }
         .ns-images-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-            gap: 12px;
+            grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+            gap: 14px;
         }
         .ns-image-card {
+            position: relative;
             background: var(--ns-card);
             border: 1px solid rgba(148, 163, 184, 0.16);
             border-radius: 12px;
@@ -448,21 +449,182 @@
             color: var(--ns-text);
             display: flex;
             flex-direction: column;
+            cursor: pointer;
+            transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+        }
+        .ns-image-card:hover {
+            border-color: rgba(56, 189, 248, 0.55);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(2, 6, 23, 0.55);
+        }
+        .ns-image-thumb-box {
+            position: relative;
+            width: 100%;
+            height: 158px;
+            background: #0b1120;
+            overflow: hidden;
         }
         .ns-image-card img {
             width: 100%;
-            height: 135px;
+            height: 100%;
             object-fit: cover;
-            background: #0b1120;
+            transition: transform 0.25s ease;
+            display: block;
+        }
+        .ns-image-card:hover img { transform: scale(1.04); }
+        .ns-image-res {
+            position: absolute;
+            right: 6px;
+            bottom: 6px;
+            padding: 1px 6px;
+            border-radius: 5px;
+            background: rgba(2, 6, 23, 0.8);
+            color: #e2e8f0;
+            font-size: 10.5px;
+            font-weight: 600;
+        }
+        .ns-image-meta {
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
         }
         .ns-image-caption {
-            padding: 8px 10px;
+            padding: 0;
             font-size: 12px;
-            color: #cbd5e1;
+            font-weight: 600;
+            color: #e2e8f0;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        .ns-image-domain {
+            font-size: 11px;
+            color: #7dd3fc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ns-official-card {
+            border-color: rgba(56, 189, 248, 0.45);
+            background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(14, 34, 62, 0.84));
+        }
+        .ns-official-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin-left: 8px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.16);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            color: #7dd3fc;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            vertical-align: middle;
+        }
+        .ns-lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: rgba(2, 6, 23, 0.9);
+            backdrop-filter: blur(8px);
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        .ns-lightbox.open { display: flex; }
+        .ns-lightbox-box {
+            width: min(920px, 100%);
+            max-height: 92vh;
+            background: rgba(11, 17, 32, 0.98);
+            border: 1px solid rgba(56, 189, 248, 0.38);
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+        }
+        .ns-lightbox-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        }
+        .ns-lightbox-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #f8fafc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ns-lightbox-media {
+            position: relative;
+            background: #040812;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 260px;
+            max-height: 68vh;
+            overflow: hidden;
+        }
+        .ns-lightbox-media img {
+            max-width: 100%;
+            max-height: 68vh;
+            object-fit: contain;
+        }
+        .ns-lightbox-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #e2e8f0;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .ns-lightbox-nav:hover { background: rgba(56, 189, 248, 0.25); color: #fff; }
+        .ns-lightbox-prev { left: 12px; }
+        .ns-lightbox-next { right: 12px; }
+        .ns-lightbox-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 12px 16px;
+            border-top: 1px solid rgba(148, 163, 184, 0.16);
+            font-size: 12.5px;
+            color: #94a3b8;
+        }
+        .ns-lightbox-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .ns-btn-outline {
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #bae6fd;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-size: 12.5px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .ns-btn-outline:hover { background: rgba(56, 189, 248, 0.25); color: #fff; }
         .ns-video-card {
             display: flex;
             gap: 14px;
@@ -590,6 +752,28 @@
         </section>
         <div id="ns-more-wrap" style="display: none; margin-top: 18px; text-align: center;">
             <button type="button" class="ns-search-btn" id="btn-ns-more-results" style="padding: 10px 26px;">More Results</button>
+        </div>
+    </div>
+
+    <!-- Image Preview Lightbox -->
+    <div class="ns-lightbox" id="ns-image-lightbox" role="dialog" aria-modal="true" aria-label="Image Preview">
+        <div class="ns-lightbox-box">
+            <div class="ns-lightbox-top">
+                <div class="ns-lightbox-title" id="ns-lb-title">Image Preview</div>
+                <button type="button" class="ns-copy-btn" id="btn-ns-lb-close" title="Close (Esc)">✕ Close</button>
+            </div>
+            <div class="ns-lightbox-media">
+                <button type="button" class="ns-lightbox-nav ns-lightbox-prev" id="btn-ns-lb-prev" title="Previous">‹</button>
+                <img id="ns-lb-img" src="" alt="">
+                <button type="button" class="ns-lightbox-nav ns-lightbox-next" id="btn-ns-lb-next" title="Next">›</button>
+            </div>
+            <div class="ns-lightbox-foot">
+                <div id="ns-lb-meta"></div>
+                <div class="ns-lightbox-actions">
+                    <a class="ns-btn-outline" id="btn-ns-lb-open-img" href="#">Open Image</a>
+                    <a class="ns-search-btn" id="btn-ns-lb-visit-site" href="#" style="text-decoration:none;">Visit Site</a>
+                </div>
+            </div>
         </div>
     </div>
     <script src="search.js"></script>

@@ -4,6 +4,29 @@ const path = require('path');
 const { execFile, spawn } = require('child_process');
 const { MsEdgeTTS, OUTPUT_FORMAT, ProsodyOptions } = require('msedge-tts');
 
+const VOICE_DSP_PROFILE = {
+    highpassHz: 140,
+    lowpassHz: 3200,
+    presenceLowHz: 1000,
+    presenceHighHz: 2400,
+    peakHz: 1700,
+    peakGainDb: 4.5,
+    fftSize: 1024,
+    ambientWindowMs: 1500,
+    vocalMinHz: 300,
+    vocalMaxHz: 2800,
+    minVocalRatio: 0.65,
+    ambientMultiplier: 4.2,
+    bargeInMultiplier: 5.0,
+    minCloseRms: 0.035,
+    onsetMs: 180,
+    minClipMs: 220,
+    silenceCutMs: 300,
+    maxUtteranceMs: 4500,
+    sarvamTimeoutMs: 1200,
+    ttsTimeoutMs: 2500
+};
+
 let activeTtsEpoch = 0;
 const activeTtsControllers = new Set();
 const activeTtsAborters = new Set();
@@ -565,7 +588,7 @@ async function synthesizePiperWav(rawText, options = {}) {
             finishPiper({ ok: false, cancelled: true, error: 'TTS cancelled.' });
         };
         activeTtsAborters.add(abortHandler);
-        const timeoutMs = worker.ready ? 10000 : 22000;
+        const timeoutMs = worker.ready ? 3500 : 5000;
         const timer = setTimeout(() => {
             if (settled) return;
             worker.kill('Piper synthesis timed out.');
@@ -590,7 +613,7 @@ async function synthesizePiperWav(rawText, options = {}) {
                         return;
                     }
                     if (buf && buf.length > 512) {
-                        const paddedBuf = appendWavSilence(buf, 75);
+                        const paddedBuf = appendWavSilence(buf, 30);
                         finishPiper({
                             ok: true,
                             mime: 'audio/wav',
@@ -644,15 +667,42 @@ function loadSarvamApiKey() {
     if (process.env.NORA_DATA_DIR) {
         authCandidates.push(path.join(process.env.NORA_DATA_DIR, 'nora-auth.json'));
     }
+    if (process.env.NORA_PENDRIVE_ROOT) {
+        authCandidates.push(path.join(process.env.NORA_PENDRIVE_ROOT, 'pendrive-store', 'data', 'nora-auth.json'));
+        authCandidates.push(path.join(process.env.NORA_PENDRIVE_ROOT, 'data', 'nora-auth.json'));
+    }
     if (process.execPath) {
+        authCandidates.push(path.join(path.dirname(process.execPath), 'pendrive-store', 'data', 'nora-auth.json'));
         authCandidates.push(path.join(path.dirname(process.execPath), 'data', 'nora-auth.json'));
     }
+    authCandidates.push(path.join(__dirname, '..', 'pendrive-store', 'data', 'nora-auth.json'));
     authCandidates.push(path.join(__dirname, '..', 'data', 'nora-auth.json'));
     for (const authPath of authCandidates) {
         try {
             if (fs.existsSync(authPath)) {
                 const authObj = JSON.parse(fs.readFileSync(authPath, 'utf8'));
                 const sKey = authObj && typeof authObj.sarvamApiKey === 'string' ? authObj.sarvamApiKey.trim() : '';
+                if (sKey && sKey !== 'PASTE_YOUR_SARVAM_API_KEY_HERE') {
+                    cachedSarvamKey = sKey;
+                    cachedSarvamKeyAt = now;
+                    return sKey;
+                }
+            }
+        } catch (_) {}
+    }
+    const envPaths = [];
+    if (process.execPath) {
+        envPaths.push(path.join(path.dirname(process.execPath), 'pendrive-store', '.env'));
+        envPaths.push(path.join(path.dirname(process.execPath), '.env'));
+    }
+    envPaths.push(path.join(__dirname, '..', 'pendrive-store', '.env'));
+    envPaths.push(path.join(__dirname, '..', '.env'));
+    for (const envPath of envPaths) {
+        try {
+            if (fs.existsSync(envPath)) {
+                const envTxt = fs.readFileSync(envPath, 'utf8');
+                const m = envTxt.match(/^SARVAM_API_KEY\s*=\s*(.+)$/m);
+                const sKey = m && m[1] ? m[1].trim().replace(/^["']|["']$/g, '') : '';
                 if (sKey && sKey !== 'PASTE_YOUR_SARVAM_API_KEY_HERE') {
                     cachedSarvamKey = sKey;
                     cachedSarvamKeyAt = now;
@@ -725,14 +775,16 @@ async function synthesizeSarvamTts(rawText, options = {}) {
     if (!clean) return { ok: false, error: 'Empty text for Sarvam TTS.' };
 
     const speaker = isMale ? 'shubh' : 'ritu';
-    const pace = Math.max(0.8, Math.min(1.4, Number(options.speedRate) || 1.08));
+    const pace = Math.max(0.8, Math.min(1.4, Number(options.speedRate) || (options.voiceCall ? 1.1 : 1.08)));
     const cacheKey = clean.length <= 160 ? `${targetLang}::${speaker}::${pace.toFixed(2)}::${clean}` : '';
     if (cacheKey) {
         const hit = getCachedShortTts(cacheKey);
         if (hit) return hit;
     }
     const reqEpoch = options.ttsEpoch !== undefined ? options.ttsEpoch : activeTtsEpoch;
-    const reqSignal = createTtsFetchSignal(6500, reqEpoch);
+    const isFastVoice = Boolean(options.voiceCall || options.voiceTurn);
+    const sarvamTimeoutMs = isFastVoice ? Math.min(Number(options.timeoutMs) || 1200, 1200) : 6500;
+    const reqSignal = createTtsFetchSignal(sarvamTimeoutMs, reqEpoch);
 
     try {
         const res = await fetch('https://api.sarvam.ai/text-to-speech', {
@@ -795,11 +847,21 @@ async function synthesizeNeural(rawText, options = {}) {
 
     const validateResult = (res) => Boolean(res && res.ok && typeof res.base64 === 'string' && res.base64.trim().length >= 16);
 
+    const isFastVoice = Boolean(reqOpts.voiceCall || reqOpts.voiceTurn);
+    if (isFastVoice) {
+        reqOpts.timeoutMs = Math.min(Number(reqOpts.timeoutMs) || 1200, 1200);
+    }
+
     // 1. Primary: Sarvam AI natural Indian TTS (fast Hindi / Hinglish / English voices)
     const sarvamRes = await synthesizeSarvamTts(text, reqOpts);
     if (reqEpoch !== activeTtsEpoch) return { ok: false, cancelled: true, error: 'TTS cancelled.' };
     if (validateResult(sarvamRes)) {
         return sarvamRes;
+    }
+
+    // In Voice Call / voice-turn mode, avoid multi-second slow sequential fallbacks so renderer falls back instantly to browser speechSynthesis
+    if (isFastVoice) {
+        return sarvamRes && !sarvamRes.ok ? sarvamRes : { ok: false, error: 'Voice TTS exceeded 1.2s budget.' };
     }
 
     // 2. Fallback: Local Piper ONNX TTS (offline zero-network backup)
@@ -854,5 +916,6 @@ module.exports = {
     sanitizeSpeechText,
     appendWavSilence,
     warmupPiperWorkers,
-    shutdownPiperWorkers
+    shutdownPiperWorkers,
+    VOICE_DSP_PROFILE
 };

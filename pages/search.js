@@ -315,10 +315,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fresh = [];
         for (const item of list) {
             const cleanTarget = cat === 'maps' ? String(item.url || '') : unwrapAndCleanUrl(item.url);
-            const normUrl = String(cleanTarget || '').replace(/\/+$/, '');
-            if (!normUrl || tabSeenUrls[cat].has(normUrl)) continue;
-            tabSeenUrls[cat].add(normUrl);
-            fresh.push({ ...item, url: cleanTarget });
+            const dedupKey = cat === 'images'
+                ? String(item.imageUrl || item.thumbUrl || cleanTarget || '').split('?')[0].toLowerCase()
+                : String(cleanTarget || '').replace(/\/+$/, '');
+            if (!dedupKey || tabSeenUrls[cat].has(dedupKey)) continue;
+            tabSeenUrls[cat].add(dedupKey);
+            fresh.push({ ...item, url: cleanTarget || item.imageUrl || '' });
         }
         if (pageNum === 1) {
             tabCache[cat] = fresh;
@@ -389,15 +391,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 `;
             }
             const favUrl = meta.host ? `https://www.google.com/s2/favicons?sz=64&domain=${encodeURIComponent(meta.host)}` : '';
+            const officialBadge = (cat === 'all' && item.isOfficialMatch)
+                ? '<span class="ns-official-badge">★ Official / Top Match</span>'
+                : '';
             return `
-                <article class="ns-result-card ns-rich-card">
+                <article class="ns-result-card ns-rich-card${(cat === 'all' && item.isOfficialMatch) ? ' ns-official-card' : ''}">
                     <div class="ns-card-main">
                         <div class="ns-card-header">
                             <div class="ns-favicon-wrap">
                                 ${favUrl ? `<img src="${escapeHtml(favUrl)}" alt="" onerror="this.parentElement.textContent='${escapeHtml(meta.initial)}'">` : escapeHtml(meta.initial)}
                             </div>
                             <div class="ns-site-meta">
-                                <span class="ns-site-name">${escapeHtml(meta.siteName)}</span>
+                                <span class="ns-site-name">${escapeHtml(meta.siteName)}${officialBadge}</span>
                                 <span class="ns-breadcrumb">${escapeHtml(subLabel)}</span>
                             </div>
                         </div>
@@ -406,6 +411,80 @@ document.addEventListener('DOMContentLoaded', async () => {
                     </div>
                     ${item.thumbUrl ? `<img class="ns-card-thumb" src="${escapeHtml(item.thumbUrl)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
                 </article>
+            `;
+        }).join('');
+    }
+
+    // Image Lightbox State & Controls
+    const lightbox = document.getElementById('ns-image-lightbox');
+    const lbImg = document.getElementById('ns-lb-img');
+    const lbTitle = document.getElementById('ns-lb-title');
+    const lbMeta = document.getElementById('ns-lb-meta');
+    const lbOpenImg = document.getElementById('btn-ns-lb-open-img');
+    const lbVisitSite = document.getElementById('btn-ns-lb-visit-site');
+    const lbClose = document.getElementById('btn-ns-lb-close');
+    const lbPrev = document.getElementById('btn-ns-lb-prev');
+    const lbNext = document.getElementById('btn-ns-lb-next');
+    let lbIndex = 0;
+
+    function openImageLightbox(idx) {
+        const imgs = tabCache.images || [];
+        if (!lightbox || imgs.length === 0) return;
+        lbIndex = ((idx % imgs.length) + imgs.length) % imgs.length;
+        const it = imgs[lbIndex];
+        if (lbImg) {
+            lbImg.src = it.imageUrl || it.thumbUrl || '';
+            lbImg.onerror = () => {
+                if (it.thumbUrl && lbImg.src !== it.thumbUrl) lbImg.src = it.thumbUrl;
+            };
+        }
+        if (lbTitle) lbTitle.textContent = it.title || query || 'Image Preview';
+        if (lbMeta) {
+            const dim = (it.width && it.height) ? `${it.width} × ${it.height} • ` : '';
+            const dom = it.sourceDomain || getDomain(it.url);
+            lbMeta.textContent = `${dim}${dom}`;
+        }
+        if (lbOpenImg) lbOpenImg.href = it.imageUrl || it.thumbUrl || '#';
+        if (lbVisitSite) lbVisitSite.href = it.url || it.imageUrl || '#';
+        lightbox.classList.add('open');
+    }
+
+    function closeImageLightbox() {
+        if (lightbox) lightbox.classList.remove('open');
+        if (lbImg) lbImg.removeAttribute('src');
+    }
+
+    if (lbClose) lbClose.addEventListener('click', closeImageLightbox);
+    if (lbPrev) lbPrev.addEventListener('click', () => openImageLightbox(lbIndex - 1));
+    if (lbNext) lbNext.addEventListener('click', () => openImageLightbox(lbIndex + 1));
+    if (lightbox) {
+        lightbox.addEventListener('click', (e) => {
+            if (e.target === lightbox) closeImageLightbox();
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if (!lightbox || !lightbox.classList.contains('open')) return;
+        if (e.key === 'Escape') closeImageLightbox();
+        else if (e.key === 'ArrowLeft') openImageLightbox(lbIndex - 1);
+        else if (e.key === 'ArrowRight') openImageLightbox(lbIndex + 1);
+    });
+
+    function buildImageCardsHtml(items, startOffset = 0) {
+        return items.map((item, idx) => {
+            const realIdx = startOffset + idx;
+            const dom = item.sourceDomain || getDomain(item.url);
+            const resTag = (item.width && item.height) ? `<span class="ns-image-res">${item.width}×${item.height}</span>` : '';
+            return `
+                <a class="ns-image-card" href="${escapeHtml(item.imageUrl || item.url)}" data-img-idx="${realIdx}" title="${escapeHtml(item.title || '')}">
+                    <div class="ns-image-thumb-box">
+                        <img src="${escapeHtml(item.thumbUrl || item.imageUrl)}" alt="${escapeHtml(item.title || '')}" loading="lazy" onerror="this.closest('.ns-image-card').style.display='none'">
+                        ${resTag}
+                    </div>
+                    <div class="ns-image-meta">
+                        <div class="ns-image-caption">${escapeHtml(item.title || dom)}</div>
+                        <div class="ns-image-domain">${escapeHtml(dom)}</div>
+                    </div>
+                </a>
             `;
         }).join('');
     }
@@ -420,13 +499,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (cat === 'images') {
             resultsList.className = 'ns-images-grid';
-            resultsList.innerHTML = items.map(item => `
-                <a class="ns-image-card" href="${escapeHtml(item.url)}" title="${escapeHtml(item.title || '')}">
-                    <img src="${escapeHtml(item.thumbUrl || item.imageUrl)}" alt="${escapeHtml(item.title || '')}" loading="lazy" onerror="this.closest('.ns-image-card').style.display='none'">
-                    <div class="ns-image-caption">${escapeHtml(item.title || getDomain(item.url))}</div>
-                </a>
-            `).join('');
-            if (moreWrap) moreWrap.style.display = 'none';
+            const totalBefore = append ? Math.max(0, (tabCache.images || []).length - items.length) : 0;
+            const html = buildImageCardsHtml(items, totalBefore);
+            if (append) {
+                resultsList.insertAdjacentHTML('beforeend', html);
+            } else {
+                resultsList.innerHTML = html;
+            }
+            resultsList.querySelectorAll('.ns-image-card[data-img-idx]').forEach(card => {
+                if (card.dataset.lbBound) return;
+                card.dataset.lbBound = '1';
+                card.addEventListener('click', (e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                    e.preventDefault();
+                    openImageLightbox(Number(card.dataset.imgIdx) || 0);
+                });
+            });
+            if (moreWrap) moreWrap.style.display = 'block';
             return;
         }
         if (cat === 'maps') {
@@ -444,9 +533,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             resultsList.innerHTML = `
                 <iframe class="ns-map-frame" id="ns-map-frame" src="${escapeHtml(makeOsmEmbed(first))}" title="NORA Maps"></iframe>
                 ${items.map((p, idx) => `
-                    <article class="ns-result-card">
-                        <div class="ns-result-domain">${escapeHtml(p.type || 'location')} • ${escapeHtml(p.snippet || '')}</div>
-                        <a class="ns-result-link ns-map-place-link" href="${escapeHtml(p.url)}" data-idx="${idx}">${escapeHtml(p.title)}</a>
+                    <article class="ns-result-card ns-rich-card">
+                        <div class="ns-card-main">
+                            <div class="ns-result-domain">${escapeHtml(p.type || 'location')} • ${escapeHtml(p.snippet || '')}</div>
+                            <a class="ns-result-link ns-map-place-link" href="${escapeHtml(p.url)}" data-idx="${idx}">${escapeHtml(p.title)}</a>
+                        </div>
+                        <a class="ns-btn-outline" href="${escapeHtml(p.url)}" style="flex-shrink:0;align-self:center;">Open Map</a>
                     </article>
                 `).join('')}
             `;
@@ -485,6 +577,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             ${item.snippet ? `<div class="ns-result-snippet">${escapeHtml(item.snippet)}</div>` : ''}
                             ${item.price ? `<span class="ns-shopping-price">${escapeHtml(item.price)}</span>` : ''}
                         </div>
+                        ${item.thumbUrl ? `<img class="ns-card-thumb" src="${escapeHtml(item.thumbUrl)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
                     </article>
                 `;
             }).join('');
@@ -498,7 +591,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else {
             resultsList.innerHTML = html;
         }
-        if (moreWrap && (cat === 'all' || cat === 'videos')) {
+        if (moreWrap && (cat === 'all' || cat === 'videos' || cat === 'images')) {
             moreWrap.style.display = 'block';
         } else if (moreWrap) {
             moreWrap.style.display = 'none';
@@ -506,7 +599,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function loadMoreResults() {
-        if (isLoadingMore || (activeTab !== 'all' && activeTab !== 'videos') || !query) return;
+        if (isLoadingMore || (activeTab !== 'all' && activeTab !== 'videos' && activeTab !== 'images') || !query) return;
         isLoadingMore = true;
         if (btnMoreResults) btnMoreResults.textContent = 'Loading more...';
         try {
@@ -516,12 +609,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 renderWebList(fresh, activeTab, true);
                 if (resultsTitle) {
                     const total = (tabCache[activeTab] || []).length;
-                    resultsTitle.textContent = activeTab === 'all' ? `Web Results (${total})` : `Videos Results (${total})`;
+                    const label = activeTab === 'all' ? 'Web Results' : `${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Results`;
+                    resultsTitle.textContent = `${label} (${total})`;
                 }
+            } else if (btnMoreResults) {
+                btnMoreResults.textContent = 'No More Results';
+                return;
             }
         } finally {
             isLoadingMore = false;
-            if (btnMoreResults) btnMoreResults.textContent = 'More Results';
+            if (btnMoreResults && btnMoreResults.textContent === 'Loading more...') btnMoreResults.textContent = 'More Results';
         }
     }
 
@@ -529,32 +626,51 @@ document.addEventListener('DOMContentLoaded', async () => {
         btnMoreResults.addEventListener('click', loadMoreResults);
     }
     window.addEventListener('scroll', () => {
-        if (isLoadingMore || (activeTab !== 'all' && activeTab !== 'videos')) return;
+        if (isLoadingMore || (activeTab !== 'all' && activeTab !== 'videos' && activeTab !== 'images')) return;
         if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 260) {
             loadMoreResults();
         }
     });
 
-    async function ensureAiAnswer(snippets) {
+    async function ensureAiAnswer(snippets, isAiMode = false) {
+        const mode = isAiMode ? 'ai' : 'quick';
         if (aiSummaryRaw) {
             if (aiBody) aiBody.innerHTML = formatSimpleText(aiSummaryRaw);
             if (aiModeBody) aiModeBody.innerHTML = formatSimpleText(aiSummaryRaw);
+            if (aiCard && !isAiMode) aiCard.style.display = 'block';
+            return;
+        }
+        if (!isAiMode && (!Array.isArray(snippets) || snippets.length === 0)) {
+            if (aiCard) aiCard.style.display = 'none';
             return;
         }
         try {
             if (bridge.noraSearchAiAnswer) {
-                const aiRes = await bridge.noraSearchAiAnswer(query, snippets, []);
+                const aiRes = await bridge.noraSearchAiAnswer(query, snippets, [], query, { mode });
+                if (!isAiMode && (!aiRes || !aiRes.ok || aiRes.hideQuickAnswer || !String(aiRes.text || '').trim())) {
+                    if (aiCard) aiCard.style.display = 'none';
+                    return;
+                }
                 aiSummaryRaw = (aiRes && aiRes.ok && aiRes.text)
                     ? aiRes.text
                     : (snippets.length > 0 ? `Top web matches found for "${query}".` : 'No answer available.');
             } else {
+                if (!isAiMode) {
+                    if (aiCard) aiCard.style.display = 'none';
+                    return;
+                }
                 aiSummaryRaw = `Found ${snippets.length} web results for "${query}".`;
             }
         } catch (_) {
+            if (!isAiMode) {
+                if (aiCard) aiCard.style.display = 'none';
+                return;
+            }
             aiSummaryRaw = 'Could not generate AI summary right now.';
         }
         if (aiBody) aiBody.innerHTML = formatSimpleText(aiSummaryRaw);
         if (aiModeBody) aiModeBody.innerHTML = formatSimpleText(aiSummaryRaw);
+        if (aiCard && !isAiMode) aiCard.style.display = 'block';
         aiHistory = [
             { role: 'user', content: query },
             { role: 'assistant', content: aiSummaryRaw }
@@ -572,8 +688,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const isAi = tab === 'ai';
         const isAll = tab === 'all';
+        const isRawUrl = /^https?:\/\//i.test(query);
         if (aiModeSection) aiModeSection.style.display = isAi ? 'block' : 'none';
-        if (aiCard) aiCard.style.display = isAll ? 'block' : 'none';
+        if (aiCard) aiCard.style.display = (isAll && !isRawUrl) ? 'block' : 'none';
         if (resultsTitle) {
             resultsTitle.style.display = isAi ? 'none' : 'block';
             resultsTitle.textContent = tab === 'all' ? 'Web Results' : `${tab.charAt(0).toUpperCase() + tab.slice(1)} Results`;
@@ -585,15 +702,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const catKey = isAi ? 'all' : tab;
         const items = await fetchCategory(catKey);
+        if (!isAi && resultsTitle && items.length > 0) {
+            const label = isAll ? 'Web Results' : `${tab.charAt(0).toUpperCase() + tab.slice(1)} Results`;
+            resultsTitle.textContent = `${label} (${(tabCache[tab] || items).length})`;
+        }
         if (isAi) {
             if (moreWrap) moreWrap.style.display = 'none';
             renderPreviewStrip(false);
             renderSources(items);
-            await ensureAiAnswer(items);
+            await ensureAiAnswer(items, true);
         } else {
             renderPreviewStrip(isAll);
             renderWebList(items, tab);
-            if (isAll) await ensureAiAnswer(items);
+            if (isAll && !isRawUrl) await ensureAiAnswer(items, false);
         }
     }
 

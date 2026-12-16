@@ -530,6 +530,11 @@ async function initializeApp() {
     if (typeof vpnManager.registerSession === 'function') {
         vpnManager.registerSession(session.defaultSession);
     }
+    setTimeout(() => {
+        if (vpnManager && typeof vpnManager.prewarm === 'function') {
+            vpnManager.prewarm(vpnManager.config?.serverId || 'AUTO').catch(() => {});
+        }
+    }, 600);
 
     // Handle authenticated proxy logins cleanly
     app.on('login', (event, webContents, authenticationResponseDetails, authInfo, callback) => {
@@ -643,6 +648,10 @@ async function initializeApp() {
     if (viewManager && typeof viewManager.attachWindowEvents === 'function') {
         viewManager.attachWindowEvents(mainWindow);
     }
+    try {
+        const { attachUiInputContextMenu } = require('./modules/page-context-menu');
+        attachUiInputContextMenu(mainWindow);
+    } catch (_) {}
     global.noraWindowContexts.set(mainWindow.id, {
         win: mainWindow,
         tabs: tabManager,
@@ -781,6 +790,20 @@ async function initializeApp() {
             const { warmupPiperWorkers } = require('./modules/nora-tts');
             if (typeof warmupPiperWorkers === 'function') warmupPiperWorkers();
         } catch (_) {}
+
+        // Non-blocking GitHub Release update check on startup
+        if (updateManager && typeof updateManager.checkForUpdates === 'function') {
+            const updateCheckTimer = setTimeout(() => {
+                updateManager.checkForUpdates().then((res) => {
+                    if (res && res.isUpdateAvailable && res.downloadUrl && mainWindow && !mainWindow.isDestroyed()) {
+                        mainWindow.webContents.send('updates:available', res);
+                    }
+                }).catch(() => {});
+            }, 2500);
+            if (updateCheckTimer && typeof updateCheckTimer.unref === 'function') {
+                updateCheckTimer.unref();
+            }
+        }
     });
 
     // 12. Periodic crash recovery state recording (every 5s)
@@ -806,6 +829,9 @@ app.whenReady().then(initializeApp).catch(err => {
 });
 
 app.on('before-quit', () => {
+    if (vpnManager && (vpnManager.status === 'connected' || vpnManager.status === 'connecting')) {
+        vpnManager.disconnect().catch(() => {});
+    }
     if (sessionManager) {
         sessionManager.markCleanShutdown();
     }

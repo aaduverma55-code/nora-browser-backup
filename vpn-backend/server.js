@@ -23,6 +23,7 @@ class NoraVPNBackend {
     this.authController = new AuthController(this.db, options.secretKey);
     this.serverController = new ServerController(this.db);
     this.peerController = new PeerController(this.db);
+    this._nodeCache = new Map();
 
     this.server = null;
   }
@@ -62,6 +63,19 @@ class NoraVPNBackend {
         }
       };
       this.saveDatabase();
+    } else if (fs.existsSync(this.defaultServersPath)) {
+      try {
+        const defaults = JSON.parse(fs.readFileSync(this.defaultServersPath, 'utf8'));
+        const existingIds = new Set(this.db.servers.map(s => s.id));
+        let added = false;
+        for (const srv of defaults) {
+          if (srv && srv.id && !existingIds.has(srv.id)) {
+            this.db.servers.push(srv);
+            added = true;
+          }
+        }
+        if (added) this.saveDatabase();
+      } catch (_) {}
     }
 
     // Attach save helper to db object
@@ -207,30 +221,133 @@ class NoraVPNBackend {
             return this.sendJson(res, 200, { serverId: id, health });
           }
 
-          // --- Live Proxy Discovery Endpoint ---
-          if (pathname === '/api/live-proxies' && method === 'GET') {
-            const country = (parsedUrl.query.country || 'US').toLowerCase();
-            const protocol = (parsedUrl.query.protocol || 'socks5').toLowerCase();
-            const url = `https://api.proxyscrape.com/v2/?request=displayproxies&protocol=${protocol}&timeout=5000&country=${country}&ssl=all&anonymity=all`;
+          // --- Live Proxy Discovery & Pre-Warm Endpoint ---
+          if ((pathname === '/api/live-proxies' || pathname === '/api/resolve-node' || pathname === '/api/prewarm') && method === 'GET') {
+            const net = require('net');
+            const serverId = (parsedUrl.query.serverId || '').toLowerCase();
+            let country = (parsedUrl.query.country || '').toUpperCase();
+            if (!country && serverId) {
+              if (serverId.includes('auto')) {
+                country = 'ALL';
+              } else {
+                const matched = this.serverController.getServerById(serverId);
+                country = (matched && matched.countryCode) ? matched.countryCode.toUpperCase() : serverId.slice(0, 2).toUpperCase().replace('UK', 'GB');
+              }
+            }
+            if (!country || country === 'AUTO') country = 'ALL';
+            const isAll = country === 'ALL';
+            const protocol = (parsedUrl.query.protocol || 'all').toLowerCase();
 
-            const proxies = await new Promise((resolve) => {
-              const apiReq = https.get(url, { timeout: 5000 }, (apiRes) => {
+            const fetchJsonOrText = (targetUrl, timeout = 4000) => new Promise((resolve) => {
+              const lib = targetUrl.startsWith('https') ? https : http;
+              const apiReq = lib.get(targetUrl, { timeout }, (apiRes) => {
+                if (apiRes.statusCode !== 200) { apiRes.resume(); return resolve(null); }
                 let data = '';
                 apiRes.on('data', chunk => { data += chunk; });
-                apiRes.on('end', () => {
-                  const list = data.split(/\r?\n/)
-                    .map(s => s.trim())
-                    .filter(s => s && s.includes(':'))
-                    .map(line => {
-                      const [host, port] = line.split(':');
-                      return { host, port: Number(port), protocol };
-                    });
-                  resolve(list);
-                });
+                apiRes.on('end', () => resolve(data));
               });
-              apiReq.on('error', () => resolve([]));
-              apiReq.on('timeout', () => { apiReq.destroy(); resolve([]); });
+              apiReq.on('error', () => resolve(null));
+              apiReq.on('timeout', () => { apiReq.destroy(); resolve(null); });
             });
+
+            const seen = new Set();
+            const proxies = [];
+            const addProxy = (host, port, pType) => {
+              const h = String(host || '').trim();
+              const pn = Number(port);
+              const np = (pType === 'https' || pType === 'http') ? 'http' : (pType === 'socks5h' ? 'socks5' : String(pType || '').toLowerCase());
+              if (!h || !Number.isFinite(pn) || pn <= 0 || pn > 65535) return;
+              if (np !== 'http' && np !== 'socks5' && np !== 'socks4') return;
+              if (protocol !== 'all' && np !== protocol) return;
+              const k = `${np}://${h}:${pn}`;
+              if (!seen.has(k)) { seen.add(k); proxies.push({ host: h, port: pn, protocol: np }); }
+            };
+
+            const proxiflyUrl = isAll
+              ? 'https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/all/data.json'
+              : `https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/${country}/data.json`;
+            const geonodeUrl = isAll
+              ? 'https://proxylist.geonode.com/api/proxy-list?limit=30&page=1&sort_by=lastChecked&sort_type=desc'
+              : `https://proxylist.geonode.com/api/proxy-list?limit=30&page=1&sort_by=lastChecked&sort_type=desc&country=${country}`;
+
+            const [proxiflyRaw, geonodeRaw, psSocksRaw, psHttpRaw, psSocks4Raw] = await Promise.all([
+              fetchJsonOrText(proxiflyUrl),
+              fetchJsonOrText(geonodeUrl),
+              fetchJsonOrText(`https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=3000&country=${country.toLowerCase()}`),
+              fetchJsonOrText(`https://api.proxyscrape.com/v2/?request=displayproxies&protocol=http&timeout=3000&country=${country.toLowerCase()}&ssl=yes`),
+              fetchJsonOrText(`https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks4&timeout=3000&country=${country.toLowerCase()}`)
+            ]);
+
+            if (proxiflyRaw) {
+              try {
+                let count = 0;
+                for (const p of JSON.parse(proxiflyRaw)) {
+                  if (p) { addProxy(p.ip, p.port, p.protocol); count++; if (isAll && count >= 80) break; }
+                }
+              } catch (_) {}
+            }
+            if (geonodeRaw) {
+              try {
+                const parsed = JSON.parse(geonodeRaw);
+                for (const row of (parsed.data || [])) {
+                  for (const rp of (row.protocols || [])) addProxy(row.ip, row.port, rp);
+                }
+              } catch (_) {}
+            }
+            for (const [rawText, pType] of [[psSocksRaw, 'socks5'], [psHttpRaw, 'http'], [psSocks4Raw, 'socks4']]) {
+              if (!rawText) continue;
+              for (const line of rawText.split(/\r?\n/)) {
+                const clean = line.trim();
+                if (clean.includes(':')) {
+                  const [host, port] = clean.split(':');
+                  addProxy(host, port, pType);
+                }
+              }
+            }
+            const protoOrder = { socks5: 0, http: 1, socks4: 2 };
+            proxies.sort((a, b) => (protoOrder[a.protocol] ?? 3) - (protoOrder[b.protocol] ?? 3));
+
+            if (pathname === '/api/resolve-node' || pathname === '/api/prewarm') {
+              const cachedEntry = this._nodeCache.get(country);
+              if (cachedEntry && (Date.now() - cachedEntry.cachedAt) < 180000 && cachedEntry.nodes.length > 0) {
+                return this.sendJson(res, 200, {
+                  success: true,
+                  cached: true,
+                  country,
+                  node: cachedEntry.nodes[0],
+                  poolSize: cachedEntry.nodes.length,
+                  reachableCount: cachedEntry.nodes.length
+                });
+              }
+              const probeTcp = (cand) => new Promise((resolve) => {
+                const start = Date.now();
+                const sock = new net.Socket();
+                let done = false;
+                const finish = (ok) => {
+                  if (done) return;
+                  done = true;
+                  try { sock.destroy(); } catch (_) {}
+                  resolve(ok ? { ...cand, latencyMs: Date.now() - start } : null);
+                };
+                sock.setTimeout(1800, () => finish(false));
+                sock.on('error', () => finish(false));
+                sock.connect(cand.port, cand.host, () => finish(true));
+              });
+              const tested = (await Promise.all(proxies.slice(0, 40).map(probeTcp))).filter(Boolean);
+              tested.sort((a, b) => a.latencyMs - b.latencyMs);
+              if (tested.length > 0) {
+                this._nodeCache.set(country, { nodes: tested.slice(0, 8), cachedAt: Date.now() });
+              }
+              return this.sendJson(res, 200, {
+                success: tested.length > 0,
+                cached: false,
+                country,
+                node: tested[0] || null,
+                poolSize: Math.min(tested.length, 8),
+                checked: Math.min(proxies.length, 40),
+                reachableCount: tested.length
+              });
+            }
 
             return this.sendJson(res, 200, { count: proxies.length, country, protocol, proxies });
           }

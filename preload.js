@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('noraAPI', {
     goBack: () => ipcRenderer.invoke('navigation:back'),
     goForward: () => ipcRenderer.invoke('navigation:forward'),
     reload: () => ipcRenderer.invoke('navigation:reload'),
+    hardReload: () => ipcRenderer.invoke('navigation:hard-reload'),
     stop: () => ipcRenderer.invoke('navigation:stop'),
     navigate: (url) => ipcRenderer.invoke('navigation:navigate', url),
     getNavigationStatus: () => ipcRenderer.invoke('navigation:status'),
@@ -385,11 +386,19 @@ contextBridge.exposeInMainWorld('noraAPI', {
 
     // 5. Updates
     checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+    getPendingUpdate: () => ipcRenderer.invoke('updates:get-pending'),
+    installGitHubUpdate: (info) => ipcRenderer.invoke('updates:install-github', info),
     getUpdateHistory: () => ipcRenderer.invoke('updates:get-history'),
     getRollbackGuide: () => ipcRenderer.invoke('updates:get-rollback-guide'),
     downloadUpdatePackage: (version, url) => ipcRenderer.invoke('updates:download', version, url),
     applyUpdatePackage: (pkgPath) => ipcRenderer.invoke('updates:apply', pkgPath),
     relaunchApplication: () => ipcRenderer.invoke('updates:relaunch'),
+    onUpdateAvailable: (callback) => {
+        ipcRenderer.on('updates:available', (_, data) => callback(data));
+    },
+    onUpdateProgress: (callback) => {
+        ipcRenderer.on('updates:progress', (_, data) => callback(data));
+    },
 
     // 6. Extensions Actions & Popups
     getActiveExtensionActions: () => ipcRenderer.invoke('extensions:get-active-actions'),
@@ -482,6 +491,8 @@ contextBridge.exposeInMainWorld('noraAPI', {
     getVpnConfig: () => ipcRenderer.invoke('vpn:get-config'),
     saveVpnConfig: (config) => ipcRenderer.invoke('vpn:save-config', config),
     connectVpn: () => ipcRenderer.invoke('vpn:connect'),
+    resolveVpnNode: (serverIdOrCountry) => ipcRenderer.invoke('vpn:resolve-node', serverIdOrCountry),
+    prewarmVpn: (serverIdOrCountry) => ipcRenderer.invoke('vpn:prewarm', serverIdOrCountry),
     disconnectVpn: () => ipcRenderer.invoke('vpn:disconnect'),
     testVpnConnection: (host, port) => ipcRenderer.invoke('vpn:test-connection', host, port),
     verifyVpnProvider: (targetIp) => ipcRenderer.invoke('vpn:verify-provider', targetIp),

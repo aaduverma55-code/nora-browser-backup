@@ -461,6 +461,11 @@ class IPCHandlers {
                 return (ctx.navigation || navigation).reload();
             });
 
+            this.handle("navigation:hard-reload", (event) => {
+                const ctx = getCtx(event);
+                return (ctx.navigation || navigation).hardReload();
+            });
+
             this.handle("navigation:stop", (event) => {
                 const ctx = getCtx(event);
                 return (ctx.navigation || navigation).stop();
@@ -1511,7 +1516,17 @@ class IPCHandlers {
                 const cat = String(category || 'all').toLowerCase();
                 const pageNum = Math.max(1, Number(page) || 1);
                 if (!q) return { ok: true, query: '', category: cat, page: pageNum, results: [] };
-                const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+                const cachedPayload = SearchManager.getCachedQuery(cat, q, pageNum);
+                if (cachedPayload) {
+                    return { ...cachedPayload, cached: true };
+                }
+
+                const allowExplicit = SearchManager.hasExplicitAdultIntent(q);
+                const bingAdlt = allowExplicit ? 'off' : 'strict';
+                const ddgKp = allowExplicit ? '-2' : '1';
+
+                const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36';
                 const stripTags = (s) => String(s || '')
                     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
                     .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
@@ -1522,73 +1537,183 @@ class IPCHandlers {
                     const unwrapped = SearchManager.unwrapSearchUrl(raw);
                     return (unwrapped && !SearchManager.isFilteredSearchEngineUrl(unwrapped)) ? unwrapped : '';
                 };
+                const getHostLabel = (uStr) => {
+                    try { return new URL(uStr).hostname.replace(/^www\./i, ''); } catch (_) { return ''; }
+                };
+                const cacheAndReturn = (payload) => {
+                    if (payload && payload.ok && Array.isArray(payload.results) && payload.results.length > 0) {
+                        SearchManager.setCachedQuery(cat, q, pageNum, payload);
+                    }
+                    return payload;
+                };
 
                 try {
                     if (cat === 'images') {
-                        const imgRes = await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(q)}&form=HDRSC2`, {
-                            headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
-                            signal: AbortSignal.timeout(6500)
-                        });
-                        if (imgRes.ok) {
-                            const html = await imgRes.text();
-                            const results = [];
-                            const matches = [...html.matchAll(/m="([^"]*murl[^"]*)"/gi)];
-                            for (const m of matches) {
-                                if (results.length >= 18) break;
-                                try {
-                                    const decoded = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-                                    const obj = JSON.parse(decoded);
-                                    if (obj && obj.murl) {
-                                        const targetUrl = cleanUrl(obj.purl || obj.murl) || obj.murl;
-                                        results.push({
-                                            title: obj.t || q,
-                                            url: targetUrl,
-                                            imageUrl: obj.murl,
-                                            thumbUrl: obj.turl || obj.murl,
-                                            snippet: ''
-                                        });
-                                    }
-                                } catch (_) {}
+                        const fetchBingImagePage = async (firstOffset) => {
+                            try {
+                                const imgUrl = `https://www.bing.com/images/search?q=${encodeURIComponent(q)}&form=HDRSC2&first=${firstOffset}&count=35&adlt=${bingAdlt}`;
+                                const imgRes = await SearchManager.httpFetch(imgUrl, {
+                                    headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
+                                    signal: AbortSignal.timeout(6500)
+                                });
+                                if (!imgRes.ok) return [];
+                                const html = await imgRes.text();
+                                const out = [];
+                                const matches = [...html.matchAll(/m="([^"]*murl[^"]*)"/gi)];
+                                for (const m of matches) {
+                                    try {
+                                        const decoded = m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+                                        const obj = JSON.parse(decoded);
+                                        if (obj && obj.murl && /^https?:\/\//i.test(obj.murl)) {
+                                            if (Number(obj.w) > 0 && Number(obj.w) < 80) continue;
+                                            if (/(pixel|spacer|1x1|favicon)/i.test(obj.murl)) continue;
+                                            const targetUrl = cleanUrl(obj.purl || obj.murl) || obj.murl;
+                                            out.push({
+                                                title: stripTags(obj.t || q) || q,
+                                                url: targetUrl,
+                                                imageUrl: obj.murl,
+                                                thumbUrl: obj.turl || obj.murl,
+                                                width: Number(obj.w) || 0,
+                                                height: Number(obj.h) || 0,
+                                                sourceDomain: getHostLabel(targetUrl) || getHostLabel(obj.murl),
+                                                snippet: ''
+                                            });
+                                        }
+                                    } catch (_) {}
+                                }
+                                return out;
+                            } catch (_) {
+                                return [];
                             }
-                            return { ok: true, query: q, category: cat, results };
+                        };
+
+                        const fetchWikiCommonsImages = async () => {
+                            try {
+                                const wUrl = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}&gsrlimit=20&prop=imageinfo&iiprop=url|size&iiurlwidth=640&format=json`;
+                                const wr = await SearchManager.httpFetch(wUrl, {
+                                    headers: { 'User-Agent': 'NORABrowser/1.0' },
+                                    signal: AbortSignal.timeout(4500)
+                                });
+                                if (!wr.ok) return [];
+                                const wd = await wr.json().catch(() => null);
+                                const pages = (wd && wd.query && wd.query.pages) ? Object.values(wd.query.pages) : [];
+                                const out = [];
+                                for (const p of pages) {
+                                    const ii = p && Array.isArray(p.imageinfo) ? p.imageinfo[0] : null;
+                                    if (!ii || !ii.url || /\.(svg|pdf|ogv|webm)$/i.test(ii.url)) continue;
+                                    out.push({
+                                        title: String(p.title || q).replace(/^File:/i, '').replace(/\.[^.]+$/, ''),
+                                        url: ii.descriptionurl || ii.url,
+                                        imageUrl: ii.url,
+                                        thumbUrl: ii.thumburl || ii.url,
+                                        width: Number(ii.width) || 0,
+                                        height: Number(ii.height) || 0,
+                                        sourceDomain: 'commons.wikimedia.org',
+                                        snippet: ''
+                                    });
+                                }
+                                return out;
+                            } catch (_) {
+                                return [];
+                            }
+                        };
+
+                        const baseFirst = 1 + (pageNum - 1) * 70;
+                        const [b1, b2, b3, wkImgs] = await Promise.all([
+                            fetchBingImagePage(baseFirst),
+                            fetchBingImagePage(baseFirst + 35),
+                            pageNum === 1 ? fetchBingImagePage(baseFirst + 70) : Promise.resolve([]),
+                            pageNum === 1 ? fetchWikiCommonsImages() : Promise.resolve([])
+                        ]);
+
+                        const results = SearchManager.filterCleanImages([...b1, ...b2, ...b3, ...wkImgs], allowExplicit).slice(0, 55);
+                        if (results.length > 0) {
+                            return cacheAndReturn({ ok: true, query: q, category: cat, page: pageNum, results });
                         }
                     }
 
                     if (cat === 'news') {
-                        const newsRes = await fetch(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss`, {
-                            headers: { 'User-Agent': ua },
-                            signal: AbortSignal.timeout(6500)
-                        });
-                        if (newsRes.ok) {
-                            const xml = await newsRes.text();
-                            const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
-                            const results = [];
-                            for (const it of items.slice(0, 12)) {
-                                const block = it[1];
-                                const title = stripTags((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
-                                const rawLink = stripTags((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
-                                const urlMatch = rawLink.match(/url=([^&]+)/);
-                                const url = urlMatch && urlMatch[1] ? decodeURIComponent(urlMatch[1]) : rawLink;
-                                const snippet = stripTags((block.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
-                                const pubDate = stripTags((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
-                                const source = stripTags((block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i) || [])[1] || '');
-                                if (url && /^https?:\/\//i.test(url)) {
-                                    results.push({ title: title || url, url, snippet, pubDate, source });
+                        const qTokens = SearchManager.getQueryTokens(q);
+                        const fetchBingNewsRss = async () => {
+                            try {
+                                const newsRes = await SearchManager.httpFetch(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&mkt=en-IN&adlt=${bingAdlt}`, {
+                                    headers: { 'User-Agent': ua },
+                                    signal: AbortSignal.timeout(6000)
+                                });
+                                if (!newsRes.ok) return [];
+                                const xml = await newsRes.text();
+                                const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
+                                const out = [];
+                                for (const it of items.slice(0, 18)) {
+                                    const block = it[1];
+                                    const title = stripTags((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+                                    const rawLink = stripTags((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+                                    const urlMatch = rawLink.match(/url=([^&]+)/);
+                                    const url = cleanUrl(urlMatch && urlMatch[1] ? decodeURIComponent(urlMatch[1]) : rawLink);
+                                    const snippet = stripTags((block.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
+                                    const pubDate = stripTags((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+                                    const source = stripTags((block.match(/<News:Source>([\s\S]*?)<\/News:Source>/i) || [])[1] || '') || getHostLabel(url);
+                                    if (title && url && /^https?:\/\//i.test(url)) {
+                                        out.push({ title, url, snippet, pubDate, source });
+                                    }
                                 }
-                            }
-                            return { ok: true, query: q, category: cat, results };
+                                return out;
+                            } catch (_) { return []; }
+                        };
+
+                        const fetchGoogleNewsRss = async () => {
+                            try {
+                                const gRes = await SearchManager.httpFetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`, {
+                                    headers: { 'User-Agent': ua },
+                                    signal: AbortSignal.timeout(5500)
+                                });
+                                if (!gRes.ok) return [];
+                                const xml = await gRes.text();
+                                const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)];
+                                const out = [];
+                                for (const it of items.slice(0, 15)) {
+                                    const block = it[1];
+                                    const rawTitle = stripTags((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+                                    const link = stripTags((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+                                    const pubDate = stripTags((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i) || [])[1] || '');
+                                    const srcMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i);
+                                    const source = srcMatch ? stripTags(srcMatch[1]) : '';
+                                    const title = source ? rawTitle.replace(new RegExp(`\\s*-\\s*${source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), '').trim() : rawTitle;
+                                    const desc = stripTags((block.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '').slice(0, 220);
+                                    if (title && link && /^https?:\/\//i.test(link)) {
+                                        out.push({ title, url: link, snippet: desc, pubDate, source: source || 'Google News' });
+                                    }
+                                }
+                                return out;
+                            } catch (_) { return []; }
+                        };
+
+                        const [bingNews, googleNews] = await Promise.all([fetchBingNewsRss(), fetchGoogleNewsRss()]);
+                        const merged = [...bingNews, ...googleNews];
+                        const seenNews = new Set();
+                        const results = [];
+                        for (const item of merged) {
+                            const hay = `${item.title} ${item.snippet}`.toLowerCase();
+                            if (qTokens.length > 0 && !qTokens.some(tok => hay.includes(tok))) continue;
+                            const dedup = item.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 48);
+                            if (!dedup || seenNews.has(dedup)) continue;
+                            seenNews.add(dedup);
+                            results.push(item);
                         }
+                        results.sort((a, b) => (Date.parse(b.pubDate || '') || 0) - (Date.parse(a.pubDate || '') || 0));
+                        return cacheAndReturn({ ok: true, query: q, category: cat, page: pageNum, results: results.slice(0, 20) });
                     }
 
                     if (cat === 'maps') {
-                        const mapRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=8&addressdetails=1`, {
-                            headers: { 'User-Agent': 'NORA-Browser/1.0 (https://nora-browser.local)' },
-                            signal: AbortSignal.timeout(6500)
-                        });
-                        if (mapRes.ok) {
-                            const places = await mapRes.json();
-                            const results = Array.isArray(places) ? places.map(p => ({
-                                title: p.display_name || q,
+                        const fetchNominatim = async (mapQ) => {
+                            const mapRes = await SearchManager.httpFetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(mapQ)}&limit=10&addressdetails=1`, {
+                                headers: { 'User-Agent': 'NORA-Browser/1.0 (https://nora-browser.local)' },
+                                signal: AbortSignal.timeout(6500)
+                            });
+                            if (!mapRes.ok) return [];
+                            const places = await mapRes.json().catch(() => []);
+                            return Array.isArray(places) ? places.map(p => ({
+                                title: p.display_name || mapQ,
                                 url: `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=14/${p.lat}/${p.lon}`,
                                 lat: p.lat,
                                 lon: p.lon,
@@ -1596,8 +1721,15 @@ class IPCHandlers {
                                 type: p.type || p.class || 'place',
                                 snippet: `Coordinates: ${Number(p.lat).toFixed(4)}, ${Number(p.lon).toFixed(4)}`
                             })) : [];
-                            return { ok: true, query: q, category: cat, results };
+                        };
+                        let results = await fetchNominatim(q);
+                        if (results.length === 0 && /\b(near|around|in)\b/i.test(q)) {
+                            const simplified = q.replace(/^.*\b(?:near|around|in)\s+/i, '').trim();
+                            if (simplified && simplified.toLowerCase() !== q.toLowerCase()) {
+                                results = await fetchNominatim(simplified);
+                            }
                         }
+                        return cacheAndReturn({ ok: true, query: q, category: cat, page: pageNum, results });
                     }
 
                     const effectiveQ = (cat === 'shopping' || cat === 'videos')
@@ -1605,13 +1737,14 @@ class IPCHandlers {
                         : q;
 
                     if (cat === 'shopping') {
-                        const storeFilter = 'site:amazon.in OR site:flipkart.com OR site:croma.com OR site:reliancedigital.in OR site:indiamart.com OR site:tatacliq.com OR site:jiomart.com OR site:snapdeal.com OR site:amazon.com';
+                        const storeFilter = 'site:amazon.in OR site:flipkart.com OR site:croma.com OR site:reliancedigital.in OR site:indiamart.com OR site:tatacliq.com OR site:jiomart.com OR site:snapdeal.com OR site:amazon.com OR site:myntra.com OR site:meesho.com';
+                        const offset = (pageNum - 1) * 10;
                         const [storeRes, broadRes] = await Promise.all([
                             (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
-                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} (${storeFilter})`, 6000, 15, 0)
+                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} (${storeFilter})`, 6000, 15, offset)
                                 : Promise.resolve(null),
                             (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
-                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} buy online price india`, 6000, 12, 0)
+                                ? noraAI.fetchWebSearchSnippets(`${effectiveQ} buy online price india`, 6000, 12, offset)
                                 : Promise.resolve(null)
                         ]);
                         const mergedShop = [
@@ -1620,14 +1753,14 @@ class IPCHandlers {
                         ];
                         const rankedShop = SearchManager.filterAndRankShoppingResults(effectiveQ, mergedShop);
                         if (rankedShop.length > 0) {
-                            return { ok: true, query: q, normalizedQuery: effectiveQ, category: cat, results: rankedShop };
+                            return cacheAndReturn({ ok: true, query: q, normalizedQuery: effectiveQ, category: cat, page: pageNum, results: rankedShop });
                         }
                     }
 
                     if (cat === 'videos') {
                         const fetchYouTubeDirect = async () => {
                             try {
-                                const ytRes = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(effectiveQ)}`, {
+                                const ytRes = await SearchManager.httpFetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(effectiveQ)}`, {
                                     headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
                                     signal: AbortSignal.timeout(5500)
                                 });
@@ -1674,26 +1807,53 @@ class IPCHandlers {
                             } catch (_) { return []; }
                         };
 
+                        const fetchDailymotionDirect = async () => {
+                            try {
+                                const dmUrl = `https://api.dailymotion.com/videos?search=${encodeURIComponent(effectiveQ)}&fields=id,title,thumbnail_720_url,duration,owner.screenname,url&limit=8&page=${pageNum}`;
+                                const dmRes = await SearchManager.httpFetch(dmUrl, { signal: AbortSignal.timeout(4000) });
+                                if (!dmRes.ok) return [];
+                                const dmData = await dmRes.json().catch(() => null);
+                                const list = (dmData && Array.isArray(dmData.list)) ? dmData.list : [];
+                                return list.map(v => {
+                                    const secs = Number(v.duration) || 0;
+                                    const mm = Math.floor(secs / 60);
+                                    const ss = String(secs % 60).padStart(2, '0');
+                                    const duration = secs > 0 ? `${mm}:${ss}` : '';
+                                    const channel = v['owner.screenname'] || 'Dailymotion';
+                                    return {
+                                        title: v.title || effectiveQ,
+                                        url: v.url || `https://www.dailymotion.com/video/${v.id}`,
+                                        thumbUrl: v.thumbnail_720_url || `https://www.dailymotion.com/thumbnail/video/${v.id}`,
+                                        source: channel,
+                                        duration,
+                                        snippet: [channel, duration, 'Dailymotion'].filter(Boolean).join(' • ')
+                                    };
+                                });
+                            } catch (_) { return []; }
+                        };
+
                         const offset = (pageNum - 1) * 12;
-                        const [ytVideos, webVidRes] = await Promise.all([
+                        const [ytVideos, dmVideos, webVidRes] = await Promise.all([
                             pageNum === 1 ? fetchYouTubeDirect() : Promise.resolve([]),
+                            fetchDailymotionDirect(),
                             (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
                                 ? noraAI.fetchWebSearchSnippets(`${effectiveQ} video youtube OR vimeo OR dailymotion`, 5500, 15, offset)
                                 : Promise.resolve(null)
                         ]);
                         const combinedVideos = [
                             ...ytVideos,
+                            ...dmVideos,
                             ...((webVidRes && webVidRes.ok && Array.isArray(webVidRes.results)) ? webVidRes.results : [])
                         ];
                         const rankedVideos = SearchManager.filterAndRankVideoResults(effectiveQ, combinedVideos);
                         if (rankedVideos.length > 0) {
-                            return { ok: true, query: q, normalizedQuery: effectiveQ, category: cat, page: pageNum, results: rankedVideos };
+                            return cacheAndReturn({ ok: true, query: q, normalizedQuery: effectiveQ, category: cat, page: pageNum, results: rankedVideos });
                         }
                     }
 
-                    const fetchQuickImages = async (imgQuery, limit = 6) => {
+                    const fetchQuickImages = async (imgQuery, limit = 8) => {
                         try {
-                            const r = await fetch(`https://www.bing.com/images/search?q=${encodeURIComponent(imgQuery)}&form=HDRSC2`, {
+                            const r = await SearchManager.httpFetch(`https://www.bing.com/images/search?q=${encodeURIComponent(imgQuery)}&form=HDRSC2&adlt=${bingAdlt}`, {
                                 headers: { 'User-Agent': ua, 'Accept-Language': 'en-IN,en;q=0.9' },
                                 signal: AbortSignal.timeout(3200)
                             });
@@ -1746,10 +1906,10 @@ class IPCHandlers {
 
                     const pageVariants = [
                         q,
-                        `${q} blog OR article`,
-                        `${q} forum OR community`,
+                        `${q} overview OR official`,
+                        `${q} guide OR tutorial`,
+                        `${q} community OR forum`,
                         `${q} site:.in OR site:.org`,
-                        `${q} guide OR directory`,
                         `${q} review OR details`
                     ];
                     const baseQ = cat === 'videos'
@@ -1757,12 +1917,13 @@ class IPCHandlers {
                         : (pageNum === 1 ? q : pageVariants[(pageNum - 1) % pageVariants.length]);
                     const offset = (pageNum - 1) * 12;
 
-                    const [webRes, previewImages] = await Promise.all([
+                    const [webRes, rawPreviewImages] = await Promise.all([
                         (noraAI && typeof noraAI.fetchWebSearchSnippets === 'function')
-                            ? noraAI.fetchWebSearchSnippets(baseQ, 6500, 15, offset)
+                            ? noraAI.fetchWebSearchSnippets(baseQ, 6500, 18, offset)
                             : Promise.resolve(null),
-                        (cat === 'all' && pageNum === 1) ? fetchQuickImages(q, 6) : Promise.resolve([])
+                        (cat === 'all' && pageNum === 1) ? fetchQuickImages(q, 8) : Promise.resolve([])
                     ]);
+                    const previewImages = SearchManager.filterCleanImages(rawPreviewImages, allowExplicit);
                     if (webRes && webRes.ok && Array.isArray(webRes.results) && webRes.results.length > 0) {
                         const filtered = webRes.results
                             .map(r => ({ ...r, url: cleanUrl(r.url) }))
@@ -1771,17 +1932,17 @@ class IPCHandlers {
                             ? SearchManager.filterAndRankVideoResults(effectiveQ, filtered)
                             : (cat === 'shopping'
                                 ? SearchManager.filterAndRankShoppingResults(effectiveQ, filtered)
-                                : ((cat === 'all' && pageNum === 1) ? SearchManager.rankSearchResults(q, filtered) : filtered));
+                                : SearchManager.rankSearchResults(q, filtered, { allowExplicit }));
                         const thumbTasks = ordered.slice(0, 6).map(r => r.thumbUrl ? Promise.resolve(r.thumbUrl) : fetchPageThumb(r.url));
                         const thumbs = await Promise.all(thumbTasks);
                         const enriched = ordered.map((r, idx) => ({
                             ...r,
                             thumbUrl: r.thumbUrl || thumbs[idx] || ''
                         }));
-                        return { ok: true, query: q, category: cat, page: pageNum, results: enriched, previewImages };
+                        return cacheAndReturn({ ok: true, query: q, category: cat, page: pageNum, results: enriched, previewImages });
                     }
 
-                    const liteRes = await fetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(baseQ)}&s=${offset}`, {
+                    const liteRes = await SearchManager.httpFetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(baseQ)}&kp=${ddgKp}&s=${offset}`, {
                         headers: { 'User-Agent': ua },
                         signal: AbortSignal.timeout(6000)
                     });
@@ -1810,11 +1971,11 @@ class IPCHandlers {
                             ? SearchManager.filterAndRankVideoResults(effectiveQ, results)
                             : (cat === 'shopping'
                                 ? SearchManager.filterAndRankShoppingResults(effectiveQ, results)
-                                : ((cat === 'all' && pageNum === 1) ? SearchManager.rankSearchResults(q, results) : results));
-                        return { ok: true, query: q, category: cat, page: pageNum, results: rankedLite, previewImages };
+                                : SearchManager.rankSearchResults(q, results, { allowExplicit }));
+                        return cacheAndReturn({ ok: true, query: q, category: cat, page: pageNum, results: rankedLite, previewImages });
                     }
                 } catch (_) {}
-                return { ok: false, query: q, category: cat, results: [] };
+                return { ok: false, query: q, category: cat, page: pageNum, results: [] };
             });
 
             let cachedSearchRegion = null;
@@ -1859,28 +2020,90 @@ class IPCHandlers {
                 return cachedSearchRegion;
             };
 
-            this.handle("search:ai-summary", async (_, query, snippets = [], history = [], mainQuery = '') => {
+            this.handle("search:ai-summary", async (_, query, snippets = [], history = [], mainQuery = '', options = {}) => {
+                const SearchManager = require('./search');
                 const q = String(query || '').trim();
-                if (!q || !noraAI) return { ok: false, text: '' };
+                if (!q || !noraAI) return { ok: false, hideQuickAnswer: true, text: '' };
                 try {
-                    const regionHint = await getSearchRegionHint();
-                    const snippetLines = Array.isArray(snippets) && snippets.length > 0
-                        ? snippets.slice(0, 8).map((r, i) => `[${i + 1}] ${r.title}: ${r.snippet || ''} (${r.url || ''})`).join('\n')
-                        : 'No live web snippets available.';
                     const isFollowUp = Array.isArray(history) && history.length > 0;
                     const activeTopic = String(mainQuery || (isFollowUp && history[0] && history[0].content) || q).trim();
+                    const mode = String((options && options.mode) || (isFollowUp ? 'ai' : 'ai')).toLowerCase();
+
+                    // Do NOT burn AI quota on simple website/brand searches outside explicit AI Mode
+                    if (mode === 'quick' && !isFollowUp && !SearchManager.isInformationalQuestion(activeTopic)) {
+                        return { ok: false, hideQuickAnswer: true, skippedNonInformational: true, text: '' };
+                    }
+
+                    // Re-rank passed snippets strictly by query relevance so Quick Answer never uses unrelated sources
+                    let relevantSnippets = Array.isArray(snippets) ? SearchManager.rankSearchResults(activeTopic, snippets) : [];
+                    if (relevantSnippets.length === 0 && !isFollowUp && typeof noraAI.fetchWebSearchSnippets === 'function') {
+                        const fresh = await noraAI.fetchWebSearchSnippets(activeTopic, 4500, 8, 0).catch(() => null);
+                        if (fresh && fresh.ok && Array.isArray(fresh.results)) {
+                            relevantSnippets = SearchManager.rankSearchResults(activeTopic, fresh.results);
+                        }
+                    }
+
+                    if (mode === 'quick' && relevantSnippets.length === 0) {
+                        return { ok: false, hideQuickAnswer: true, text: '' };
+                    }
+
+                    const buildSnippetQuickSummary = (topic, list) => {
+                        const top = list.slice(0, 2).filter(r => r && (r.snippet || r.title));
+                        if (top.length === 0) return '';
+                        const parts = top.map((r, idx) => {
+                            const desc = String(r.snippet || '').trim();
+                            if (desc && desc.length >= 24) return `${desc.replace(/\.$/, '')}. [${idx + 1}]`;
+                            return `**${r.title || topic}** (${(() => { try { return new URL(r.url).hostname.replace(/^www\./, ''); } catch (_) { return ''; } })()}) [${idx + 1}]`;
+                        });
+                        return parts.join(' ');
+                    };
+
+                    const snippetLines = relevantSnippets.length > 0
+                        ? relevantSnippets.slice(0, 8).map((r, i) => `[${i + 1}] ${r.title}: ${r.snippet || ''} (${r.url || ''})`).join('\n')
+                        : 'No live web snippets available.';
+
+                    if (mode === 'quick' && !isFollowUp) {
+                        const quickSystemPrompt = `You are NORA Search Quick Answer inside NORA Browser.
+Write a crisp, direct, accurate 2–3 sentence factual summary explaining what the user's searched topic or website ("${q}") actually is, grounded strictly in the numbered search results below.
+Rules:
+- Cite sources inline like [1], [2] only when supported by the snippet.
+- NEVER reply with greetings like "मैं आपकी कैसे मदद कर सकती हूँ?" or ask what the user wants.
+- NEVER output markdown tables, "VERIFIED / PARTIALLY VERIFIED / UNVERIFIED / UNKNOWN" status labels, disclaimers, or generic filler.
+- Match the user's query language (or clear English/Hindi as appropriate).
+- Never invent facts, prices, URLs, or dates not present in the sources.`;
+
+                        const quickUserPrompt = `Search query: ${q}\n\nTop Ranked Web Results:\n${snippetLines}\n\nProvide a concise 2–3 line neutral factual summary of "${q}":`;
+                        const res = await noraAI.askStream(
+                            quickUserPrompt,
+                            { title: 'NORA Search Quick Answer', url: `nora://search?q=${encodeURIComponent(activeTopic)}` },
+                            {},
+                            { history: [], skipAutoWebSearch: true, ephemeral: true, isSearchSummary: true, rawQuery: activeTopic, systemPromptOverride: quickSystemPrompt }
+                        );
+                        const txt = String((res && res.text) || '').trim();
+                        const isGreetingOrRefusal = /(?:मैं आपकी कैसे मदद कर सकती|मैं आपकी कैसे मदद कर सकता|how can i help you|i'?m sorry,?\s*(?:but\s*)?i\s*(?:can'?t|cannot)\s*(?:help|assist)|cannot assist with|i'?m unable to)/i.test(txt);
+                        if (!res || !res.ok || !txt || isGreetingOrRefusal || /\b(?:UNKNOWN|UNVERIFIED)\b.*\n\|/i.test(txt)) {
+                            const fallbackTxt = buildSnippetQuickSummary(activeTopic, relevantSnippets);
+                            if (fallbackTxt) {
+                                return { ok: true, text: fallbackTxt, fallbackFromSnippets: true, snippetsUsed: relevantSnippets.slice(0, 6) };
+                            }
+                            return { ok: false, hideQuickAnswer: true, text: '' };
+                        }
+                        return { ok: true, text: txt, snippetsUsed: relevantSnippets.slice(0, 6) };
+                    }
+
+                    const regionHint = await getSearchRegionHint();
                     const groundedPrompt = isFollowUp
-                        ? `[ACTIVE SEARCH TOPIC]: "${activeTopic}"\n[CONVERSATIONAL FOLLOW-UP]: "${q}"${regionHint}\n\nCRITICAL RULE: The user is asking a follow-up about the active search topic "${activeTopic}" and your previous answer in this conversation. Any short or Hindi/Hinglish follow-up (such as "kyu", "matlab", "mtlb", "kaise", "kya hai", "example", "use") refers directly to "${activeTopic}" and your prior answer—NEVER define the follow-up word "${q}" itself in isolation unless the user explicitly asks to define that new word. Cite ONLY verified URLs/sources below (never invent DOIs/links/page numbers), classify uncertain claims honestly (VERIFIED / PARTIALLY VERIFIED / UNVERIFIED / DISPUTED / UNKNOWN), and explicitly self-correct if a prior claim had an error:\n\n${snippetLines}`
-                        : `Answer the user's query "${q}" clearly in structured markdown grounded strictly in these numbered live web sources. Cite sources inline using [1], [2], etc. ONLY when supported by the snippet below; NEVER fabricate links, DOIs, or unverified claims, and distinguish VERIFIED vs PARTIALLY VERIFIED vs UNVERIFIED facts:${regionHint}\n\n${snippetLines}`;
+                        ? `[ACTIVE SEARCH TOPIC]: "${activeTopic}"\n[CONVERSATIONAL FOLLOW-UP]: "${q}"${regionHint}\n\nCRITICAL RULE: The user is asking a follow-up about the active search topic "${activeTopic}" and your previous answer in this conversation. Any short or Hindi/Hinglish follow-up (such as "kyu", "matlab", "mtlb", "kaise", "kya hai", "example", "use") refers directly to "${activeTopic}" and your prior answer—NEVER define the follow-up word "${q}" itself in isolation unless the user explicitly asks to define that new word. Cite ONLY verified URLs/sources below (never invent DOIs/links/page numbers):\n\n${snippetLines}`
+                        : `Answer the user's query "${q}" clearly in structured markdown grounded strictly in these numbered live web sources. Cite sources inline using [1], [2], etc. ONLY when supported by the snippet below; keep your explanation direct, informative, and well-structured without robotic status tables:${regionHint}\n\n${snippetLines}`;
                     const res = await noraAI.askStream(
                         groundedPrompt,
                         { title: 'NORA AI Search', url: `nora://search?q=${encodeURIComponent(activeTopic)}&mode=ai` },
                         {},
-                        { history: isFollowUp ? history : [], skipAutoWebSearch: true, ephemeral: true }
+                        { history: isFollowUp ? history : [], skipAutoWebSearch: true, ephemeral: true, isSearchSummary: true }
                     );
                     return { ok: Boolean(res && res.ok), text: (res && res.text) || '' };
                 } catch (_) {
-                    return { ok: false, text: '' };
+                    return { ok: false, hideQuickAnswer: true, text: '' };
                 }
             });
 
@@ -2493,6 +2716,23 @@ class IPCHandlers {
                 const { app } = require('electron');
                 return updateManager.relaunchApp(app);
             });
+
+            this.handle("updates:get-pending", () => {
+                return updateManager.pendingUpdate || null;
+            });
+
+            this.handle("updates:install-github", async (event, updateInfo = null) => {
+                const { app } = require('electron');
+                const senderWc = event && event.sender ? event.sender : null;
+                const sendProgress = (prog) => {
+                    try {
+                        if (senderWc && !senderWc.isDestroyed()) {
+                            senderWc.send('updates:progress', prog);
+                        }
+                    } catch (_) {}
+                };
+                return await updateManager.installGitHubUpdateAndRelaunch(app, updateInfo, sendProgress);
+            });
         }
 
         // ==============================================================
@@ -2720,7 +2960,17 @@ class IPCHandlers {
                 if (!buf || buf.length === 0) {
                     return { ok: false, error: 'No valid audio bytes received over IPC.' };
                 }
-                return await noraAI.transcribeAudio(buf, { mimeType, language });
+                let sttTimer = null;
+                try {
+                    return await Promise.race([
+                        noraAI.transcribeAudio(buf, { mimeType, language }),
+                        new Promise((resolve) => {
+                            sttTimer = setTimeout(() => resolve({ ok: false, error: 'STT timed out (2.5s).' }), 2500);
+                        })
+                    ]);
+                } finally {
+                    if (sttTimer) clearTimeout(sttTimer);
+                }
             });
 
             this.handle("nora-ai:extract-file-text", async (_, payload) => {
@@ -2796,7 +3046,23 @@ class IPCHandlers {
             });
 
             this.handle("nora:speak-neural", async (_, text, options) => {
-                const res = await synthesizeNeural(text, options || {});
+                const isFastVoice = Boolean(options && (options.voiceCall || options.voiceTurn));
+                let res = null;
+                if (isFastVoice) {
+                    let ttsTimer = null;
+                    try {
+                        res = await Promise.race([
+                            synthesizeNeural(text, options || {}),
+                            new Promise((resolve) => {
+                                ttsTimer = setTimeout(() => resolve({ ok: false, timedOutFast: true, error: 'TTS timed out (2.5s).' }), 2500);
+                            })
+                        ]);
+                    } finally {
+                        if (ttsTimer) clearTimeout(ttsTimer);
+                    }
+                } else {
+                    res = await synthesizeNeural(text, options || {});
+                }
                 if (res && res.ok && (!res.base64 || String(res.base64).trim().length < 16)) {
                     return { ok: false, error: 'TTS returned empty audio buffer.' };
                 }
@@ -3255,6 +3521,14 @@ class IPCHandlers {
 
             this.handle("vpn:connect", async () => {
                 return await vpnManager.connect();
+            });
+
+            this.handle("vpn:resolve-node", async (_, serverIdOrCountry) => {
+                return await vpnManager.resolveServerNode(serverIdOrCountry);
+            });
+
+            this.handle("vpn:prewarm", async (_, serverIdOrCountry) => {
+                return await vpnManager.prewarm(serverIdOrCountry || 'AUTO');
             });
 
             this.handle("vpn:disconnect", async () => {
